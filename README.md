@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 # TECASA Supplier Hub
 
 Simple order-planning and supplier shipment coordination portal for TECASA.
