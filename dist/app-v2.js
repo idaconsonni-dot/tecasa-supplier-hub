@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/+esm';
 const supabase=createClient('https://kubxeorwsncccsofddlp.supabase.co','sb_publishable_mnu7Q4MPfQ-e1q0deXBJ6w_bJCj8_6e');
 const demoOrders=[
