@@ -1,0 +1,43 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Shared order planning and shipment coordination portal" />
+  <title>SupplyBridge — Order Planning</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="brand.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark"><img src="assets/tecasa-logo.jpg" alt="TECASA"></span><div><strong>TECASA</strong><small>Supplier Hub</small></div></div>
+    <nav id="nav"></nav>
+    <div class="sync-card"><span class="pulse"></span><div><strong>SAP sync</strong><small>Demo data · 12 min ago</small></div></div>
+    <button class="profile" id="profileBtn"><span class="avatar">AM</span><span><strong id="profileName">Alex Morgan</strong><small id="profileRole">Internal planner</small></span><span>⋯</span></button>
+  </aside>
+
+  <main>
+    <header>
+      <div><p class="eyebrow" id="eyebrow">INTERNAL WORKSPACE</p><h1 id="pageTitle">Order planning</h1><p id="pageSub">Plan demand, release purchase orders, and monitor supplier commitments.</p></div>
+      <div class="header-actions"><button class="icon-btn" aria-label="Notifications">♢<span class="notification-dot"></span></button><button class="secondary" id="roleSwitch">Preview supplier portal</button><button class="primary" id="newOrder">+ New order</button></div>
+    </header>
+
+    <section id="app"></section>
+  </main>
+
+  <dialog id="orderDialog">
+    <form method="dialog" id="orderForm">
+      <div class="dialog-head"><div><p class="eyebrow">NEW PURCHASE ORDER</p><h2>Create an order</h2></div><button class="close" value="cancel">×</button></div>
+      <label>PO number<input id="poInput" required placeholder="e.g. PO-2519" /></label>
+      <label>Product<input id="productInput" required placeholder="Product or material description" /></label>
+      <div class="form-grid"><label>Quantity<input id="qtyInput" required type="number" min="1" /></label><label>Requested ship date<input id="dateInput" required type="date" /></label></div>
+      <div class="dialog-actions"><button class="secondary" value="cancel">Cancel</button><button class="primary" value="default">Create draft</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status"></div>
+  <script type="module" src="app-v2.js"></script>
+</body>
+</html>
+
