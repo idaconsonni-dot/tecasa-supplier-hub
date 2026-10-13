@@ -7,6 +7,7 @@
   <title>TECASA Supplier Hub</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="brand.css" />
+  <link rel="stylesheet" href="workflow.css" />
 </head>
 <body>
   <aside class="sidebar">
@@ -25,18 +26,22 @@
     <section id="app"></section>
   </main>
 
-  <dialog id="orderDialog">
-    <form method="dialog" id="orderForm">
-      <div class="dialog-head"><div><p class="eyebrow">NEW PURCHASE ORDER</p><h2>Create an order</h2></div><button class="close" value="cancel">×</button></div>
-      <label>PO number<input id="poInput" required placeholder="e.g. PO-2519" /></label>
-      <label>Product<input id="productInput" required placeholder="Product or material description" /></label>
-      <div class="form-grid"><label>Quantity<input id="qtyInput" required type="number" min="1" /></label><label>Requested ship date<input id="dateInput" required type="date" /></label></div>
-      <div class="dialog-actions"><button class="secondary" value="cancel">Cancel</button><button class="primary" value="default">Create draft</button></div>
+  <dialog id="shipmentDialog">
+    <form id="shipmentForm">
+      <div class="dialog-head"><div><p class="eyebrow">NEW SHIPMENT</p><h2>Create shipment</h2></div><button class="close" type="button" id="closeShipment">×</button></div>
+      <p class="dialog-copy" id="shipmentSummary">Selected ready references will be grouped into one shipment.</p>
+      <div class="form-grid"><label>Estimated departure<input id="etdInput" required type="date" /></label><label>Estimated arrival<input id="etaInput" type="date" /></label></div>
+      <div class="form-grid"><label>Booking reference<input id="bookingInput" placeholder="Optional" /></label><label>Vessel / transport<input id="vesselInput" placeholder="Optional" /></label></div>
+      <label>Commercial Invoice<input id="invoiceInput" type="file" accept=".pdf,.jpg,.jpeg,.png" /></label>
+      <label>Packing List<input id="packingInput" type="file" accept=".pdf,.jpg,.jpeg,.png" /></label>
+      <label>Bill of Lading<input id="blInput" type="file" accept=".pdf,.jpg,.jpeg,.png" /></label>
+      <p class="file-help">PDF, JPG or PNG · maximum 10 MB per file</p>
+      <div class="dialog-actions"><button class="secondary" type="button" id="cancelShipment">Cancel</button><button class="primary" type="submit">Create shipment</button></div>
     </form>
   </dialog>
 
   <div id="toast" role="status"></div>
-  <script type="module" src="app-v2.js"></script>
+  <script type="module" src="app-v3.js"></script>
 </body>
 </html>
 
