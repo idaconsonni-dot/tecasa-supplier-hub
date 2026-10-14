@@ -50,6 +50,8 @@
 .simple-status .filters{flex-wrap:nowrap}
 .simple-status .filter{padding:11px 13px;white-space:nowrap}
 .simple-article-table .panel-head{padding:18px 20px}
+.simple-article-table .panel-head{gap:12px}
+.simple-article-table .select-all-ready{margin-left:auto;white-space:nowrap}
 .simple-article-table>table>thead th{padding-top:13px;padding-bottom:13px}
 @media(max-width:1200px){.simple-workbar{grid-template-columns:180px 1fr}.simple-status{grid-column:1/-1}.simple-status .filters{flex-wrap:wrap}}
 @media(max-width:760px){.simple-planning-top{align-items:flex-start;flex-direction:column}.simple-planning-counts{width:100%}.simple-planning-counts span{min-width:0;flex:1}.simple-workbar{grid-template-columns:1fr}.simple-status{grid-column:auto}}
