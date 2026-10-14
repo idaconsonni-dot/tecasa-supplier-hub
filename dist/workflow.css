@@ -57,6 +57,13 @@
 .weekly-check-all{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .weekly-edit-table .weekly-qty,.weekly-edit-table .weekly-unit-price{width:118px;height:42px;padding:8px 10px;border:1px solid #cbdbe3;border-radius:9px;background:#fff;font:inherit;font-weight:700;color:#17344a}
 .weekly-price{display:flex;align-items:center;gap:7px}.weekly-price span{font-size:12px;font-weight:800;color:#60747f}
+.focus-table{width:100%;max-width:100%;overflow-x:auto}
+.weekly-edit-table{width:100%;min-width:0;table-layout:fixed}
+.weekly-edit-table th,.weekly-edit-table td{padding-left:10px;padding-right:10px}
+.weekly-edit-table th:nth-child(1){width:78px}.weekly-edit-table th:nth-child(2){width:145px}.weekly-edit-table th:nth-child(3){width:260px}.weekly-edit-table th:nth-child(4){width:115px}.weekly-edit-table th:nth-child(5){width:125px}.weekly-edit-table th:nth-child(6){width:145px}.weekly-edit-table th:nth-child(7){width:155px}.weekly-edit-table th:nth-child(8){width:125px}
+.weekly-edit-table td:nth-child(3){white-space:normal}.weekly-edit-table .weekly-qty,.weekly-edit-table .weekly-unit-price{width:100%;min-width:0}.weekly-price{min-width:0}
+main{min-width:0;overflow-x:hidden}
+@media(max-width:1250px){.weekly-edit-table{min-width:1148px}.focus-table{overflow-x:auto}}
 .weekly-edit-table tr:has(.weekly-select:not(:checked)){opacity:.48;background:#f7f8f8}
 .shipment-edit{white-space:nowrap}
 .shipment-edit-dialog{width:min(720px,calc(100vw - 32px))}
