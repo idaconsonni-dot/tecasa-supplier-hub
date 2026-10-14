@@ -151,7 +151,7 @@ async function createShipment(e){
 }
 
 function enhanceSupplierShipmentDetails(){
- const intro=document.querySelector('.shipment-intro p');if(intro)intro.textContent='For each shipment, add the shipping date, invoice number, Commercial Invoice and Packing List. TECASA will complete the remaining logistics details.';
+ const intro=document.querySelector('.shipment-intro'),introTitle=intro?.querySelector('h2'),introCopy=intro?.querySelector('h2 + p');if(introTitle)introTitle.textContent='Shipment information and documents';if(introCopy)introCopy.textContent='Add the shipping date, invoice number, Commercial Invoice and Packing List. TECASA will complete the remaining logistics details.';
  document.querySelectorAll('.shipment-card').forEach((card,index)=>{const shipment=shipments[index],docs=new Set((shipment?.shipment_documents||[]).map(d=>d.document_type)),supplierComplete=docs.has('commercial_invoice')&&docs.has('packing_list'),badge=card.querySelector('header .badge'),facts=card.querySelectorAll('.shipment-facts span');if(badge){badge.className=`badge ${supplierComplete?'confirmed':'attention'}`;badge.textContent=supplierComplete?'Information sent':'Invoice or Packing List missing'}if(facts[3])facts[3].hidden=true;card.querySelector('[data-document-type="bill_of_lading"]')?.remove();if(card.querySelector('.shipment-article-detail'))return;const details=document.createElement('details');details.className='shipment-article-detail';details.innerHTML=`<summary>View shipped articles (${shipment?.shipment_lines?.length||0})</summary><table><thead><tr><th>REFERENCE</th><th>SAP ORDER</th><th>SHIPPED QUANTITY</th></tr></thead><tbody>${shipmentArticleRows(shipment)}</tbody></table>`;card.querySelector('.shipment-facts')?.after(details)})
 }
 
