@@ -35,3 +35,21 @@
 .simple-plan-row .plan-qty,.simple-plan-row .plan-date{height:44px}
 .ready-check{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:#61717b}
 @media(max-width:1100px){.simple-article-head{grid-template-columns:1.6fr repeat(2,1fr);gap:12px}.simple-article-head .badge{justify-self:start}}
+.simple-planning-top{display:flex;align-items:center;justify-content:space-between;gap:28px;margin-bottom:18px;padding:4px 4px 0}
+.simple-planning-top h2{margin:3px 0 5px;font-size:30px}
+.simple-planning-top p{margin:0;color:#657781}
+.simple-planning-counts{display:flex;border:1px solid #d9e4e9;border-radius:14px;background:#fff;overflow:hidden}
+.simple-planning-counts span{min-width:118px;padding:13px 18px;display:flex;flex-direction:column;border-left:1px solid #e5ecef}
+.simple-planning-counts span:first-child{border-left:0}
+.simple-planning-counts b{font-size:24px;color:#15364c}
+.simple-planning-counts small{font-size:10px;font-weight:800;color:#72818a;letter-spacing:.05em}
+.simple-workbar{display:grid;grid-template-columns:190px minmax(280px,1fr) auto;gap:14px;align-items:end;padding:17px 20px;margin-bottom:18px}
+.simple-workbar label,.simple-status{display:flex;flex-direction:column;gap:7px}
+.simple-workbar label>span,.simple-status>span{font-size:10px;font-weight:800;color:#687a84;letter-spacing:.08em}
+.simple-workbar select,.simple-workbar input{height:46px}
+.simple-status .filters{flex-wrap:nowrap}
+.simple-status .filter{padding:11px 13px;white-space:nowrap}
+.simple-article-table .panel-head{padding:18px 20px}
+.simple-article-table>table>thead th{padding-top:13px;padding-bottom:13px}
+@media(max-width:1200px){.simple-workbar{grid-template-columns:180px 1fr}.simple-status{grid-column:1/-1}.simple-status .filters{flex-wrap:wrap}}
+@media(max-width:760px){.simple-planning-top{align-items:flex-start;flex-direction:column}.simple-planning-counts{width:100%}.simple-planning-counts span{min-width:0;flex:1}.simple-workbar{grid-template-columns:1fr}.simple-status{grid-column:auto}}
