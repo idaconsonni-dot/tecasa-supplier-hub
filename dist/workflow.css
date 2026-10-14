@@ -53,6 +53,11 @@
 .simple-article-table .panel-head{gap:12px}
 .simple-article-table .select-all-ready{margin-left:auto;white-space:nowrap}
 .shipment-facts{grid-template-columns:repeat(5,1fr)}
+.weekly-edit-table .weekly-select,.weekly-check-all input{width:18px;height:18px;accent-color:#2e86b5}
+.weekly-check-all{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.weekly-edit-table .weekly-qty,.weekly-edit-table .weekly-unit-price{width:118px;height:42px;padding:8px 10px;border:1px solid #cbdbe3;border-radius:9px;background:#fff;font:inherit;font-weight:700;color:#17344a}
+.weekly-price{display:flex;align-items:center;gap:7px}.weekly-price span{font-size:12px;font-weight:800;color:#60747f}
+.weekly-edit-table tr:has(.weekly-select:not(:checked)){opacity:.48;background:#f7f8f8}
 .simple-article-table>table>thead th{padding-top:13px;padding-bottom:13px}
 @media(max-width:1200px){.simple-workbar{grid-template-columns:180px 1fr}.simple-status{grid-column:1/-1}.simple-status .filters{flex-wrap:wrap}}
 @media(max-width:760px){.simple-planning-top{align-items:flex-start;flex-direction:column}.simple-planning-counts{width:100%}.simple-planning-counts span{min-width:0;flex:1}.simple-workbar{grid-template-columns:1fr}.simple-status{grid-column:auto}}
