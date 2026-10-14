@@ -22,3 +22,16 @@
 .order-number-link:hover{color:#0e527d}
 .open-order-button{white-space:nowrap}
 .order-opening-table tbody tr:hover{background:#f5fbfe}
+.simple-article-row td{padding:0!important;background:#f5fafc;border-top:14px solid #fff}
+.simple-article-head{display:grid;grid-template-columns:minmax(190px,1.8fr) repeat(3,minmax(105px,.65fr)) minmax(120px,.8fr) auto;gap:18px;align-items:center;padding:18px 20px;border-left:5px solid #2f87b7}
+.simple-article-head>div:not(.article-identity){display:flex;flex-direction:column;gap:3px}
+.simple-article-head small{font-size:11px;font-weight:700;color:#738086;letter-spacing:.04em}
+.simple-article-head b{font-size:18px;color:#102d42}
+.simple-article-head .article-identity b{display:block;font-size:23px;margin-bottom:3px}
+.simple-article-head .article-identity small{font-size:14px;font-weight:500;letter-spacing:0}
+.simple-plan-row td{padding:13px 16px!important;background:#fff}
+.simple-plan-row.add-batch-row td{background:#fbfdfe}
+.simple-plan-row .batch-field span{font-size:12px}
+.simple-plan-row .plan-qty,.simple-plan-row .plan-date{height:44px}
+.ready-check{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:#61717b}
+@media(max-width:1100px){.simple-article-head{grid-template-columns:1.6fr repeat(2,1fr);gap:12px}.simple-article-head .badge{justify-self:start}}
