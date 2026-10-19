@@ -33,10 +33,18 @@ begin
   insert into public.order_internal_planning (order_id, unit_cost, currency, internal_notes)
   values ('90000000-0000-4000-8000-000000000201', 1.25, 'EUR', 'Synthetic internal-only note');
 
-  insert into public.production_plan_lines (id, order_id, planned_quantity, planned_ready_date, status, supplier_id)
-  values
-    ('90000000-0000-4000-8000-000000000301', '90000000-0000-4000-8000-000000000201', 10, current_date, 'planned', '90000000-0000-4000-8000-000000000001'),
-    ('90000000-0000-4000-8000-000000000302', '90000000-0000-4000-8000-000000000203', 10, current_date, 'planned', '90000000-0000-4000-8000-000000000002');
+  insert into public.sap_purchase_supply (
+    doc_entry, line_num, doc_num, supplier_code, supplier_name, item_code,
+    description, due_date, open_quantity, warehouse_code, sync_run_id, source_updated_at
+  ) values
+    (900000000001, 0, 900000001, 'P00010', 'Synthetic SAP supplier', 'TEST-A', 'Synthetic PO A', current_date, 10, 'TEST', '90000000-0000-4000-8000-000000000601', now()),
+    (900000000002, 0, 900000002, 'P00010', 'Synthetic SAP supplier', 'TEST-B', 'Synthetic PO B', current_date, 10, 'TEST', '90000000-0000-4000-8000-000000000602', now());
+
+  insert into public.production_plan_lines (
+    id, order_id, planned_quantity, planned_ready_date, status, supplier_id, sap_doc_entry, sap_line_num, sap_po_number
+  ) values
+    ('90000000-0000-4000-8000-000000000301', '90000000-0000-4000-8000-000000000201', 10, current_date, 'planned', '90000000-0000-4000-8000-000000000001', 900000000001, 0, 900000001),
+    ('90000000-0000-4000-8000-000000000302', '90000000-0000-4000-8000-000000000203', 10, current_date, 'planned', '90000000-0000-4000-8000-000000000002', 900000000002, 0, 900000002);
 
   insert into public.shipments (id, shipment_number, supplier_id, status)
   values
