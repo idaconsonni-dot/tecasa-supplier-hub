@@ -16,7 +16,7 @@ export function CustomerNeeds() {
   const list = rows.filter((r) => (f === 'all' || (f === 'short' ? r.shortage > 0 : r.shortage <= 0)) && matches(q, r.doc_num, r.customer_name, r.item_code));
   return (
     <div className="stack">
-      <div className="toolbar card">
+      <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar cliente, pedido o referencia" />
         <Chips<F> value={f} onChange={setF} options={[['short', 'Sin cubrir', short.length], ['ok', 'Cubiertas', rows.length - short.length], ['all', 'Todas', rows.length]]} />
       </div>

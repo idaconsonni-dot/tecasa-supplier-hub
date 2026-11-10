@@ -20,7 +20,7 @@ export function PriceReview() {
 
   return (
     <div className="stack">
-      <div className="toolbar card">
+      <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar referencia o descripción" />
         <Chips<F> value={f} onChange={setF} options={[['pending', 'Por revisar', pending], ['all', 'Todas', store.catalog.length], ['missing', 'Sin precio', missing]]} />
       </div>

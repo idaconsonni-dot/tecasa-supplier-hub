@@ -140,49 +140,41 @@ function Layout({ asSupplier, internal, preview, togglePreview, onSignOut }: { a
 
   return (
     <div className={`app ${asSupplier ? 'supplier' : 'internal'}`}>
-      <aside className="sidebar">
+      <header className="topbar">
         <div className="brand">
-          <span className="logo"><img src="/assets/tecasa-logo.jpg" alt="TECASA" /></span>
-          <div>
-            <b>TECASA</b>
-            <small>{asSupplier ? 'Supplier portal' : 'Supplier Hub'}</small>
-          </div>
+          <img src="/assets/tecasa-logo.jpg" alt="TECASA" />
+          <span>{asSupplier ? 'Supplier portal' : 'Supplier Hub'}</span>
         </div>
-        <nav>
+        <nav className="tabs">
           {routes.map((r) => (
-            <button key={r.id} className={`nav ${r.id === current.id ? 'active' : ''}`} onClick={() => go(r.id)}>
-              <span className="nav-icon">{r.step ?? r.icon}</span>
-              <span>{r.label}</span>
+            <button key={r.id} className={`tab ${r.id === current.id ? 'active' : ''}`} onClick={() => go(r.id)}>
+              {r.label}
               <NavCount id={r.id} supplier={asSupplier} />
             </button>
           ))}
         </nav>
-        <div className="sync">
-          <span className={`dot ${store.loading ? 'busy' : ''}`} />
-          <div>
-            <b>{store.demo ? 'Demo data' : es ? 'Datos SAP' : 'SAP data'}</b>
-            <small>{store.demo ? '—' : `${es ? 'Actualizado' : 'Updated'} ${fmtDateTime(lastSap, es ? 'es-ES' : 'en-GB')}`}</small>
+        <div className="top-right">
+          <span className="sync-info" title={es ? 'Última actualización de SAP' : 'Last SAP update'}>
+            <span className={`dot ${store.loading ? 'busy' : ''}`} />
+            {store.demo ? 'Demo' : fmtDateTime(lastSap, es ? 'es-ES' : 'en-GB')}
+          </span>
+          {!store.demo && (
+            <ActionButton className="icon-btn" busyText="…" onClick={store.reload}>↻</ActionButton>
+          )}
+          <div className="profile-wrap">
+            <button className="avatar" onClick={() => setMenu((m) => !m)} title={store.profile.full_name}>{initials(store.profile.full_name)}</button>
+            {menu && (
+              <div className="menu" onMouseLeave={() => setMenu(false)}>
+                <div className="menu-who"><b>{store.profile.full_name}</b><small>{internal ? (preview ? 'Vista previa Jiulong' : 'TECASA') : 'GD Jiulong'}</small></div>
+                {internal && <button onClick={() => { setMenu(false); togglePreview(); }}>{preview ? '← Volver a TECASA' : 'Ver portal de Jiulong'}</button>}
+                <button onClick={() => { setMenu(false); setAccount('name'); }}>{es ? 'Cambiar nombre' : 'Edit display name'}</button>
+                <button onClick={() => { setMenu(false); setAccount('password'); }}>{es ? 'Cambiar contraseña' : 'Change password'}</button>
+                <button className="danger" onClick={onSignOut}>{es ? 'Cerrar sesión' : 'Sign out'}</button>
+              </div>
+            )}
           </div>
         </div>
-        <div className="profile-wrap">
-          <button className="profile" onClick={() => setMenu((m) => !m)}>
-            <span className="avatar">{initials(store.profile.full_name)}</span>
-            <span className="who">
-              <b>{store.profile.full_name}</b>
-              <small>{internal ? (preview ? 'Vista previa Jiulong' : 'TECASA') : 'GD Jiulong'}</small>
-            </span>
-            <span>⋯</span>
-          </button>
-          {menu && (
-            <div className="menu" onMouseLeave={() => setMenu(false)}>
-              {internal && <button onClick={() => { setMenu(false); togglePreview(); }}>{preview ? '← Volver a TECASA' : '👁 Ver portal de Jiulong'}</button>}
-              <button onClick={() => { setMenu(false); setAccount('name'); }}>{es ? 'Cambiar nombre' : 'Edit display name'}</button>
-              <button onClick={() => { setMenu(false); setAccount('password'); }}>{es ? 'Cambiar contraseña' : 'Change password'}</button>
-              <button className="danger" onClick={onSignOut}>{es ? 'Cerrar sesión' : 'Sign out'}</button>
-            </div>
-          )}
-        </div>
-      </aside>
+      </header>
 
       <main className="main">
         {preview && (
@@ -192,17 +184,10 @@ function Layout({ asSupplier, internal, preview, togglePreview, onSignOut }: { a
           </div>
         )}
         {store.demo && <div className="preview-bar demo">Demo · sample data, changes are not saved</div>}
-        <header className="page-head">
-          <div>
-            <h1>{current.title}</h1>
-            <p>{current.sub}</p>
-          </div>
-          {!store.demo && (
-            <ActionButton className="btn ghost" busyText={es ? 'Actualizando…' : 'Refreshing…'} onClick={store.reload}>
-              ↻ {es ? 'Actualizar' : 'Refresh'}
-            </ActionButton>
-          )}
-        </header>
+        <div className="page-head">
+          <h1>{current.title}</h1>
+          <p>{current.sub}</p>
+        </div>
         {store.loading && !store.loadedAt ? (
           <div className="loading">{es ? 'Cargando datos…' : 'Loading…'}</div>
         ) : asSupplier ? (

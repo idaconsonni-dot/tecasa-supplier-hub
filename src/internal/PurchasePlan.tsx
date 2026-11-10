@@ -27,7 +27,7 @@ export function PurchasePlan() {
 
   return (
     <div className="stack">
-      <div className="toolbar card">
+      <div className="sheet-bar">
         <Chips value={tab} onChange={setTab} options={[['new', 'Pedido nuevo', toBuy.length], ['late', 'Ya pedido, llega tarde', delays.length]]} />
       </div>
 

@@ -18,7 +18,7 @@ export function JiulongOrders() {
 
   return (
     <div className="stack">
-      <div className="toolbar card">
+      <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar pedido o referencia" />
         <Chips<F> value={f} onChange={setF} options={[['all', 'Todos', groups.length], ['late', 'Con retraso', groups.filter((g) => g.late || g.pastDue).length], ['nodate', 'Sin fecha Jiulong', groups.filter(noDate).length]]} />
       </div>

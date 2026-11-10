@@ -22,7 +22,7 @@ export function Prices() {
 
   return (
     <div className="stack">
-      <div className="toolbar card">
+      <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Search reference or description" />
         <Chips<Filter> value={filter} onChange={setFilter} options={[['all', 'All', store.catalog.length], ['missing', 'No price yet', missing], ['pending', 'Waiting for TECASA', pending]]} />
       </div>

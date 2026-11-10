@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Field } from '../App';
 import { hasDoc, isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { useStore } from '../store';
-import type { DocType, Shipment, ShipmentStatus } from '../types';
-import { ActionButton, Badge, Chips, Empty, FileSlot, Modal, useToast } from '../ui';
-import { checkFile, fmt, fmtDate } from '../utils';
+import type { Shipment, ShipmentStatus } from '../types';
+import { ActionButton, Modal, useToast } from '../ui';
+import { fmt, fmtDate, today } from '../utils';
+import { DocCell } from '../supplier/Shipments';
 
 export const statusEs: Record<ShipmentStatus, string> = {
   draft: 'En preparación', submitted: 'Enviado a TECASA', booked: 'Transporte reservado', shipped: 'En tránsito', arrived: 'Recibido', closed: 'Completado', cancelled: 'Cancelado',
@@ -14,76 +15,67 @@ export function InternalShipments() {
   const store = useStore();
   const open = store.shipments.filter(isOpenShipment);
   const [f, setF] = useState<'open' | 'closed' | 'all'>('open');
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Shipment | null>(null);
   const list = store.shipments.filter((s) => (f === 'all' ? true : f === 'open' ? isOpenShipment(s) : !isOpenShipment(s)));
+  const t = today();
   return (
-    <div className="stack">
-      <div className="toolbar card">
-        <Chips value={f} onChange={setF} options={[['open', 'Abiertos', open.length], ['closed', 'Cerrados / cancelados', store.shipments.length - open.length], ['all', 'Todos', store.shipments.length]]} />
+    <div className="sheet-page">
+      <div className="sheet-bar">
+        <div className="seg">
+          {([['open', 'Abiertos', open.length], ['closed', 'Cerrados', store.shipments.length - open.length], ['all', 'Todos', store.shipments.length]] as const).map(([k, l, n]) => (
+            <button key={k} className={f === k ? 'active' : ''} onClick={() => setF(k)}>{l} <b>{n}</b></button>
+          ))}
+        </div>
       </div>
-      {list.length === 0 ? <div className="card"><Empty icon="◇" title="No hay envíos" /></div> : list.map((s) => <ShipmentRow key={s.id} s={s} />)}
+      {list.length === 0 ? (
+        <div className="sheet-empty">No hay envíos.</div>
+      ) : (
+        <div className="sheet-wrap">
+          <table className="sheet">
+            <thead>
+              <tr><th>Factura</th><th className="num">Uds</th><th>Salida</th><th>Llegada</th><th>Buque</th><th>Factura</th><th>Packing list</th><th>BL</th><th>Estado</th><th className="c-act" /></tr>
+            </thead>
+            <tbody>
+              {list.map((s) => {
+                const old = isOpenShipment(s) && s.estimated_arrival_date && s.estimated_arrival_date < t;
+                return (
+                  <Fragment key={s.id}>
+                    <tr className={isOpenShipment(s) && (!s.estimated_arrival_date || !supplierDocsDone(s) || !hasDoc(s, 'bill_of_lading')) ? 'attn' : ''}>
+                      <td><button className="mini-link strong" onClick={() => setExpanded(expanded === s.id ? null : s.id)}>{expanded === s.id ? '▾' : '▸'} {s.invoice_number || s.booking_reference || s.shipment_number}</button></td>
+                      <td className="num">{fmt(shipmentQty(s))}</td>
+                      <td>{fmtDate(s.estimated_departure_date, 'es-ES')}</td>
+                      <td className={!s.estimated_arrival_date ? 'st-bad' : ''}>{s.estimated_arrival_date ? fmtDate(s.estimated_arrival_date, 'es-ES') : 'Sin ETA'}</td>
+                      <td>{s.vessel_name || <span className="muted">—</span>}</td>
+                      <td><DocCell s={s} type="commercial_invoice" readOnly es /></td>
+                      <td><DocCell s={s} type="packing_list" readOnly es /></td>
+                      <td><DocCell s={s} type="bill_of_lading" es /></td>
+                      <td className={old ? 'st-warn' : ''} title={old ? 'La ETA ya pasó: ¿cerrar el envío?' : ''}>{statusEs[s.status]}{old ? ' · ¿llegó?' : ''}</td>
+                      <td className="c-act">{isOpenShipment(s) && <button className="btn sm" onClick={() => setEdit(s)}>Editar</button>}</td>
+                    </tr>
+                    {expanded === s.id && (
+                      <tr className="sheet-detail">
+                        <td colSpan={10}>
+                          <table className="sheet inner">
+                            <thead><tr><th>Referencia</th><th>Pedido SAP</th><th className="num">Uds</th></tr></thead>
+                            <tbody>
+                              {s.shipment_lines.map((l) => (
+                                <tr key={l.plan_line_id}><td><b>{l.production_plan_lines?.item_code ?? '—'}</b></td><td>{l.production_plan_lines?.sap_po_number ?? '—'}</td><td className="num">{fmt(l.shipped_quantity)}</td></tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {edit && <EditDialog s={edit} onClose={() => setEdit(null)} />}
     </div>
-  );
-}
-
-function ShipmentRow({ s }: { s: Shipment }) {
-  const store = useStore();
-  const toast = useToast();
-  const [edit, setEdit] = useState(false);
-  const doc = (t: DocType) => s.shipment_documents.filter((d) => d.document_type === t).at(-1);
-  const view = (t: DocType) => { const d = doc(t); return d?.storage_path ? () => store.openDoc(d.storage_path) : undefined; };
-  const missing = [!s.estimated_arrival_date && 'ETA', !hasDoc(s, 'commercial_invoice') && 'factura', !hasDoc(s, 'packing_list') && 'packing list', !hasDoc(s, 'bill_of_lading') && 'BL'].filter(Boolean) as string[];
-  const open = isOpenShipment(s);
-  return (
-    <article className={`card shipment ${open && missing.length ? 'attention' : ''}`}>
-      <header className="shipment-head">
-        <div>
-          <small>FACTURA JIULONG</small>
-          <h3>{s.invoice_number || s.booking_reference || s.shipment_number}</h3>
-        </div>
-        <div className="badges">
-          {open && missing.length > 0 && <Badge tone="warn">Falta: {missing.join(', ')}</Badge>}
-          {open && missing.length === 0 && <Badge tone="ok">Completo</Badge>}
-          <Badge tone={s.status === 'cancelled' ? 'bad' : 'info'}>{statusEs[s.status]}</Badge>
-          {open && <button className="btn primary sm" onClick={() => setEdit(true)}>Completar envío</button>}
-        </div>
-      </header>
-      <div className="facts">
-        <span><small>Unidades</small><b>{fmt(shipmentQty(s))}</b></span>
-        <span><small>Salida (ETD)</small><b>{fmtDate(s.estimated_departure_date, 'es-ES')}</b></span>
-        <span><small>Llegada (ETA)</small><b>{s.estimated_arrival_date ? fmtDate(s.estimated_arrival_date, 'es-ES') : <em className="bad-text">Sin ETA</em>}</b></span>
-        <span><small>Buque / transporte</small><b>{s.vessel_name || '—'}</b></span>
-        <span><small>Docs Jiulong</small><b>{supplierDocsDone(s) ? '✓' : 'Pendientes'}</b></span>
-      </div>
-      <div className="docs">
-        <FileSlot es label="Commercial Invoice" fileName={doc('commercial_invoice')?.file_name} onView={view('commercial_invoice')} hint="Lo sube Jiulong" />
-        <FileSlot es label="Packing List" fileName={doc('packing_list')?.file_name} onView={view('packing_list')} hint="Lo sube Jiulong" />
-        <FileSlot
-          es
-          label="Bill of Lading"
-          fileName={doc('bill_of_lading')?.file_name}
-          onView={view('bill_of_lading')}
-          hint="Súbelo tú"
-          onFile={async (f) => {
-            const err = checkFile(f);
-            if (err) return toast('Usa un PDF, JPG o PNG de menos de 10 MB.', 'error');
-            const r = await store.uploadDoc(s, 'bill_of_lading', f);
-            toast(r.ok ? 'BL subido.' : r.error, r.ok ? 'ok' : 'error');
-          }}
-        />
-      </div>
-      <details className="goods">
-        <summary>Artículos del envío ({s.shipment_lines.length})</summary>
-        <table className="table compact">
-          <thead><tr><th>Referencia</th><th>Pedido SAP</th><th className="num">Unidades</th></tr></thead>
-          <tbody>
-            {s.shipment_lines.map((l) => (
-              <tr key={l.plan_line_id}><td><b>{l.production_plan_lines?.item_code ?? '—'}</b></td><td>{l.production_plan_lines?.sap_po_number ?? '—'}</td><td className="num">{fmt(l.shipped_quantity)}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
-      {edit && <EditDialog s={s} onClose={() => setEdit(false)} />}
-    </article>
   );
 }
 

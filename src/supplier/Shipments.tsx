@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { Field } from '../App';
 import { isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { useStore } from '../store';
 import type { DocType, Shipment, ShipmentStatus } from '../types';
-import { ActionButton, Badge, Chips, Empty, FileSlot, Modal, useToast } from '../ui';
+import { ActionButton, Modal, useToast } from '../ui';
 import { checkFile, fmt, fmtDate } from '../utils';
 
 export const shipmentStatusEn = (s: ShipmentStatus) =>
@@ -11,83 +11,118 @@ export const shipmentStatusEn = (s: ShipmentStatus) =>
 
 export function Shipments() {
   const store = useStore();
-  const openCount = store.shipments.filter(isOpenShipment).length;
-  const [filter, setFilter] = useState<'open' | 'all'>(openCount ? 'open' : 'all');
-  const list = store.shipments.filter((s) => (filter === 'all' ? s.status !== 'cancelled' : isOpenShipment(s)));
+  const open = store.shipments.filter(isOpenShipment);
+  const [filter, setFilter] = useState<'open' | 'all'>('open');
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Shipment | null>(null);
+  const list = filter === 'open' ? open : store.shipments.filter((s) => s.status !== 'cancelled');
 
   return (
-    <div className="stack">
-      <div className="toolbar card">
-        <Chips value={filter} onChange={setFilter} options={[['open', 'Open', openCount], ['all', 'All', store.shipments.filter((s) => s.status !== 'cancelled').length]]} />
+    <div className="sheet-page">
+      <div className="sheet-bar">
+        <div className="seg">
+          <button className={filter === 'open' ? 'active' : ''} onClick={() => setFilter('open')}>Open <b>{open.length}</b></button>
+          <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>All <b>{store.shipments.filter((s) => s.status !== 'cancelled').length}</b></button>
+        </div>
+        <span className="muted small">To create a shipment: go to <a href="#/orders">Orders</a>, tick the ready rows and press “Create shipment”.</span>
       </div>
+
       {list.length === 0 ? (
-        <div className="card"><Empty icon="◇" title="No shipments yet">Create one in step 2 “Prepare shipment”.</Empty></div>
+        <div className="sheet-empty">No shipments yet.</div>
       ) : (
-        list.map((s) => <ShipmentCard key={s.id} s={s} />)
+        <div className="sheet-wrap">
+          <table className="sheet">
+            <thead>
+              <tr>
+                <th>Invoice</th>
+                <th className="num">Units</th>
+                <th>Departure</th>
+                <th>Arrival</th>
+                <th>Commercial Invoice</th>
+                <th>Packing List</th>
+                <th>Bill of Lading</th>
+                <th>Status</th>
+                <th className="c-act" />
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((s) => (
+                <Fragment key={s.id}>
+                  <tr className={!supplierDocsDone(s) && isOpenShipment(s) ? 'attn' : ''}>
+                    <td><button className="mini-link strong" onClick={() => setExpanded(expanded === s.id ? null : s.id)}>{expanded === s.id ? '▾' : '▸'} {s.invoice_number || s.booking_reference || s.shipment_number}</button></td>
+                    <td className="num">{fmt(shipmentQty(s))}</td>
+                    <td>{fmtDate(s.estimated_departure_date)}</td>
+                    <td>{s.estimated_arrival_date ? fmtDate(s.estimated_arrival_date) : <span className="muted">by TECASA</span>}</td>
+                    <td><DocCell s={s} type="commercial_invoice" /></td>
+                    <td><DocCell s={s} type="packing_list" /></td>
+                    <td><DocCell s={s} type="bill_of_lading" readOnly /></td>
+                    <td>{shipmentStatusEn(s.status)}</td>
+                    <td className="c-act">{['draft', 'submitted'].includes(s.status) && !store.readOnly && <button className="mini-link" onClick={() => setEdit(s)}>Edit</button>}</td>
+                  </tr>
+                  {expanded === s.id && (
+                    <tr className="sheet-detail">
+                      <td colSpan={9}>
+                        <table className="sheet inner">
+                          <thead><tr><th>Reference</th><th>Order</th><th className="num">Units</th></tr></thead>
+                          <tbody>
+                            {s.shipment_lines.map((l) => (
+                              <tr key={l.plan_line_id}><td><b>{l.production_plan_lines?.item_code ?? '—'}</b></td><td>{l.production_plan_lines?.sap_po_number ?? '—'}</td><td className="num">{fmt(l.shipped_quantity)}</td></tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
+      {edit && <EditShipment s={edit} onClose={() => setEdit(null)} />}
     </div>
   );
 }
 
-function ShipmentCard({ s }: { s: Shipment }) {
+/** Upload / view a document right inside the table cell. Also accepts drag & drop. */
+export function DocCell({ s, type, readOnly, es }: { s: Shipment; type: DocType; readOnly?: boolean; es?: boolean }) {
   const store = useStore();
   const toast = useToast();
-  const [edit, setEdit] = useState(false);
-  const doc = (t: DocType) => s.shipment_documents.filter((d) => d.document_type === t).at(-1);
-  const done = supplierDocsDone(s);
-  const upload = (t: DocType) => async (f: File) => {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState(false);
+  const doc = s.shipment_documents.filter((d) => d.document_type === type).at(-1);
+  const canUpload = !readOnly && !store.readOnly;
+  const take = async (f?: File) => {
+    if (!f) return;
     const err = checkFile(f);
-    if (err) return toast(err, 'error');
-    const r = await store.uploadDoc(s, t, f);
-    toast(r.ok ? 'Document uploaded.' : r.error, r.ok ? 'ok' : 'error');
+    if (err) return toast(es ? 'Usa un PDF, JPG o PNG de menos de 10 MB.' : err, 'error');
+    setBusy(true);
+    const r = await store.uploadDoc(s, type, f);
+    setBusy(false);
+    toast(r.ok ? (es ? 'Documento subido.' : 'Document uploaded.') : r.error, r.ok ? 'ok' : 'error');
   };
-  const view = (t: DocType) => {
-    const d = doc(t);
-    return d?.storage_path ? () => store.openDoc(d.storage_path) : undefined;
-  };
-  const canEdit = ['draft', 'submitted'].includes(s.status);
-
   return (
-    <article className={`card shipment ${done ? '' : 'attention'}`}>
-      <header className="shipment-head">
-        <div>
-          <small>INVOICE</small>
-          <h3>{s.invoice_number || s.booking_reference || s.shipment_number}</h3>
-        </div>
-        <div className="badges">
-          <Badge tone={done ? 'ok' : 'warn'}>{done ? 'Documents complete' : 'Documents missing'}</Badge>
-          <Badge tone="info">{shipmentStatusEn(s.status)}</Badge>
-        </div>
-      </header>
-
-      <div className="facts">
-        <span><small>Units</small><b>{fmt(shipmentQty(s))}</b></span>
-        <span><small>Departure (ETD)</small><b>{fmtDate(s.estimated_departure_date)}</b></span>
-        <span><small>Arrival (ETA)</small><b>{s.estimated_arrival_date ? fmtDate(s.estimated_arrival_date) : <em className="muted">TECASA adds it</em>}</b></span>
-        {s.vessel_name && <span><small>Vessel</small><b>{s.vessel_name}</b></span>}
-        {canEdit && <button className="btn ghost sm" onClick={() => setEdit(true)} disabled={store.readOnly}>Edit invoice / date</button>}
-      </div>
-
-      <div className="docs">
-        <FileSlot label="Commercial Invoice" fileName={doc('commercial_invoice')?.file_name} onFile={upload('commercial_invoice')} onView={view('commercial_invoice')} required disabled={store.readOnly} />
-        <FileSlot label="Packing List" fileName={doc('packing_list')?.file_name} onFile={upload('packing_list')} onView={view('packing_list')} required disabled={store.readOnly} />
-        <FileSlot label="Bill of Lading" fileName={doc('bill_of_lading')?.file_name} onView={view('bill_of_lading')} hint="Added by TECASA" />
-      </div>
-
-      <details className="goods">
-        <summary>Goods in this shipment ({s.shipment_lines.length})</summary>
-        <table className="table compact">
-          <thead><tr><th>Reference</th><th>Order</th><th className="num">Units</th></tr></thead>
-          <tbody>
-            {s.shipment_lines.map((l) => (
-              <tr key={l.plan_line_id}><td><b>{l.production_plan_lines?.item_code ?? '—'}</b></td><td>{l.production_plan_lines?.sap_po_number ?? '—'}</td><td className="num">{fmt(l.shipped_quantity)}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
-
-      {edit && <EditShipment s={s} onClose={() => setEdit(false)} />}
-    </article>
+    <div
+      className={`doc-cell ${drag ? 'drag' : ''}`}
+      onDragOver={(e) => { if (canUpload) { e.preventDefault(); setDrag(true); } }}
+      onDragLeave={() => setDrag(false)}
+      onDrop={(e) => { e.preventDefault(); setDrag(false); if (canUpload) take(e.dataTransfer.files[0]); }}
+    >
+      {busy ? (
+        <span className="muted">{es ? 'Subiendo…' : 'Uploading…'}</span>
+      ) : doc ? (
+        <>
+          <button className="mini-link ok" onClick={() => doc.storage_path && store.openDoc(doc.storage_path)} title={doc.file_name}>✓ {es ? 'Ver' : 'View'}</button>
+          {canUpload && <button className="mini-link" onClick={() => input.current?.click()}>{es ? 'cambiar' : 'replace'}</button>}
+        </>
+      ) : canUpload ? (
+        <button className="upload-btn" onClick={() => input.current?.click()}>＋ {es ? 'Subir' : 'Upload'}</button>
+      ) : (
+        <span className="muted">—</span>
+      )}
+      <input ref={input} type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => { take(e.target.files?.[0]); e.target.value = ''; }} />
+    </div>
   );
 }
 
@@ -100,7 +135,7 @@ function EditShipment({ s, onClose }: { s: Shipment; onClose: () => void }) {
     <Modal title="Edit shipment" onClose={onClose}>
       <div className="stack">
         <Field label="Invoice number"><input value={inv} onChange={(e) => setInv(e.target.value)} /></Field>
-        <Field label="Shipping date (departure)"><input type="date" value={etd} onChange={(e) => setEtd(e.target.value)} /></Field>
+        <Field label="Departure date"><input type="date" value={etd} onChange={(e) => setEtd(e.target.value)} /></Field>
         <div className="modal-actions">
           <button className="btn ghost" onClick={onClose}>Cancel</button>
           <ActionButton

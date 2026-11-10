@@ -12,11 +12,11 @@ import { PriceReview } from './PriceReview';
 export const internalRoutes: RouteDef[] = [
   { id: 'inicio', icon: '⌂', label: 'Inicio', title: 'Hoy', sub: 'Lo que necesita tu atención, de la compra a la llegada.' },
   { id: 'compra', icon: '★', label: 'Plan de compra', title: 'Plan de compra', sub: 'Qué pedir a Jiulong en SAP y qué pedidos ya llegan tarde.' },
-  { id: 'clientes', icon: '◎', label: 'Necesidades clientes', title: 'Necesidades de clientes', sub: 'Pedidos de cliente cubiertos por stock o compras a tiempo.' },
-  { id: 'pedidos', icon: '≡', label: 'Pedidos a Jiulong', title: 'Pedidos a Jiulong', sub: 'Pedidos de compra abiertos en SAP y las fechas que ha puesto Jiulong.' },
+  { id: 'clientes', icon: '◎', label: 'Clientes', title: 'Necesidades de clientes', sub: 'Pedidos de cliente cubiertos por stock o compras a tiempo.' },
+  { id: 'pedidos', icon: '≡', label: 'Pedidos Jiulong', title: 'Pedidos a Jiulong', sub: 'Pedidos de compra abiertos en SAP y las fechas que ha puesto Jiulong.' },
   { id: 'envios', icon: '◇', label: 'Envíos', title: 'Envíos', sub: 'Completa ETA, buque, BL y estado. Jiulong lo ve al momento.' },
   { id: 'precios', icon: '€', label: 'Precios', title: 'Precios de Jiulong', sub: 'Revisa los cambios de precio antes de pedir.' },
-  { id: 'sap', icon: '↻', label: 'Conexión SAP', title: 'Conexión SAP', sub: 'Sincronización automática de ventas, compras y stock.' },
+  { id: 'sap', icon: '↻', label: 'SAP', title: 'Conexión SAP', sub: 'Sincronización automática de ventas, compras y stock.' },
 ];
 
 function counts(d: Data) {
