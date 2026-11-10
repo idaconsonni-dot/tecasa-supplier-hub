@@ -35,6 +35,12 @@ export function lineStates(poLines: PoLine[], plans: Plan[]): LineState[] {
   });
 }
 
+/** Batches whose SAP order line is still open (closed lines have been received). */
+export function openLinePlans(d: Pick<Data, 'poLines' | 'plans'>) {
+  const open = new Set(d.poLines.map((l) => lineKey(l.doc_entry, l.line_num)));
+  return d.plans.filter((p) => open.has(lineKey(p.sap_doc_entry, p.sap_line_num)));
+}
+
 export const isReady = (p: Plan) => p.status === 'planned' && p.planned_ready_date <= today();
 export const shipmentQty = (s: Shipment) => s.shipment_lines.reduce((a, l) => a + l.shipped_quantity, 0);
 export const hasDoc = (s: Shipment, type: string) => s.shipment_documents.some((d) => d.document_type === type);

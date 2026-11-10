@@ -1,5 +1,5 @@
 import type { RouteDef } from '../App';
-import { isOpenShipment, isReady, lineStates, supplierDocsDone } from '../calc';
+import { isOpenShipment, isReady, lineStates, openLinePlans, supplierDocsDone } from '../calc';
 import type { Data } from '../store';
 import { Home } from './Home';
 import { ProductionDates } from './ProductionDates';
@@ -17,11 +17,12 @@ export const supplierRoutes: RouteDef[] = [
 
 export function supplierCounts(d: Data) {
   const states = lineStates(d.poLines, d.plans);
+  const plans = openLinePlans(d);
   return {
     needDate: states.filter((s) => s.needsDate).length,
     late: states.filter((s) => s.late || s.pastDue).length,
-    ready: d.plans.filter(isReady).length,
-    planned: d.plans.filter((p) => p.status === 'planned').length,
+    ready: plans.filter(isReady).length,
+    planned: plans.filter((p) => p.status === 'planned').length,
     missingDocs: d.shipments.filter((s) => isOpenShipment(s) && !supplierDocsDone(s)).length,
     missingPrices: Math.max(0, d.catalog.length - d.prices.length),
   };

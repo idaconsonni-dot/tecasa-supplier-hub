@@ -30,6 +30,7 @@ interface Store extends Data {
   reload: () => Promise<void>;
   savePlan: (line: PoLine, quantity: number, readyDate: string, planId?: string) => Promise<Result>;
   deletePlan: (planId: string) => Promise<Result>;
+  setDates: (items: { line: PoLine; date: string; planId?: string; quantity: number }[]) => Promise<{ saved: number; failed: number }>;
   createShipment: (input: { planIds: string[]; invoiceNumber: string; etd: string; invoice?: File | null; packing?: File | null }) => Promise<Result>;
   uploadDoc: (shipment: Shipment, type: DocType, file: File) => Promise<Result>;
   openDoc: (path: string) => Promise<void>;
@@ -154,6 +155,29 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       if (error) return fail(error.message.includes('exceed') ? `The total cannot be more than ${line.open_quantity} open units.` : error.message.includes('no longer open') ? 'This SAP order line is no longer open.' : 'The batch could not be saved.');
       await reload();
       return ok;
+    };
+
+    const setDates: Store['setDates'] = async (items) => {
+      if (demo || readOnly) return { saved: 0, failed: items.length };
+      const row = (it: (typeof items)[number]) => ({
+        supplier_id: p.supplier_id, sap_doc_entry: it.line.doc_entry, sap_line_num: it.line.line_num, sap_po_number: it.line.doc_num,
+        item_code: it.line.item_code, ordered_open_quantity: it.line.open_quantity, planned_quantity: it.quantity,
+        planned_ready_date: it.date, status: 'planned', created_by: userId,
+      });
+      let saved = 0, failed = 0;
+      const inserts = items.filter((i) => !i.planId);
+      if (inserts.length) {
+        const { error } = await supabase.from('production_plan_lines').insert(inserts.map(row));
+        if (error) {
+          for (const it of inserts) { const r = await supabase.from('production_plan_lines').insert(row(it)); r.error ? failed++ : saved++; }
+        } else saved += inserts.length;
+      }
+      for (const it of items.filter((i) => i.planId)) {
+        const { error } = await supabase.from('production_plan_lines').update(row(it)).eq('id', it.planId!);
+        error ? failed++ : saved++;
+      }
+      await reload();
+      return { saved, failed };
     };
 
     const deletePlan: Store['deletePlan'] = async (planId) => {
@@ -287,7 +311,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, createShipment, uploadDoc, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, setDates, createShipment, uploadDoc, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 
