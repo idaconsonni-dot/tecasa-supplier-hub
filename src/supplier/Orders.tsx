@@ -45,6 +45,8 @@ export function Orders() {
   const [keep, setKeep] = useState<Set<string>>(new Set()); // lines touched now stay visible
   const [bulkDate, setBulkDate] = useState('');
   const [shipOpen, setShipOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Set<number>>(new Set());
+  const toggleGroup = (n: number) => setOpenGroups((o) => { const x = new Set(o); x.has(n) ? x.delete(n) : x.add(n); return x; });
 
   const lk = (s: LineState) => lineKey(s.line.doc_entry, s.line.line_num);
   const show = (r: Row) =>
@@ -52,6 +54,9 @@ export function Orders() {
   const groups = groupByPo(states)
     .map((g) => ({ g, rows: g.lines.flatMap(rowsFor).filter(show) }))
     .filter((x) => x.rows.length);
+  const forceOpen = q.trim().length > 0 || groups.length <= 2;
+  const isOpen = (n: number) => forceOpen || openGroups.has(n);
+  const allOpen = groups.every(({ g }) => isOpen(g.doc_num));
 
   const rowById = new Map(allRows.map((r) => [r.id, r]));
   const chosen = [...sel].map((id) => rowById.get(id)).filter(Boolean) as Row[];
@@ -108,7 +113,14 @@ export function Orders() {
             </button>
           ))}
         </div>
-        <Search value={q} onChange={setQ} placeholder="Search order or reference" />
+        <div className="row-actions">
+          {!forceOpen && groups.length > 0 && (
+            <button className="btn ghost sm" onClick={() => setOpenGroups(allOpen ? new Set() : new Set(groups.map(({ g }) => g.doc_num)))}>
+              {allOpen ? '▴ Collapse all' : '▾ Expand all'}
+            </button>
+          )}
+          <Search value={q} onChange={setQ} placeholder="Search order or reference" />
+        </div>
       </div>
 
       {groups.length === 0 ? (
@@ -135,14 +147,22 @@ export function Orders() {
                 const allOn = ids.length > 0 && ids.every((i) => sel.has(i));
                 return (
                   <Fragment key={g.doc_num}>
-                    <tr className="sheet-group">
-                      <td className="c-check"><input type="checkbox" checked={allOn} disabled={!ids.length} onChange={(e) => toggle(ids, e.target.checked)} aria-label={`Select order ${g.doc_num}`} /></td>
-                      <td colSpan={6}>
-                        <b>Order {g.doc_num}</b>
-                        <span className="muted"> · {g.lines.length} {g.lines.length === 1 ? 'line' : 'lines'} · {fmt(g.quantity)} units</span>
+                    <tr className={`sheet-group ${isOpen(g.doc_num) ? 'open' : ''}`} onClick={() => toggleGroup(g.doc_num)}>
+                      <td className="c-check" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={allOn} disabled={!ids.length} onChange={(e) => toggle(ids, e.target.checked)} aria-label={`Select order ${g.doc_num}`} /></td>
+                      <td colSpan={2}>
+                        <span className="g-chev">{isOpen(g.doc_num) ? '▾' : '▸'}</span>
+                        <span className="g-title">Order {g.doc_num}</span>
+                        <span className="g-meta">{g.lines.length} {g.lines.length === 1 ? 'line' : 'lines'} · {fmt(g.quantity)} units</span>
+                      </td>
+                      <td className={g.first && g.first < today() ? 'g-late' : ''}>{fmtDate(g.first)}</td>
+                      <td colSpan={3}>
+                        {(() => {
+                          const nd = g.lines.reduce((a, l) => a + (l.remaining > 0 ? 1 : 0), 0);
+                          return nd ? <span className="g-pill warn">{nd} without date</span> : <span className="g-pill ok">✓ All dated</span>;
+                        })()}
                       </td>
                     </tr>
-                    {rows.map((r) => (
+                    {isOpen(g.doc_num) && rows.map((r) => (
                       <SheetRow key={r.id} r={r} checked={sel.has(r.id)} onCheck={(on) => toggle([r.id], on)} onDate={(d) => saveDate(r, d)} onSplit={() => split(r)} onRemove={() => remove(r, false)} onRemoveAsk={() => remove(r)} canRemove={Boolean(r.plan && r.s.batches.length > 1 && r.plan.status === 'planned')} />
                     ))}
                   </Fragment>
