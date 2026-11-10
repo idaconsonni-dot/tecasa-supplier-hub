@@ -1,0 +1,113 @@
+import { useMemo, useState } from 'react';
+import { weeklyNeeds } from '../calc';
+import { useStore } from '../store';
+import { Badge, Chips, Empty, useToast } from '../ui';
+import { fmt, fmtDate } from '../utils';
+
+export function PurchasePlan() {
+  const store = useStore();
+  const toast = useToast();
+  const needs = useMemo(() => weeklyNeeds(store), [store]);
+  const toBuy = needs.filter((x) => x.suggested > 0);
+  const delays = needs.filter((x) => x.suggested === 0 && x.latePos.length);
+  const [tab, setTab] = useState<'new' | 'late'>('new');
+  const priceBy = new Map(store.prices.map((p) => [p.item_code, p]));
+  const [sel, setSel] = useState<Record<string, boolean>>({});
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const isOn = (c: string) => sel[c] ?? true;
+  const q = (c: string, d: number) => qty[c] ?? String(d);
+  const chosen = toBuy.filter((x) => isOn(x.code));
+  const total = chosen.reduce((s, x) => s + (Number(q(x.code, x.suggested)) || 0), 0);
+
+  const copy = async () => {
+    const lines = chosen.map((x) => `${x.code}\t${Number(q(x.code, x.suggested)) || 0}\t${priceBy.get(x.code)?.current_price ?? ''}`);
+    await navigator.clipboard.writeText(lines.join('\n'));
+    toast(`${chosen.length} referencias copiadas (referencia · cantidad · precio). Pégalas en SAP.`);
+  };
+
+  return (
+    <div className="stack">
+      <div className="toolbar card">
+        <Chips value={tab} onChange={setTab} options={[['new', 'Pedido nuevo', toBuy.length], ['late', 'Ya pedido, llega tarde', delays.length]]} />
+      </div>
+
+      {tab === 'new' ? (
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h3>Crear pedido en SAP</h3>
+              <small className="muted">Solo lo que falta después de descontar stock y pedidos abiertos. Ajusta cantidades y copia.</small>
+            </div>
+            <div className="row-actions">
+              <span className="total"><b>{fmt(total)}</b> uds · {chosen.length} ref.</span>
+              <button className="btn primary" disabled={!chosen.length} onClick={copy}>Copiar para SAP</button>
+            </div>
+          </div>
+          {toBuy.length === 0 ? (
+            <Empty title="No hace falta pedir nada">La demanda está cubierta por stock y pedidos abiertos.</Empty>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" checked={chosen.length === toBuy.length} onChange={(e) => setSel(Object.fromEntries(toBuy.map((x) => [x.code, e.target.checked])))} /></th>
+                    <th>Referencia</th><th>Clientes</th><th className="num">Demanda</th><th className="num">Stock</th><th className="num">Ya pedido</th><th className="num">A pedir</th><th className="num">Precio</th><th>Necesidad</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {toBuy.map((x) => {
+                    const p = priceBy.get(x.code);
+                    return (
+                      <tr key={x.code} className={isOn(x.code) ? '' : 'dim'}>
+                        <td><input type="checkbox" checked={isOn(x.code)} onChange={(e) => setSel({ ...sel, [x.code]: e.target.checked })} /></td>
+                        <td><b>{x.code}</b><small className="block muted truncate">{x.description}</small></td>
+                        <td><small>{x.orders} ped. · {x.customers.slice(0, 2).join(', ')}{x.customers.length > 2 ? '…' : ''}</small></td>
+                        <td className="num">{fmt(x.demand)}</td>
+                        <td className="num">{fmt(x.fromStock)}</td>
+                        <td className="num">{x.openPo ? fmt(x.openPo) : '—'}</td>
+                        <td className="num"><input className="qty" type="number" min={0} value={q(x.code, x.suggested)} onChange={(e) => setQty({ ...qty, [x.code]: e.target.value })} /></td>
+                        <td className="num">{p ? `${fmt(p.current_price)} ${p.currency}` : <span className="muted">—</span>}{p?.change_status === 'pending' && p.previous_price !== null && <Badge tone="warn">nuevo</Badge>}</td>
+                        <td><Badge tone="warn">{fmtDate(x.firstNeed, 'es-ES')}</Badge></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h3>No volver a pedir: reclamar fecha</h3>
+              <small className="muted">Hay cantidad suficiente pedida, pero el pedido de compra llega después de la necesidad del cliente.</small>
+            </div>
+          </div>
+          {delays.length === 0 ? (
+            <Empty title="Ningún pedido llega tarde" />
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>Referencia</th><th>Pedido compra</th><th className="num">Cantidad</th><th>Cliente la necesita</th><th>Llega (SAP)</th></tr></thead>
+                <tbody>
+                  {delays.flatMap((x) =>
+                    x.latePos.map((p) => (
+                      <tr key={`${x.code}-${p.doc_entry}-${p.line_num}`}>
+                        <td><b>{x.code}</b><small className="block muted">{x.orders} pedidos de cliente</small></td>
+                        <td>{p.doc_num} <small className="muted">{p.supplier_name}</small></td>
+                        <td className="num">{fmt(p.open_quantity)}</td>
+                        <td>{fmtDate(x.firstNeed, 'es-ES')}</td>
+                        <td><Badge tone="bad">{p.due_date ? fmtDate(p.due_date, 'es-ES') : 'Sin fecha'}</Badge></td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

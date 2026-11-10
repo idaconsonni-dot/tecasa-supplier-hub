@@ -1,0 +1,113 @@
+export type Role = 'internal' | 'supplier';
+
+export interface Profile {
+  user_id: string;
+  full_name: string;
+  role: Role;
+  supplier_id: string | null;
+}
+
+/** Open purchase order line in SAP (sap_purchase_supply). */
+export interface PoLine {
+  doc_entry: number;
+  line_num: number;
+  doc_num: number;
+  supplier_code: string | null;
+  supplier_name: string | null;
+  item_code: string;
+  description: string | null;
+  due_date: string | null;
+  open_quantity: number;
+  warehouse_code: string | null;
+  source_updated_at: string;
+}
+
+export interface SalesLine {
+  doc_entry: number;
+  line_num: number;
+  doc_num: number;
+  customer_code: string | null;
+  customer_name: string | null;
+  item_code: string;
+  description: string | null;
+  due_date: string | null;
+  open_quantity: number;
+  source_updated_at: string;
+}
+
+export type PlanStatus = 'planned' | 'ready' | 'selected' | 'shipped' | 'cancelled';
+
+/** Production batch entered by the supplier for one SAP PO line. */
+export interface Plan {
+  id: string;
+  supplier_id: string | null;
+  sap_doc_entry: number;
+  sap_line_num: number;
+  sap_po_number: number | null;
+  item_code: string | null;
+  ordered_open_quantity: number | null;
+  planned_quantity: number;
+  planned_ready_date: string;
+  status: PlanStatus;
+  supplier_notes: string | null;
+  updated_at: string;
+}
+
+export type ShipmentStatus = 'draft' | 'submitted' | 'booked' | 'shipped' | 'arrived' | 'closed' | 'cancelled';
+export type DocType = 'commercial_invoice' | 'packing_list' | 'bill_of_lading' | 'other';
+
+export interface ShipmentDoc {
+  id: string;
+  document_type: DocType;
+  file_name: string;
+  storage_path: string;
+  created_at?: string;
+}
+
+export interface ShipmentLine {
+  shipped_quantity: number;
+  plan_line_id: string;
+  production_plan_lines: { sap_po_number: number | null; item_code: string | null; planned_quantity: number } | null;
+}
+
+export interface Shipment {
+  id: string;
+  supplier_id: string;
+  shipment_number: string;
+  booking_reference: string | null;
+  invoice_number: string | null;
+  vessel_name: string | null;
+  status: ShipmentStatus;
+  estimated_departure_date: string | null;
+  estimated_arrival_date: string | null;
+  created_at: string;
+  shipment_lines: ShipmentLine[];
+  shipment_documents: ShipmentDoc[];
+}
+
+export interface Price {
+  id: string;
+  supplier_id: string;
+  item_code: string;
+  current_price: number;
+  previous_price: number | null;
+  currency: 'EUR' | 'USD';
+  change_status: 'pending' | 'reviewed';
+  review_decision: 'accepted' | 'rejected' | null;
+  changed_at: string;
+}
+
+export interface CatalogItem {
+  supplier_id: string;
+  item_code: string;
+  description: string | null;
+}
+
+export interface Need {
+  item_code: string;
+  sales_demand: number;
+  on_hand: number;
+  all_open_po: number;
+  first_required_date: string | null;
+  suggested_purchase_quantity: number;
+}

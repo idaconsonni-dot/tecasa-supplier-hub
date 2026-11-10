@@ -1,0 +1,295 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { DOCS_BUCKET, JIULONG_SAP_CODE, supabase } from './supabase';
+import type { CatalogItem, DocType, Need, PoLine, Plan, Price, Profile, SalesLine, Shipment, ShipmentStatus } from './types';
+import { demoData } from './demo';
+
+export interface Data {
+  poLines: PoLine[]; // Jiulong open PO lines
+  allPoLines: PoLine[]; // all suppliers (internal only)
+  sales: SalesLine[];
+  needs: Need[];
+  plans: Plan[];
+  shipments: Shipment[];
+  prices: Price[];
+  catalog: CatalogItem[];
+}
+
+const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], plans: [], shipments: [], prices: [], catalog: [] };
+
+type Result = { ok: true } | { ok: false; error: string };
+const ok: Result = { ok: true };
+const fail = (error: string): Result => ({ ok: false, error });
+
+interface Store extends Data {
+  profile: Profile;
+  demo: boolean;
+  /** true while an internal user previews the supplier portal (read-only) */
+  readOnly: boolean;
+  loading: boolean;
+  loadedAt: Date | null;
+  reload: () => Promise<void>;
+  savePlan: (line: PoLine, quantity: number, readyDate: string, planId?: string) => Promise<Result>;
+  deletePlan: (planId: string) => Promise<Result>;
+  createShipment: (input: { planIds: string[]; invoiceNumber: string; etd: string; invoice?: File | null; packing?: File | null }) => Promise<Result>;
+  uploadDoc: (shipment: Shipment, type: DocType, file: File) => Promise<Result>;
+  openDoc: (path: string) => Promise<void>;
+  updateShipment: (id: string, patch: Partial<Pick<Shipment, 'booking_reference' | 'invoice_number' | 'vessel_name' | 'estimated_departure_date' | 'estimated_arrival_date' | 'status'>>) => Promise<Result>;
+  cancelShipment: (shipment: Shipment) => Promise<Result>;
+  savePrice: (itemCode: string, price: number, currency: 'EUR' | 'USD') => Promise<Result>;
+  reviewPrice: (price: Price, decision: 'accepted' | 'rejected') => Promise<Result>;
+  updateName: (name: string) => Promise<Result>;
+  changePassword: (password: string) => Promise<Result>;
+}
+
+const Ctx = createContext<Store | null>(null);
+export const useStore = () => {
+  const s = useContext(Ctx);
+  if (!s) throw new Error('Store missing');
+  return s;
+};
+
+const PO_FIELDS = 'doc_entry,line_num,doc_num,supplier_code,supplier_name,item_code,description,due_date,open_quantity,warehouse_code,source_updated_at';
+const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
+  (rows ?? []).map((r) => {
+    const o = { ...r } as Record<string, unknown>;
+    keys.forEach((k) => (o[k as string] = o[k as string] === null ? null : Number(o[k as string])));
+    return o as T;
+  });
+
+async function loadAll(profile: Profile): Promise<Data> {
+  const internal = profile.role === 'internal';
+  const [po, plans, ships, prices, catalog, sales, needs] = await Promise.all([
+    internal
+      ? supabase.from('sap_purchase_supply').select(PO_FIELDS).order('due_date', { ascending: true }).limit(5000)
+      : supabase.from('sap_purchase_supply').select(PO_FIELDS).eq('supplier_code', JIULONG_SAP_CODE).order('due_date', { ascending: true }).limit(2000),
+    supabase
+      .from('production_plan_lines')
+      .select('id,supplier_id,sap_doc_entry,sap_line_num,sap_po_number,item_code,ordered_open_quantity,planned_quantity,planned_ready_date,status,supplier_notes,updated_at')
+      .not('sap_doc_entry', 'is', null)
+      .neq('status', 'cancelled')
+      .order('planned_ready_date', { ascending: true }),
+    supabase
+      .from('shipments')
+      .select('id,supplier_id,shipment_number,booking_reference,invoice_number,vessel_name,status,estimated_departure_date,estimated_arrival_date,created_at,shipment_lines(shipped_quantity,plan_line_id,production_plan_lines(sap_po_number,item_code,planned_quantity)),shipment_documents(id,document_type,file_name,storage_path,created_at)')
+      .order('created_at', { ascending: false }),
+    supabase.from('supplier_prices').select('id,supplier_id,item_code,current_price,previous_price,currency,change_status,review_decision,changed_at').order('changed_at', { ascending: false }),
+    supabase.from('supplier_catalog').select('supplier_id,item_code,description').eq('active', true).order('item_code').limit(2000),
+    internal
+      ? supabase.from('sap_sales_demand').select('doc_entry,line_num,doc_num,customer_code,customer_name,item_code,description,due_date,open_quantity,source_updated_at').order('due_date', { ascending: true }).limit(5000)
+      : Promise.resolve({ data: [] as SalesLine[] }),
+    internal
+      ? supabase.from('purchase_needs').select('item_code,sales_demand,on_hand,all_open_po,first_required_date,suggested_purchase_quantity').limit(2000)
+      : Promise.resolve({ data: [] as Need[] }),
+  ]);
+  const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'doc_entry', 'line_num']);
+  return {
+    allPoLines,
+    poLines: allPoLines.filter((x) => x.supplier_code === JIULONG_SAP_CODE),
+    plans: num<Plan>(plans.data as Plan[] | null, ['planned_quantity', 'sap_doc_entry', 'sap_line_num']),
+    shipments: ((ships.data as Shipment[] | null) ?? []).map((s) => ({
+      ...s,
+      shipment_lines: (s.shipment_lines ?? []).map((l) => ({ ...l, shipped_quantity: Number(l.shipped_quantity) })),
+      shipment_documents: s.shipment_documents ?? [],
+    })),
+    prices: num<Price>(prices.data as Price[] | null, ['current_price', 'previous_price']),
+    catalog: (catalog.data as CatalogItem[] | null) ?? [],
+    sales: num<SalesLine>(sales.data as SalesLine[] | null, ['open_quantity']),
+    needs: num<Need>(needs.data as Need[] | null, ['sales_demand', 'on_hand', 'all_open_po', 'suggested_purchase_quantity']),
+  };
+}
+
+export function StoreProvider({ profile, demo, readOnly, children }: { profile: Profile; demo: boolean; readOnly: boolean; children: ReactNode }) {
+  const [data, setData] = useState<Data>(demo ? demoData() : empty);
+  const [loading, setLoading] = useState(!demo);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(demo ? new Date() : null);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+
+  const reload = useCallback(async () => {
+    if (demo) return;
+    setLoading(true);
+    try {
+      setData(await loadAll(profileRef.current));
+      setLoadedAt(new Date());
+    } finally {
+      setLoading(false);
+    }
+  }, [demo]);
+
+  useEffect(() => {
+    reload();
+    if (demo) return;
+    const t = setInterval(reload, 5 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [reload, demo]);
+
+  const blocked = (): Result | null => {
+    if (demo) return fail('Changes are disabled in the demo.');
+    if (readOnly) return fail('Preview only — changes are disabled.');
+    return null;
+  };
+
+  const store = useMemo<Store>(() => {
+    const p = profile;
+    const userId = p.user_id;
+
+    const savePlan: Store['savePlan'] = async (line, quantity, readyDate, planId) => {
+      const b = blocked();
+      if (b) return b;
+      const payload = {
+        supplier_id: p.supplier_id,
+        sap_doc_entry: line.doc_entry,
+        sap_line_num: line.line_num,
+        sap_po_number: line.doc_num,
+        item_code: line.item_code,
+        ordered_open_quantity: line.open_quantity,
+        planned_quantity: quantity,
+        planned_ready_date: readyDate,
+        status: 'planned',
+        created_by: userId,
+      };
+      const { error } = planId
+        ? await supabase.from('production_plan_lines').update(payload).eq('id', planId)
+        : await supabase.from('production_plan_lines').insert(payload);
+      if (error) return fail(error.message.includes('exceed') ? `The total cannot be more than ${line.open_quantity} open units.` : error.message.includes('no longer open') ? 'This SAP order line is no longer open.' : 'The batch could not be saved.');
+      await reload();
+      return ok;
+    };
+
+    const deletePlan: Store['deletePlan'] = async (planId) => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = await supabase.from('production_plan_lines').delete().eq('id', planId).eq('status', 'planned');
+      if (error) return fail('The batch could not be removed.');
+      await reload();
+      return ok;
+    };
+
+    const putFile = async (shipment: { id: string; supplier_id: string }, type: DocType, file: File) => {
+      const ext = file.name.split('.').pop()?.toLowerCase() ?? 'pdf';
+      const path = `${shipment.supplier_id}/${shipment.id}/${type}-${crypto.randomUUID()}.${ext}`;
+      const { error } = await supabase.storage.from(DOCS_BUCKET).upload(path, file, { contentType: file.type || undefined });
+      return error ? null : path;
+    };
+
+    const uploadDoc: Store['uploadDoc'] = async (shipment, type, file) => {
+      if (demo) return fail('Changes are disabled in the demo.');
+      if (readOnly) return fail('Preview only — changes are disabled.');
+      const old = shipment.shipment_documents.filter((d) => d.document_type === type).at(-1);
+      const path = await putFile(shipment, type, file);
+      if (!path) return fail('The file could not be uploaded.');
+      const row = { shipment_id: shipment.id, document_type: type, file_name: file.name, storage_path: path, uploaded_by: userId };
+      const { error } = old ? await supabase.from('shipment_documents').update(row).eq('id', old.id) : await supabase.from('shipment_documents').insert(row);
+      if (error) {
+        await supabase.storage.from(DOCS_BUCKET).remove([path]);
+        return fail('The document could not be saved.');
+      }
+      if (old?.storage_path) await supabase.storage.from(DOCS_BUCKET).remove([old.storage_path]);
+      await reload();
+      return ok;
+    };
+
+    const createShipment: Store['createShipment'] = async ({ planIds, invoiceNumber, etd, invoice, packing }) => {
+      const b = blocked();
+      if (b) return b;
+      if (!p.supplier_id) return fail('This account is not linked to a supplier.');
+      const number = `SHP-${etd.replaceAll('-', '')}-${Date.now().toString().slice(-4)}`;
+      const { data: s, error } = await supabase
+        .from('shipments')
+        .insert({ shipment_number: number, supplier_id: p.supplier_id, estimated_departure_date: etd, booking_reference: invoiceNumber, invoice_number: invoiceNumber, created_by: userId })
+        .select('id,supplier_id')
+        .single();
+      if (error || !s) return fail('The shipment could not be created.');
+      const chosen = data.plans.filter((x) => planIds.includes(x.id));
+      const { error: lineErr } = await supabase.from('shipment_lines').insert(chosen.map((x) => ({ shipment_id: s.id, plan_line_id: x.id, shipped_quantity: x.planned_quantity })));
+      if (lineErr) return fail('The shipment was created but its goods could not be linked. Please contact TECASA.');
+      await supabase.from('production_plan_lines').update({ status: 'selected' }).in('id', planIds);
+      let missed = 0;
+      for (const [file, type] of [[invoice, 'commercial_invoice'], [packing, 'packing_list']] as const) {
+        if (!file) continue;
+        const path = await putFile(s, type, file);
+        if (!path) { missed++; continue; }
+        const { error: docErr } = await supabase.from('shipment_documents').insert({ shipment_id: s.id, document_type: type, file_name: file.name, storage_path: path, uploaded_by: userId });
+        if (docErr) missed++;
+      }
+      await reload();
+      return missed ? fail('Shipment created, but a document failed to upload. Add it again in Shipments.') : ok;
+    };
+
+    const openDoc: Store['openDoc'] = async (path) => {
+      const w = window.open('', '_blank');
+      const { data: signed } = await supabase.storage.from(DOCS_BUCKET).createSignedUrl(path, 300);
+      if (signed?.signedUrl && w) w.location.href = signed.signedUrl;
+      else w?.close();
+    };
+
+    const updateShipment: Store['updateShipment'] = async (id, patch) => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = await supabase.from('shipments').update(patch).eq('id', id);
+      if (error) return fail('The shipment could not be updated.');
+      await reload();
+      return ok;
+    };
+
+    const cancelShipment: Store['cancelShipment'] = async (shipment) => {
+      const b = blocked();
+      if (b) return b;
+      const planIds = shipment.shipment_lines.map((l) => l.plan_line_id);
+      const { error } = await supabase.from('shipments').update({ status: 'cancelled' as ShipmentStatus }).eq('id', shipment.id);
+      if (error) return fail('No se pudo cancelar el envío.');
+      await supabase.from('shipment_lines').delete().eq('shipment_id', shipment.id);
+      if (planIds.length) await supabase.from('production_plan_lines').update({ status: 'planned' }).in('id', planIds);
+      await reload();
+      return ok;
+    };
+
+    const savePrice: Store['savePrice'] = async (itemCode, price, currency) => {
+      const b = blocked();
+      if (b) return b;
+      const existing = data.prices.find((x) => x.item_code === itemCode);
+      const payload = { supplier_id: p.supplier_id, item_code: itemCode, current_price: price, currency, changed_by: userId };
+      const { error } = existing
+        ? await supabase.from('supplier_prices').update(payload).eq('id', existing.id)
+        : await supabase.from('supplier_prices').insert(payload);
+      if (error) return fail('The price could not be saved.');
+      await reload();
+      return ok;
+    };
+
+    const reviewPrice: Store['reviewPrice'] = async (price, decision) => {
+      const b = blocked();
+      if (b) return b;
+      const now = new Date().toISOString();
+      const payload =
+        decision === 'accepted'
+          ? { change_status: 'reviewed', review_decision: 'accepted', reviewed_at: now }
+          : { current_price: price.previous_price, previous_price: price.current_price, change_status: 'reviewed', review_decision: 'rejected', reviewed_at: now };
+      const { error } = await supabase.from('supplier_prices').update(payload).eq('id', price.id);
+      if (error) return fail('No se pudo guardar la decisión.');
+      // The change-tracking trigger marks a rejected (reverted) price as pending again; close it.
+      if (decision === 'rejected') await supabase.from('supplier_prices').update({ change_status: 'reviewed', review_decision: 'rejected', reviewed_at: now }).eq('id', price.id);
+      await reload();
+      return ok;
+    };
+
+    const updateName: Store['updateName'] = async (name) => {
+      if (demo) return fail('Changes are disabled in the demo.');
+      const { error } = await supabase.from('profiles').update({ full_name: name }).eq('user_id', userId);
+      if (error) return fail('The name could not be updated.');
+      p.full_name = name;
+      return ok;
+    };
+
+    const changePassword: Store['changePassword'] = async (password) => {
+      if (demo) return fail('Changes are disabled in the demo.');
+      const { error } = await supabase.auth.updateUser({ password });
+      return error ? fail(error.message) : ok;
+    };
+
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, createShipment, uploadDoc, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, updateName, changePassword };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
+
+  return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
+}

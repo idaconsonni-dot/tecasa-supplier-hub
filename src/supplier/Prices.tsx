@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { useStore } from '../store';
+import type { CatalogItem, Price } from '../types';
+import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
+import { fmtDate, matches, money } from '../utils';
+
+type Filter = 'all' | 'missing' | 'pending';
+
+export function Prices() {
+  const store = useStore();
+  const [q, setQ] = useState('');
+  const byCode = new Map(store.prices.map((p) => [p.item_code, p]));
+  const missing = store.catalog.filter((c) => !byCode.has(c.item_code)).length;
+  const pending = store.prices.filter((p) => p.change_status === 'pending' && p.previous_price !== null).length;
+  const [filter, setFilter] = useState<Filter>('all');
+  const rows = store.catalog.filter((c) => {
+    const p = byCode.get(c.item_code);
+    if (filter === 'missing' && p) return false;
+    if (filter === 'pending' && !(p?.change_status === 'pending' && p.previous_price !== null)) return false;
+    return matches(q, c.item_code, c.description);
+  });
+
+  return (
+    <div className="stack">
+      <div className="toolbar card">
+        <Search value={q} onChange={setQ} placeholder="Search reference or description" />
+        <Chips<Filter> value={filter} onChange={setFilter} options={[['all', 'All', store.catalog.length], ['missing', 'No price yet', missing], ['pending', 'Waiting for TECASA', pending]]} />
+      </div>
+      <section className="card">
+        {rows.length === 0 ? (
+          <Empty icon="⌕" title="Nothing to show" />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>Reference</th><th>Description</th><th>Unit price</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                {rows.slice(0, 400).map((c) => <PriceRow key={c.item_code} item={c} price={byCode.get(c.item_code)} />)}
+              </tbody>
+            </table>
+            {rows.length > 400 && <p className="muted pad small">Showing 400 of {rows.length}. Use the search to find a reference.</p>}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
+  const store = useStore();
+  const toast = useToast();
+  const [value, setValue] = useState(price ? String(price.current_price) : '');
+  const [cur, setCur] = useState<'EUR' | 'USD'>(price?.currency ?? 'EUR');
+  const dirty = value !== (price ? String(price.current_price) : '') || cur !== (price?.currency ?? 'EUR');
+  const waiting = price?.change_status === 'pending' && price.previous_price !== null;
+
+  return (
+    <tr>
+      <td><b>{item.item_code}</b></td>
+      <td className="muted truncate">{item.description}</td>
+      <td>
+        <div className="price-edit">
+          <input type="number" inputMode="decimal" min={0} step="0.0001" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0.0000" />
+          <select value={cur} onChange={(e) => setCur(e.target.value as 'EUR' | 'USD')}>
+            <option>EUR</option>
+            <option>USD</option>
+          </select>
+          {dirty && (
+            <ActionButton
+              className="btn primary sm"
+              busyText="…"
+              disabled={store.readOnly}
+              onClick={async () => {
+                const n = Number(value);
+                if (value === '' || !Number.isFinite(n) || n < 0) return toast('Enter a valid price.', 'error');
+                const r = await store.savePrice(item.item_code, n, cur);
+                toast(r.ok ? (price ? 'Price change sent to TECASA.' : 'Price saved.') : r.error, r.ok ? 'ok' : 'error');
+              }}
+            >
+              Save
+            </ActionButton>
+          )}
+        </div>
+      </td>
+      <td>
+        {!price ? (
+          <Badge tone="muted">No price yet</Badge>
+        ) : waiting ? (
+          <span className="stack-xs"><Badge tone="warn">Waiting for TECASA</Badge><small className="muted">was {money(price.previous_price, price.currency)}</small></span>
+        ) : price.review_decision === 'rejected' ? (
+          <span className="stack-xs"><Badge tone="bad">Change not accepted</Badge><small className="muted">{fmtDate(price.changed_at)}</small></span>
+        ) : (
+          <span className="stack-xs"><Badge tone="ok">Up to date</Badge><small className="muted">{fmtDate(price.changed_at)}</small></span>
+        )}
+      </td>
+    </tr>
+  );
+}

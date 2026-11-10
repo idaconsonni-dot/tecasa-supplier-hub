@@ -1,0 +1,77 @@
+import { Fragment, useMemo, useState } from 'react';
+import { groupByPo, lineStates } from '../calc';
+import { useStore } from '../store';
+import { Badge, Chips, Empty, Progress, Search } from '../ui';
+import { fmt, fmtDate, matches } from '../utils';
+
+type F = 'all' | 'late' | 'nodate';
+
+export function JiulongOrders() {
+  const store = useStore();
+  const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
+  const [q, setQ] = useState('');
+  const [f, setF] = useState<F>('all');
+  const [open, setOpen] = useState<number | null>(null);
+  const groups = groupByPo(states.filter((s) => matches(q, s.line.doc_num, s.line.item_code, s.line.description)));
+  const noDate = (g: (typeof groups)[number]) => g.lines.some((l) => l.batches.length === 0);
+  const list = groups.filter((g) => f === 'all' || (f === 'late' ? g.late || g.pastDue : noDate(g)));
+
+  return (
+    <div className="stack">
+      <div className="toolbar card">
+        <Search value={q} onChange={setQ} placeholder="Buscar pedido o referencia" />
+        <Chips<F> value={f} onChange={setF} options={[['all', 'Todos', groups.length], ['late', 'Con retraso', groups.filter((g) => g.late || g.pastDue).length], ['nodate', 'Sin fecha Jiulong', groups.filter(noDate).length]]} />
+      </div>
+      <section className="card">
+        {list.length === 0 ? (
+          <Empty title="Sin pedidos" />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Pedido SAP</th><th>Referencias</th><th className="num">Unidades</th><th>Planificado por Jiulong</th><th>Fecha SAP</th><th>Estado</th></tr></thead>
+              <tbody>
+                {list.map((g) => (
+                  <Fragment key={g.doc_num}>
+                    <tr className="clickable" onClick={() => setOpen(open === g.doc_num ? null : g.doc_num)}>
+                      <td><b>{open === g.doc_num ? '▾' : '▸'} {g.doc_num}</b></td>
+                      <td><small>{g.refs.slice(0, 4).join(', ')}{g.refs.length > 4 ? '…' : ''}</small></td>
+                      <td className="num">{fmt(g.quantity)}</td>
+                      <td style={{ minWidth: 160 }}><small>{fmt(g.planned)} de {fmt(g.quantity)}</small><Progress value={g.planned} max={g.quantity} /></td>
+                      <td>{fmtDate(g.first, 'es-ES')}{g.last !== g.first && <small className="block muted">a {fmtDate(g.last, 'es-ES')}</small>}</td>
+                      <td>{g.pastDue ? <Badge tone="bad">Pasado de fecha</Badge> : g.late ? <Badge tone="warn">Fecha Jiulong tarde</Badge> : noDate(g) ? <Badge tone="muted">Falta fecha</Badge> : <Badge tone="ok">En plazo</Badge>}</td>
+                    </tr>
+                    {open === g.doc_num && (
+                      <tr className="detail-row">
+                        <td colSpan={6}>
+                          <table className="table compact">
+                            <thead><tr><th>Referencia</th><th className="num">Abierto</th><th>Fecha SAP</th><th>Lotes de Jiulong</th></tr></thead>
+                            <tbody>
+                              {g.lines.map((s) => (
+                                <tr key={s.line.line_num}>
+                                  <td><b>{s.line.item_code}</b><small className="block muted">{s.line.description}</small></td>
+                                  <td className="num">{fmt(s.line.open_quantity)}</td>
+                                  <td>{fmtDate(s.line.due_date, 'es-ES')}</td>
+                                  <td>
+                                    {s.batches.length === 0 ? <span className="muted">Sin fecha</span> : s.batches.map((b) => (
+                                      <div key={b.id} className={s.line.due_date && b.planned_ready_date > s.line.due_date ? 'bad-text' : ''}>
+                                        {fmt(b.planned_quantity)} uds · {fmtDate(b.planned_ready_date, 'es-ES')} {b.status === 'selected' && <Badge tone="info">en envío</Badge>}
+                                      </div>
+                                    ))}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
