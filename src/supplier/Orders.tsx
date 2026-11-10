@@ -54,13 +54,15 @@ export function Orders() {
   const groups = groupByPo(states)
     .map((g) => ({ g, rows: g.lines.flatMap(rowsFor).filter(show) }))
     .filter((x) => x.rows.length);
-  const forceOpen = q.trim().length > 0 || groups.length <= 2;
+  const forceOpen = filter === 'ready' || q.trim().length > 0 || groups.length <= 2;
   const isOpen = (n: number) => forceOpen || openGroups.has(n);
   const allOpen = groups.every(({ g }) => isOpen(g.doc_num));
 
   const rowById = new Map(allRows.map((r) => [r.id, r]));
   const chosen = [...sel].map((id) => rowById.get(id)).filter(Boolean) as Row[];
   const editable = (r: Row) => !r.plan || r.plan.status === 'planned';
+  const visibleIds = groups.flatMap(({ rows }) => rows.filter(editable).map((r) => r.id));
+  const allVisibleOn = visibleIds.length > 0 && visibleIds.every((i) => sel.has(i));
   const shippable = chosen.length > 0 && chosen.every((r) => r.plan?.status === 'planned');
   const toggle = (ids: string[], on: boolean) => setSel((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });
   const touch = (rs: Row[]) => setKeep((k) => new Set([...k, ...rs.map((r) => lk(r.s))]));
@@ -123,6 +125,27 @@ export function Orders() {
         </div>
       </div>
 
+      {filter === 'ready' && counts.ready > 0 && (
+        <div className="ship-guide">
+          <ol>
+            <li><b>Tick</b> the goods you are shipping: one by one, a whole order, or <b>Select all</b></li>
+            <li>Press <b>Create shipment</b></li>
+            <li>Enter the <b>invoice number</b> and <b>departure date</b>, and upload the <b>Commercial Invoice</b> and <b>Packing List</b></li>
+          </ol>
+          <div className="row-actions">
+            <button className="btn" onClick={() => toggle(visibleIds, !allVisibleOn)}>{allVisibleOn ? 'Clear selection' : `Select all (${visibleIds.length})`}</button>
+            <button className="btn primary lg" disabled={!shippable || store.readOnly} onClick={() => setShipOpen(true)}>
+              {chosen.length ? `Create shipment (${chosen.length}) →` : 'Tick rows first'}
+            </button>
+          </div>
+        </div>
+      )}
+      {filter !== 'ready' && counts.ready > 0 && (
+        <button className="ready-hint" onClick={() => { setFilter('ready'); setKeep(new Set()); }}>
+          📦 {counts.ready} {counts.ready === 1 ? 'line is' : 'lines are'} ready to ship — <u>prepare a shipment</u>
+        </button>
+      )}
+
       {groups.length === 0 ? (
         <div className="sheet-empty">
           {filter === 'nodate' ? '✓ All order lines have a ready date.' : filter === 'ready' ? 'Nothing is ready to ship today.' : 'Nothing found.'}
@@ -132,7 +155,7 @@ export function Orders() {
           <table className="sheet">
             <thead>
               <tr>
-                <th className="c-check" />
+                <th className="c-check"><input type="checkbox" checked={allVisibleOn} disabled={!visibleIds.length} onChange={(e) => toggle(visibleIds, e.target.checked)} title="Select all" aria-label="Select all" /></th>
                 <th>Reference</th>
                 <th className="num">Qty</th>
                 <th>Needed by</th>
@@ -157,6 +180,7 @@ export function Orders() {
                       <td className={g.first && g.first < today() ? 'g-late' : ''}>{fmtDate(g.first)}</td>
                       <td colSpan={3}>
                         {(() => {
+                          if (filter === 'ready') return <span className="g-pill ok">{rows.length} ready to ship</span>;
                           const nd = g.lines.reduce((a, l) => a + (l.remaining > 0 ? 1 : 0), 0);
                           return nd ? <span className="g-pill warn">{nd} without date</span> : <span className="g-pill ok">✓ All dated</span>;
                         })()}
