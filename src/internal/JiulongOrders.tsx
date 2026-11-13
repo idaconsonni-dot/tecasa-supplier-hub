@@ -3,8 +3,9 @@ import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
 import { Badge, Chips, Empty, Progress, Search } from '../ui';
 import { fmt, fmtDate, matches } from '../utils';
+import { OrderDocs } from '../OrderDocs';
 
-type F = 'all' | 'late' | 'nodate';
+type F = 'all' | 'late' | 'nodate' | 'noconf';
 
 export function JiulongOrders() {
   const store = useStore();
@@ -14,13 +15,14 @@ export function JiulongOrders() {
   const [open, setOpen] = useState<number | null>(null);
   const groups = groupByPo(states.filter((s) => matches(q, s.line.doc_num, s.line.item_code, s.line.description)));
   const noDate = (g: (typeof groups)[number]) => g.lines.some((l) => l.batches.length === 0);
-  const list = groups.filter((g) => f === 'all' || (f === 'late' ? g.late || g.pastDue : noDate(g)));
+  const hasConf = (g: (typeof groups)[number]) => store.confirmations.some((c) => c.sap_po_number === g.doc_num);
+  const list = groups.filter((g) => f === 'all' || (f === 'late' ? g.late || g.pastDue : f === 'noconf' ? !hasConf(g) : noDate(g)));
 
   return (
     <div className="stack">
       <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar pedido o referencia" />
-        <Chips<F> value={f} onChange={setF} options={[['all', 'Todos', groups.length], ['late', 'Con retraso', groups.filter((g) => g.late || g.pastDue).length], ['nodate', 'Sin fecha Jiulong', groups.filter(noDate).length]]} />
+        <Chips<F> value={f} onChange={setF} options={[['all', 'Todos', groups.length], ['late', 'Con retraso', groups.filter((g) => g.late || g.pastDue).length], ['nodate', 'Sin fecha Jiulong', groups.filter(noDate).length], ['noconf', 'Sin confirmación', groups.filter((g) => !hasConf(g)).length]]} />
       </div>
       <section className="card">
         {list.length === 0 ? (
@@ -28,7 +30,7 @@ export function JiulongOrders() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Pedido SAP</th><th>Referencias</th><th className="num">Unidades</th><th>Planificado por Jiulong</th><th>Fecha SAP</th><th>Estado</th></tr></thead>
+              <thead><tr><th>Pedido SAP</th><th>Referencias</th><th className="num">Unidades</th><th>Planificado por Jiulong</th><th>Fecha SAP</th><th>Estado</th><th>Documentos</th></tr></thead>
               <tbody>
                 {list.map((g) => (
                   <Fragment key={g.doc_num}>
@@ -39,10 +41,11 @@ export function JiulongOrders() {
                       <td style={{ minWidth: 160 }}><small>{fmt(g.planned)} de {fmt(g.quantity)}</small><Progress value={g.planned} max={g.quantity} /></td>
                       <td>{fmtDate(g.first, 'es-ES')}{g.last !== g.first && <small className="block muted">a {fmtDate(g.last, 'es-ES')}</small>}</td>
                       <td>{g.pastDue ? <Badge tone="bad">Pasado de fecha</Badge> : g.late ? <Badge tone="warn">Fecha Jiulong tarde</Badge> : noDate(g) ? <Badge tone="muted">Falta fecha</Badge> : <Badge tone="ok">En plazo</Badge>}</td>
+                      <td><OrderDocs poNumber={g.doc_num} es canUpload={false} /></td>
                     </tr>
                     {open === g.doc_num && (
                       <tr className="detail-row">
-                        <td colSpan={6}>
+                        <td colSpan={7}>
                           <table className="table compact">
                             <thead><tr><th>Referencia</th><th className="num">Abierto</th><th>Fecha SAP</th><th>Lotes de Jiulong</th></tr></thead>
                             <tbody>

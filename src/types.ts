@@ -111,3 +111,12 @@ export interface Need {
   first_required_date: string | null;
   suggested_purchase_quantity: number;
 }
+
+export interface PoConfirmation {
+  id: string;
+  supplier_id: string;
+  sap_po_number: number;
+  file_name: string;
+  storage_path: string;
+  created_at: string;
+}

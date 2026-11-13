@@ -413,3 +413,12 @@ body { background: #f6f8fa; }
 .ship-guide ol { margin: 0; padding-left: 20px; display: grid; gap: 3px; color: #24553d; font-size: 14px; }
 .ready-hint { text-align: left; border: 1px solid #bfe3d0; background: #eaf6ef; color: #24553d; border-radius: 10px; padding: 10px 14px; font-weight: 600; cursor: pointer; font-size: 14px; }
 .ready-hint:hover { background: #def1e6; }
+
+.g-right { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.order-docs { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.od-btn { border: 1px solid #c9dbe7; background: #fff; color: var(--brand-d); padding: 5px 10px; border-radius: 7px; font-weight: 650; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.od-btn:hover:not(:disabled) { background: #f3f8fb; }
+.od-btn.ok { border-color: #b7dcc8; color: var(--ok); background: #f3fbf7; }
+.od-btn.todo { border: 1px dashed #e0b56a; background: #fffaf1; color: #8a5a0b; }
+.od-btn.todo:hover { background: #fdf1db; }
+.od-btn.none { border-color: transparent; background: none; color: var(--muted); cursor: default; font-weight: 500; }

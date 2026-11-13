@@ -52,6 +52,7 @@ export function demoData(): Data {
       { supplier_id: 'demo', item_code: 'NT253VI', description: 'Thermostat NT253 violet' },
       { supplier_id: 'demo', item_code: 'VC-TS 54 BR/1', description: 'Safety thermostat 54 brown' },
     ],
+    confirmations: [],
     sales: [
       { doc_entry: 1, line_num: 0, doc_num: 5101, customer_code: 'C001', customer_name: 'Cliente Demo A', item_code: 'NT252AR/2', description: 'Thermostat NT252 adjustable', due_date: addDays(15), open_quantity: 12000, source_updated_at: now },
       { doc_entry: 2, line_num: 0, doc_num: 5102, customer_code: 'C002', customer_name: 'Cliente Demo B', item_code: 'KT-172', description: 'Capillary thermostat KT-172', due_date: addDays(20), open_quantity: 2000, source_updated_at: now },

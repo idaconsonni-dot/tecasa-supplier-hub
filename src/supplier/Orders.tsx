@@ -5,6 +5,7 @@ import type { Plan } from '../types';
 import { ActionButton, Search, useToast } from '../ui';
 import { fmt, fmtDate, lineKey, matches, today } from '../utils';
 import { CreateShipmentModal } from './PrepareShipment';
+import { OrderDocs } from '../OrderDocs';
 
 type Filter = 'nodate' | 'all' | 'ready';
 
@@ -179,11 +180,14 @@ export function Orders() {
                       </td>
                       <td className={g.first && g.first < today() ? 'g-late' : ''}>{fmtDate(g.first)}</td>
                       <td colSpan={3}>
+                        <div className="g-right">
                         {(() => {
                           if (filter === 'ready') return <span className="g-pill ok">{rows.length} ready to ship</span>;
                           const nd = g.lines.reduce((a, l) => a + (l.remaining > 0 ? 1 : 0), 0);
                           return nd ? <span className="g-pill warn">{nd} without date</span> : <span className="g-pill ok">✓ All dated</span>;
                         })()}
+                        <OrderDocs poNumber={g.doc_num} />
+                        </div>
                       </td>
                     </tr>
                     {isOpen(g.doc_num) && rows.map((r) => (
