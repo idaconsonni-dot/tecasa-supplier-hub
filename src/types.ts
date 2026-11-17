@@ -17,6 +17,7 @@ export interface PoLine {
   item_code: string;
   description: string | null;
   due_date: string | null;
+  order_date: string | null;
   open_quantity: number;
   warehouse_code: string | null;
   source_updated_at: string;
