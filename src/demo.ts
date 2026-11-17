@@ -34,6 +34,13 @@ export function demoData(): Data {
     poLines,
     allPoLines: poLines,
     plans,
+    planChanges: [
+      {
+        id: 1, plan_id: 'p4', supplier_id: 'demo', sap_po_number: 2620034, item_code: 'VC-TS 54 BR/1',
+        old_ready_date: addDays(15), new_ready_date: addDays(20), old_quantity: 1500, new_quantity: 1500,
+        changed_by: 'demo-user', changed_by_name: 'Jiulong Export', is_delay: true, changed_at: now,
+      },
+    ],
     shipments: [
       {
         id: 's1', supplier_id: 'demo', shipment_number: 'SHP-DEMO-01', booking_reference: 'JL-2026-1007', invoice_number: 'JL-2026-1007', vessel_name: null,
