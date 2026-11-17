@@ -20,6 +20,7 @@ function counts(d: Data) {
     toBuy: weeklyNeeds(d).filter((x) => x.suggested > 0).length,
     shortages: coverageRows(d).filter((x) => x.shortage > 0).length,
     lateOrders: groupByPo(states).filter((g) => g.late || g.pastDue).length,
+    recentDelays: d.planChanges.filter((change) => change.is_delay && Date.now() - new Date(change.changed_at).getTime() < 14 * 86400000).length,
     noDate: states.filter((s) => s.batches.length === 0).length,
     shipAttention: d.shipments.filter((s) => isOpenShipment(s) && (!s.estimated_arrival_date || !supplierDocsDone(s) || !hasDoc(s, 'bill_of_lading'))).length,
     prices: d.prices.filter((p) => p.change_status === 'pending' && p.previous_price !== null).length,
@@ -28,7 +29,7 @@ function counts(d: Data) {
 
 export function navCountsInternal(d: Data): Record<string, number> {
   const c = counts(d);
-  return { compra: c.toBuy, envios: c.shipAttention, precios: c.prices };
+  return { compra: c.toBuy, pedidos: c.recentDelays, envios: c.shipAttention, precios: c.prices };
 }
 
 export function InternalApp({ route, go }: { route: string; go: (r: string) => void }) {
@@ -47,7 +48,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
   const upcoming = store.shipments.filter(isOpenShipment).slice(0, 5);
   const cards = [
     { route: 'compra', label: 'Comprar', n: c.toBuy, text: 'Referencias que faltan pedir', tone: 'info' },
-    { route: 'pedidos', label: 'Producción', n: c.lateOrders, text: `${plural(c.noDate, 'línea')} aún sin fecha de Jiulong`, tone: 'warn' },
+    { route: 'pedidos', label: 'Producción', n: c.lateOrders + c.recentDelays, text: c.recentDelays ? `${plural(c.recentDelays, 'fecha retrasada')} por Jiulong · ${plural(c.noDate, 'línea')} sin fecha` : `${plural(c.noDate, 'línea')} aún sin fecha de Jiulong`, tone: 'warn' },
     { route: 'envios', label: 'Envíos', n: c.shipAttention, text: 'Llegadas o documentos por completar', tone: 'warn' },
   ];
   return (
