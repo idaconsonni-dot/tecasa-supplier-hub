@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOCS_BUCKET, JIULONG_SAP_CODE, supabase } from './supabase';
-import type { CatalogItem, DocType, Need, PoConfirmation, PoLine, Plan, Price, Profile, SalesLine, Shipment, ShipmentStatus } from './types';
+import type { CatalogItem, DocType, Need, PoConfirmation, PoLine, Plan, PlanChange, Price, Profile, SalesLine, Shipment, ShipmentStatus } from './types';
 import { demoData } from './demo';
 
 export interface Data {
@@ -9,13 +9,14 @@ export interface Data {
   sales: SalesLine[];
   needs: Need[];
   plans: Plan[];
+  planChanges: PlanChange[];
   shipments: Shipment[];
   prices: Price[];
   catalog: CatalogItem[];
   confirmations: PoConfirmation[];
 }
 
-const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], plans: [], shipments: [], prices: [], catalog: [], confirmations: [] };
+const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], plans: [], planChanges: [], shipments: [], prices: [], catalog: [], confirmations: [] };
 
 type Result = { ok: true } | { ok: false; error: string };
 const ok: Result = { ok: true };
@@ -61,7 +62,7 @@ const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
 
 async function loadAll(profile: Profile): Promise<Data> {
   const internal = profile.role === 'internal';
-  const [po, plans, ships, prices, catalog, sales, needs, confs] = await Promise.all([
+  const [po, plans, ships, prices, catalog, sales, needs, confs, changes] = await Promise.all([
     internal
       ? supabase.from('sap_purchase_supply').select(PO_FIELDS).order('due_date', { ascending: true }).limit(5000)
       : supabase.from('sap_purchase_supply').select(PO_FIELDS).eq('supplier_code', JIULONG_SAP_CODE).order('due_date', { ascending: true }).limit(2000),
@@ -84,12 +85,14 @@ async function loadAll(profile: Profile): Promise<Data> {
       ? supabase.from('purchase_needs').select('item_code,sales_demand,on_hand,all_open_po,first_required_date,suggested_purchase_quantity').limit(2000)
       : Promise.resolve({ data: [] as Need[] }),
     supabase.from('po_confirmations').select('id,supplier_id,sap_po_number,file_name,storage_path,created_at'),
+    supabase.from('production_plan_changes').select('id,plan_id,supplier_id,sap_po_number,item_code,old_ready_date,new_ready_date,old_quantity,new_quantity,changed_by,changed_by_name,is_delay,changed_at').order('changed_at', { ascending: false }).limit(1000),
   ]);
   const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'doc_entry', 'line_num']);
   return {
     allPoLines,
     poLines: allPoLines.filter((x) => x.supplier_code === JIULONG_SAP_CODE),
     plans: num<Plan>(plans.data as Plan[] | null, ['planned_quantity', 'sap_doc_entry', 'sap_line_num']),
+    planChanges: num<PlanChange>(changes.data as PlanChange[] | null, ['id', 'sap_po_number', 'old_quantity', 'new_quantity']),
     shipments: ((ships.data as Shipment[] | null) ?? []).map((s) => ({
       ...s,
       shipment_lines: (s.shipment_lines ?? []).map((l) => ({ ...l, shipped_quantity: Number(l.shipped_quantity) })),
