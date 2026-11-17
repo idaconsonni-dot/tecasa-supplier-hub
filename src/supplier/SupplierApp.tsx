@@ -3,12 +3,10 @@ import { isOpenShipment, lineStates, supplierDocsDone } from '../calc';
 import type { Data } from '../store';
 import { Orders } from './Orders';
 import { Shipments } from './Shipments';
-import { Prices } from './Prices';
 
 export const supplierRoutes: RouteDef[] = [
-  { id: 'orders', icon: '≡', label: 'Orders', title: 'Orders', sub: 'Enter the ready date for each line. Tick ready rows to create a shipment.' },
-  { id: 'shipments', icon: '◇', label: 'Shipments', title: 'Shipments', sub: 'Upload the Commercial Invoice and Packing List of each shipment.' },
-  { id: 'prices', icon: '€', label: 'Prices', title: 'Prices', sub: 'Your unit price per reference. TECASA reviews every change.' },
+  { id: 'orders', icon: '≡', label: 'Production', title: 'Production', sub: 'Add the ready date. A reference stays here until its full quantity has a date.' },
+  { id: 'shipments', icon: '◇', label: 'Shipments', title: 'Shipments', sub: 'Confirm what is shipping, the departure date, invoice number, Invoice and Packing List.' },
 ];
 
 export function navCountsSupplier(d: Data): Record<string, number> {
@@ -21,6 +19,5 @@ export function navCountsSupplier(d: Data): Record<string, number> {
 
 export function SupplierApp({ route }: { route: string; go: (r: string) => void }) {
   if (route === 'shipments') return <Shipments />;
-  if (route === 'prices') return <Prices />;
   return <Orders />;
 }
