@@ -30,7 +30,7 @@ export function lineStates(poLines: PoLine[], plans: Plan[]): LineState[] {
     const planned = batches.reduce((s, b) => s + b.planned_quantity, 0);
     const remaining = Math.max(0, line.open_quantity - planned);
     const late = batches.some((b) => line.due_date && b.planned_ready_date > line.due_date);
-    const unshipped = batches.some((b) => b.status === 'planned') || remaining > 0;
+    const unshipped = batches.some((b) => b.status === 'planned' || b.status === 'ready') || remaining > 0;
     return { line, batches, planned, remaining, late, pastDue: Boolean(line.due_date && line.due_date < t && unshipped), needsDate: remaining > 0 };
   });
 }
@@ -41,7 +41,8 @@ export function openLinePlans(d: Pick<Data, 'poLines' | 'plans'>) {
   return d.plans.filter((p) => open.has(lineKey(p.sap_doc_entry, p.sap_line_num)));
 }
 
-export const isReady = (p: Plan) => p.status === 'planned' && p.planned_ready_date <= today();
+export const isShouldBeReady = (p: Plan) => p.status === 'planned' && p.planned_ready_date <= today();
+export const isReady = (p: Plan) => p.status === 'ready';
 export const shipmentQty = (s: Shipment) => s.shipment_lines.reduce((a, l) => a + l.shipped_quantity, 0);
 export const hasDoc = (s: Shipment, type: string) => s.shipment_documents.some((d) => d.document_type === type);
 export const supplierDocsDone = (s: Shipment) => hasDoc(s, 'commercial_invoice') && hasDoc(s, 'packing_list');
