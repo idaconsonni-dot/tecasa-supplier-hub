@@ -5,7 +5,7 @@ import { Orders } from './Orders';
 import { Shipments } from './Shipments';
 
 export const supplierRoutes: RouteDef[] = [
-  { id: 'orders', icon: '≡', label: 'Production', title: 'Production', sub: 'Add the ready date. A reference stays here until its full quantity has a date.' },
+  { id: 'orders', icon: '≡', label: 'Production', title: 'Production', sub: "Accept TECASA's requested ready date or propose another. A reference stays here until its full quantity is confirmed." },
   { id: 'shipments', icon: '◇', label: 'Shipments', title: 'Shipments', sub: 'Confirm what is shipping, the departure date, invoice number, Invoice and Packing List.' },
 ];
 
