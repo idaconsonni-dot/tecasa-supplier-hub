@@ -33,12 +33,13 @@ export function JiulongOrders() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Pedido SAP</th><th>Referencias</th><th className="num">Unidades</th><th>Planificado por Jiulong</th><th>Fecha solicitada</th><th>Estado</th><th>Documentos</th></tr></thead>
+              <thead><tr><th>Pedido SAP</th><th>Fecha pedido</th><th>Referencias</th><th className="num">Unidades</th><th>Planificado por Jiulong</th><th>Fecha solicitada</th><th>Estado</th><th>Documentos</th></tr></thead>
               <tbody>
                 {list.map((g) => (
                   <Fragment key={g.doc_num}>
                     <tr className="clickable" onClick={() => setOpen(open === g.doc_num ? null : g.doc_num)}>
                       <td><b>{open === g.doc_num ? '▾' : '▸'} {g.doc_num}</b></td>
+                      <td>{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, 'es-ES') : <small className="muted">Pendiente de SAP</small>}</td>
                       <td><small>{g.refs.slice(0, 4).join(', ')}{g.refs.length > 4 ? '…' : ''}</small></td>
                       <td className="num">{fmt(g.quantity)}</td>
                       <td style={{ minWidth: 160 }}><small>{fmt(g.planned)} de {fmt(g.quantity)}</small><Progress value={g.planned} max={g.quantity} /></td>
@@ -48,7 +49,7 @@ export function JiulongOrders() {
                     </tr>
                     {open === g.doc_num && (
                       <tr className="detail-row">
-                        <td colSpan={7}>
+                        <td colSpan={8}>
                           <table className="table compact">
                             <thead><tr><th>Referencia</th><th className="num">Abierto</th><th>Fecha solicitada</th><th>Respuesta de Jiulong</th></tr></thead>
                             <tbody>
@@ -63,7 +64,7 @@ export function JiulongOrders() {
                                       return (
                                         <div className="internal-batch" key={b.id}>
                                           <div className={s.line.due_date && b.planned_ready_date > s.line.due_date ? 'bad-text' : ''}>
-                                            {fmt(b.planned_quantity)} uds · {fmtDate(b.planned_ready_date, 'es-ES')} {s.line.due_date === b.planned_ready_date ? <Badge tone="ok">aceptada</Badge> : <Badge tone="info">cambiada</Badge>} {b.status === 'selected' && <Badge tone="info">en envío</Badge>}
+                                            {fmt(b.planned_quantity)} uds · {fmtDate(b.planned_ready_date, 'es-ES')} {s.line.due_date === b.planned_ready_date ? <Badge tone="ok">aceptada</Badge> : <Badge tone="info">cambiada</Badge>} {b.status === 'planned' && b.planned_ready_date <= new Date().toISOString().slice(0, 10) && <Badge tone="warn">debería estar listo</Badge>} {b.status === 'ready' && <Badge tone="ok">listo para enviar</Badge>} {b.status === 'selected' && <Badge tone="info">en envío</Badge>}
                                           </div>
                                           {changes.map((change) => {
                                             const days = daysBetween(change.old_ready_date, change.new_ready_date);
