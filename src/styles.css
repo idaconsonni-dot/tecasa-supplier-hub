@@ -580,3 +580,19 @@ body { background: #f6f8fa; }
   .shipment-summary, .supplier-docs { grid-template-columns: 1fr; }
   .shipment-card-head { align-items: flex-start; gap: 10px; }
 }
+
+
+/* Production date change history */
+.saved-batch-wrap { display: grid; gap: 6px; }
+.date-history { margin: 0 8px 4px; border-left: 3px solid #b9cfdd; padding: 7px 10px; background: #f8fafb; border-radius: 0 8px 8px 0; }
+.date-history summary { cursor: pointer; color: var(--brand-d); font-size: 12px; font-weight: 750; }
+.date-change { display: grid; gap: 1px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.date-change:last-child { border-bottom: 0; }
+.date-change span { color: var(--muted); }
+.date-change.delayed b { color: var(--bad); }
+.date-change.advanced b { color: var(--ok); }
+.internal-batch { display: grid; gap: 5px; padding: 3px 0; }
+.internal-date-change { background: #f4f7f9; border-left: 3px solid var(--brand); padding: 7px 9px; border-radius: 0 7px 7px 0; color: var(--ink); font-size: 12px; margin-top: 3px; }
+.internal-date-change.delayed { background: var(--bad-l); border-left-color: var(--bad); }
+.internal-date-change.advanced { background: var(--ok-l); border-left-color: var(--ok); }
+.internal-date-change small { display: block; color: var(--muted); margin-top: 2px; }
