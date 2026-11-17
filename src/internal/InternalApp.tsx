@@ -4,19 +4,14 @@ import { useStore, type Data } from '../store';
 import { Badge } from '../ui';
 import { fmt, fmtDate, fmtDateTime, plural, today } from '../utils';
 import { PurchasePlan } from './PurchasePlan';
-import { CustomerNeeds } from './CustomerNeeds';
 import { JiulongOrders } from './JiulongOrders';
 import { InternalShipments } from './InternalShipments';
-import { PriceReview } from './PriceReview';
 
 export const internalRoutes: RouteDef[] = [
   { id: 'inicio', icon: '⌂', label: 'Inicio', title: 'Hoy', sub: 'Lo que necesita tu atención, de la compra a la llegada.' },
-  { id: 'compra', icon: '★', label: 'Plan de compra', title: 'Plan de compra', sub: 'Qué pedir a Jiulong en SAP y qué pedidos ya llegan tarde.' },
-  { id: 'clientes', icon: '◎', label: 'Clientes', title: 'Necesidades de clientes', sub: 'Pedidos de cliente cubiertos por stock o compras a tiempo.' },
-  { id: 'pedidos', icon: '≡', label: 'Pedidos Jiulong', title: 'Pedidos a Jiulong', sub: 'Pedidos de compra abiertos en SAP y las fechas que ha puesto Jiulong.' },
-  { id: 'envios', icon: '◇', label: 'Envíos', title: 'Envíos', sub: 'Completa ETA, buque, BL y estado. Jiulong lo ve al momento.' },
-  { id: 'precios', icon: '€', label: 'Precios', title: 'Precios de Jiulong', sub: 'Revisa los cambios de precio antes de pedir.' },
-  { id: 'sap', icon: '↻', label: 'SAP', title: 'Conexión SAP', sub: 'Sincronización automática de ventas, compras y stock.' },
+  { id: 'compra', icon: '★', label: 'Compras', title: 'Compras', sub: 'Solo lo que falta pedir. Los retrasos se revisan aparte.' },
+  { id: 'pedidos', icon: '≡', label: 'Producción', title: 'Producción', sub: 'Fechas comprometidas por Jiulong y pedidos que necesitan seguimiento.' },
+  { id: 'envios', icon: '◇', label: 'Envíos', title: 'Envíos', sub: 'Salidas, llegadas y documentación de cada envío.' },
 ];
 
 function counts(d: Data) {
@@ -39,11 +34,8 @@ export function navCountsInternal(d: Data): Record<string, number> {
 export function InternalApp({ route, go }: { route: string; go: (r: string) => void }) {
   switch (route) {
     case 'compra': return <PurchasePlan />;
-    case 'clientes': return <CustomerNeeds />;
     case 'pedidos': return <JiulongOrders />;
     case 'envios': return <InternalShipments />;
-    case 'precios': return <PriceReview />;
-    case 'sap': return <SapStatus />;
     default: return <Inicio go={go} />;
   }
 }
@@ -54,11 +46,9 @@ function Inicio({ go }: { go: (r: string) => void }) {
   const t = today();
   const upcoming = store.shipments.filter(isOpenShipment).slice(0, 5);
   const cards = [
-    { route: 'compra', label: 'Referencias a pedir', n: c.toBuy, text: 'Propuesta de pedido para SAP', tone: 'info' },
-    { route: 'clientes', label: 'Líneas de cliente sin cubrir', n: c.shortages, text: 'Faltará material a tiempo', tone: 'bad' },
-    { route: 'pedidos', label: 'Pedidos Jiulong con retraso', n: c.lateOrders, text: `${plural(c.noDate, 'línea')} aún sin fecha de Jiulong`, tone: 'warn' },
-    { route: 'envios', label: 'Envíos por completar', n: c.shipAttention, text: 'Faltan ETA, documentos o BL', tone: 'warn' },
-    { route: 'precios', label: 'Cambios de precio', n: c.prices, text: 'Pendientes de aceptar o rechazar', tone: 'warn' },
+    { route: 'compra', label: 'Comprar', n: c.toBuy, text: 'Referencias que faltan pedir', tone: 'info' },
+    { route: 'pedidos', label: 'Producción', n: c.lateOrders, text: `${plural(c.noDate, 'línea')} aún sin fecha de Jiulong`, tone: 'warn' },
+    { route: 'envios', label: 'Envíos', n: c.shipAttention, text: 'Llegadas o documentos por completar', tone: 'warn' },
   ];
   return (
     <div className="stack-lg">
