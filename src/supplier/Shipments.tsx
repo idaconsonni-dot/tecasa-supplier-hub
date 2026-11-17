@@ -13,10 +13,11 @@ export const shipmentStatusEn = (status: ShipmentStatus) =>
 export function Shipments() {
   const store = useStore();
   const open = store.shipments.filter(isOpenShipment);
-  const [filter, setFilter] = useState<'open' | 'all'>('open');
+  const [filter, setFilter] = useState<'open' | 'history'>('open');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [edit, setEdit] = useState<Shipment | null>(null);
-  const list = filter === 'open' ? open : store.shipments.filter((shipment) => shipment.status !== 'cancelled');
+  const history = store.shipments.filter((shipment) => !isOpenShipment(shipment) && shipment.status !== 'cancelled');
+  const list = filter === 'open' ? open : history;
 
   return (
     <div className="shipment-page">
@@ -27,7 +28,7 @@ export function Shipments() {
       <div className="production-toolbar">
         <div className="seg">
           <button className={filter === 'open' ? 'active' : ''} onClick={() => setFilter('open')}>Open <b>{open.length}</b></button>
-          <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>History <b>{store.shipments.filter((shipment) => shipment.status !== 'cancelled').length}</b></button>
+          <button className={filter === 'history' ? 'active' : ''} onClick={() => setFilter('history')}>History <b>{history.length}</b></button>
         </div>
       </div>
 
