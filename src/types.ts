@@ -53,6 +53,22 @@ export interface Plan {
   updated_at: string;
 }
 
+export interface PlanChange {
+  id: number;
+  plan_id: string;
+  supplier_id: string | null;
+  sap_po_number: number | null;
+  item_code: string | null;
+  old_ready_date: string | null;
+  new_ready_date: string | null;
+  old_quantity: number | null;
+  new_quantity: number | null;
+  changed_by: string | null;
+  changed_by_name: string | null;
+  is_delay: boolean;
+  changed_at: string;
+}
+
 export type ShipmentStatus = 'draft' | 'submitted' | 'booked' | 'shipped' | 'arrived' | 'closed' | 'cancelled';
 export type DocType = 'commercial_invoice' | 'packing_list' | 'bill_of_lading' | 'other';
 
