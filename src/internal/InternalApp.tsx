@@ -2,7 +2,7 @@ import type { RouteDef } from '../App';
 import { coverageRows, groupByPo, hasDoc, isOpenShipment, lineStates, supplierDocsDone, weeklyNeeds } from '../calc';
 import { useStore, type Data } from '../store';
 import { Badge } from '../ui';
-import { fmt, fmtDate, fmtDateTime, plural, today } from '../utils';
+import { fmt, fmtDate, plural, today } from '../utils';
 import { PurchasePlan } from './PurchasePlan';
 import { JiulongOrders } from './JiulongOrders';
 import { InternalShipments } from './InternalShipments';
@@ -88,27 +88,6 @@ function Inicio({ go }: { go: (r: string) => void }) {
         <div><small>2 · PRODUCCIÓN</small><b>Jiulong pone fechas</b></div><i>→</i>
         <div><small>3 · ENVÍO</small><b>Jiulong agrupa y factura</b></div><i>→</i>
         <div><small>4 · LOGÍSTICA</small><b>TECASA completa ETA y BL</b></div>
-      </section>
-    </div>
-  );
-}
-
-function SapStatus() {
-  const store = useStore();
-  const last = [...store.allPoLines, ...store.sales].map((x) => x.source_updated_at).filter(Boolean).sort().at(-1);
-  const stale = last ? Date.now() - new Date(last).getTime() > 60 * 60 * 1000 : true;
-  return (
-    <div className="stack">
-      <section className="kpis">
-        <div className="kpi clear"><small>Líneas de venta abiertas</small><strong>{fmt(store.sales.length)}</strong></div>
-        <div className="kpi clear"><small>Líneas de compra Jiulong</small><strong>{fmt(store.poLines.length)}</strong></div>
-        <div className="kpi clear"><small>Líneas de compra (todos)</small><strong>{fmt(store.allPoLines.length)}</strong></div>
-        <div className="kpi clear"><small>Artículos catálogo Jiulong</small><strong>{fmt(store.catalog.length)}</strong></div>
-      </section>
-      <section className={`card pad ${stale ? 'attention' : ''}`}>
-        <h3>{stale ? '⚠ La última sincronización tiene más de 1 hora' : '✓ SAP TECASA conectado'}</h3>
-        <p>Último dato recibido de SAP: <b>{fmtDateTime(last, 'es-ES')}</b>. La sincronización de Windows envía pedidos de venta, compras y stock cada 5 minutos.</p>
-        <p className="muted">Jiulong solo ve sus líneas de compra, sus lotes, envíos, documentos y precios. Nunca ve clientes, demanda ni stock.</p>
       </section>
     </div>
   );
