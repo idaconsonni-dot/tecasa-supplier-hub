@@ -8,15 +8,16 @@ import { fmt, fmtDate, lineKey, matches, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { CreateShipmentModal } from './PrepareShipment';
 
-type View = 'plan' | 'ready' | 'all';
+type View = 'plan' | 'should' | 'ready' | 'all';
 const daysBetween = (from: string | null, to: string | null) => from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0;
 
 export function Orders() {
   const store = useStore();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const incomplete = states.filter((s) => s.remaining > 0);
-  const ready = states.flatMap((state) => state.batches.filter((plan) => plan.status === 'planned' && plan.planned_ready_date <= today()).map((plan) => ({ state, plan })));
-  const [view, setView] = useState<View>(incomplete.length ? 'plan' : ready.length ? 'ready' : 'all');
+  const should = states.flatMap((state) => state.batches.filter((plan) => plan.status === 'planned' && plan.planned_ready_date <= today()).map((plan) => ({ state, plan })));
+  const ready = states.flatMap((state) => state.batches.filter((plan) => plan.status === 'ready').map((plan) => ({ state, plan })));
+  const [view, setView] = useState<View>(incomplete.length ? 'plan' : should.length ? 'should' : ready.length ? 'ready' : 'all');
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -25,7 +26,8 @@ export function Orders() {
   const shown = states.filter((state) => {
     if (!matches(query, state.line.doc_num, state.line.item_code, state.line.description)) return false;
     if (view === 'plan') return state.remaining > 0;
-    if (view === 'ready') return state.batches.some((plan) => plan.status === 'planned' && plan.planned_ready_date <= today());
+    if (view === 'should') return state.batches.some((plan) => plan.status === 'planned' && plan.planned_ready_date <= today());
+    if (view === 'ready') return state.batches.some((plan) => plan.status === 'ready');
     return true;
   });
   const groups = groupByPo(shown);
@@ -48,6 +50,7 @@ export function Orders() {
       <div className="production-toolbar">
         <div className="seg production-tabs">
           <button className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')}>To confirm <b>{incomplete.length}</b></button>
+          <button className={view === 'should' ? 'active' : ''} onClick={() => setView('should')}>Should be ready <b>{should.length}</b></button>
           <button className={view === 'ready' ? 'active' : ''} onClick={() => setView('ready')}>Ready to ship <b>{ready.length}</b></button>
           <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}>All articles <b>{states.length}</b></button>
         </div>
@@ -65,7 +68,7 @@ export function Orders() {
       )}
 
       {groups.length === 0 ? (
-        <div className="production-empty"><span>✓</span><b>{view === 'plan' ? 'Every article is confirmed.' : view === 'ready' ? 'Nothing is ready to ship today.' : 'Nothing found.'}</b></div>
+        <div className="production-empty"><span>✓</span><b>{view === 'plan' ? 'Every article is confirmed.' : view === 'should' ? 'Nothing is waiting for a readiness check.' : view === 'ready' ? 'Nothing has been confirmed ready to ship.' : 'Nothing found.'}</b></div>
       ) : (
         <div className="order-card-list">
           {groups.map((group, index) => {
@@ -77,6 +80,7 @@ export function Orders() {
                 <button className="production-order-head" onClick={() => setOpenOrder(open ? -1 : group.doc_num)}>
                   <span className="order-chevron">{open ? '▾' : '▸'}</span>
                   <span className="order-main"><b>Order {group.doc_num}</b><small>{group.lines.length} {group.lines.length === 1 ? 'article' : 'articles'} · {fmt(group.quantity)} units</small></span>
+                  <span className="order-date"><small>Order date</small><b>{group.lines[0]?.line.order_date ? fmtDate(group.lines[0].line.order_date) : 'Pending SAP sync'}</b></span>
                   <span className="order-date"><small>TECASA requested date</small><b className={group.pastDue ? 'st-bad' : ''}>{fmtDate(group.first)}</b></span>
                   <span className={'order-status ' + (missing ? 'warn' : 'ok')}>{missing ? missing + ' awaiting confirmation' + (partial ? ' · ' + partial + ' partial' : '') : '✓ Fully planned'}</span>
                 </button>
@@ -85,7 +89,9 @@ export function Orders() {
                     <div className="order-secondary"><OrderDocs poNumber={group.doc_num} /></div>
                     {group.lines.map((state) => view === 'ready'
                       ? <ReadyLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} selected={selected} onToggle={(id, on) => toggle([id], on)} />
-                      : <PlanLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />)}
+                      : view === 'should'
+                        ? <ShouldLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />
+                        : <PlanLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />)}
                   </div>
                 )}
               </section>
@@ -146,7 +152,7 @@ function PlanLine({ state }: { state: LineState }) {
             <div className="saved-batch">
               <span><small>Batch {index + 1}</small><b>{fmt(plan.planned_quantity)} units</b></span>
               <span><small>Ready date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
-              <span className={'badge ' + (plan.planned_ready_date <= today() ? 'ok' : 'info')}>{plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'Ready to ship' : 'Planned') : 'In shipment'}</span>
+              <span className={'badge ' + (plan.planned_ready_date <= today() ? 'ok' : 'info')}>{plan.status === 'ready' ? 'Ready to ship' : plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'Should be ready' : 'Committed') : 'In shipment'}</span>
               {plan.status === 'planned' && !store.readOnly && <span className="row-actions"><button className="mini-link" onClick={() => changeDate(plan)}>Change date</button><button className="mini-link" onClick={() => remove(plan)}>Remove</button></span>}
             </div>
             {changes.length > 0 && (
@@ -178,8 +184,39 @@ function PlanLine({ state }: { state: LineState }) {
   );
 }
 
-function ReadyLine({ state, selected, onToggle }: { state: LineState; selected: Set<string>; onToggle: (id: string, on: boolean) => void }) {
+function ShouldLine({ state }: { state: LineState }) {
+  const store = useStore();
+  const toast = useToast();
   const plans = state.batches.filter((plan) => plan.status === 'planned' && plan.planned_ready_date <= today());
+  const delay = async (plan: Plan) => {
+    const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
+    if (!next || next === plan.planned_ready_date) return;
+    if (next <= today()) return toast('Choose a future date.', 'error');
+    const result = await store.savePlan(state.line, plan.planned_quantity, next, plan.id);
+    toast(result.ok ? 'New date saved. TECASA has been notified.' : result.error, result.ok ? 'ok' : 'error');
+  };
+  const confirmReady = async (plan: Plan) => {
+    const result = await store.markPlanReady(plan.id);
+    toast(result.ok ? 'Confirmed ready to ship.' : result.error, result.ok ? 'ok' : 'error');
+  };
+  if (!plans.length) return null;
+  return (
+    <article className="ready-line should-line">
+      <div className="production-ref"><b>{state.line.item_code}</b><small>{state.line.description}</small></div>
+      <div className="ready-batches">{plans.map((plan) => (
+        <div className="ready-batch should-ready-batch" key={plan.id}>
+          <span><small>Quantity</small><b>{fmt(plan.planned_quantity)}</b></span>
+          <span><small>Committed date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
+          <span className="badge warn">Should be ready</span>
+          {!store.readOnly && <span className="row-actions"><ActionButton className="btn primary" busyText="Saving…" onClick={() => confirmReady(plan)}>Ready now</ActionButton><button className="btn" onClick={() => delay(plan)}>Delay date</button></span>}
+        </div>
+      ))}</div>
+    </article>
+  );
+}
+
+function ReadyLine({ state, selected, onToggle }: { state: LineState; selected: Set<string>; onToggle: (id: string, on: boolean) => void }) {
+  const plans = state.batches.filter((plan) => plan.status === 'ready');
   if (!plans.length) return null;
   return (
     <article className="ready-line">
