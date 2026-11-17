@@ -11,7 +11,7 @@ export function demoData(): Data {
   const now = new Date().toISOString();
   const po = (doc_num: number, line_num: number, item_code: string, description: string, due: number, qty: number): PoLine => ({
     doc_entry: doc_num, line_num, doc_num, supplier_code: 'P00010', supplier_name: 'GD Jiulong', item_code, description,
-    due_date: addDays(due), open_quantity: qty, warehouse_code: '01', source_updated_at: now,
+    due_date: addDays(due), order_date: addDays(due - 60), open_quantity: qty, warehouse_code: '01', source_updated_at: now,
   });
   const poLines = [
     po(2620031, 0, 'NT252AR/2', 'Thermostat NT252 adjustable', -4, 8640),
@@ -20,14 +20,14 @@ export function demoData(): Data {
     po(2620034, 1, 'KT-172', 'Capillary thermostat KT-172', 30, 1200),
     po(2620036, 0, 'NT252AR/2', 'Thermostat NT252 adjustable', 45, 2160),
   ];
-  const plan = (id: string, line: PoLine, qty: number, day: number, status: 'planned' | 'selected') => ({
+  const plan = (id: string, line: PoLine, qty: number, day: number, status: 'planned' | 'ready' | 'selected') => ({
     id, supplier_id: 'demo', sap_doc_entry: line.doc_entry, sap_line_num: line.line_num, sap_po_number: line.doc_num, item_code: line.item_code,
     ordered_open_quantity: line.open_quantity, planned_quantity: qty, planned_ready_date: addDays(day), status, supplier_notes: null, updated_at: now,
   });
   const plans = [
     plan('p1', poLines[0], 4320, -6, 'selected'),
     plan('p2', poLines[0], 4320, -1, 'planned'),
-    plan('p3', poLines[1], 4320, 0, 'planned'),
+    plan('p3', poLines[1], 4320, 0, 'ready'),
     plan('p4', poLines[2], 1500, 20, 'planned'),
   ];
   return {
