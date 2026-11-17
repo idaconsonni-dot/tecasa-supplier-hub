@@ -13,17 +13,18 @@ export const statusEs: Record<ShipmentStatus, string> = {
 
 export function InternalShipments() {
   const store = useStore();
+  const toast = useToast();
   const open = store.shipments.filter(isOpenShipment);
-  const [f, setF] = useState<'open' | 'closed' | 'all'>('open');
+  const [f, setF] = useState<'open' | 'history'>('open');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [edit, setEdit] = useState<Shipment | null>(null);
-  const list = store.shipments.filter((s) => (f === 'all' ? true : f === 'open' ? isOpenShipment(s) : !isOpenShipment(s)));
+  const list = store.shipments.filter((s) => f === 'open' ? isOpenShipment(s) : !isOpenShipment(s) && s.status !== 'cancelled');
   const t = today();
   return (
     <div className="sheet-page">
       <div className="sheet-bar">
         <div className="seg">
-          {([['open', 'Abiertos', open.length], ['closed', 'Cerrados', store.shipments.length - open.length], ['all', 'Todos', store.shipments.length]] as const).map(([k, l, n]) => (
+          {([['open', 'Abiertos', open.length], ['history', 'Historial', store.shipments.filter((s) => !isOpenShipment(s) && s.status !== 'cancelled').length]] as const).map(([k, l, n]) => (
             <button key={k} className={f === k ? 'active' : ''} onClick={() => setF(k)}>{l} <b>{n}</b></button>
           ))}
         </div>
@@ -51,7 +52,24 @@ export function InternalShipments() {
                       <td><DocCell s={s} type="packing_list" readOnly es /></td>
                       <td><DocCell s={s} type="bill_of_lading" es /></td>
                       <td className={old ? 'st-warn' : ''} title={old ? 'La ETA ya pasó: ¿cerrar el envío?' : ''}>{statusEs[s.status]}{old ? ' · ¿llegó?' : ''}</td>
-                      <td className="c-act">{isOpenShipment(s) && <button className="btn sm" onClick={() => setEdit(s)}>Editar</button>}</td>
+                      <td className="c-act">
+                        {isOpenShipment(s) && (
+                          <div className="row-actions">
+                            <ActionButton
+                              className="btn sm primary"
+                              busyText="Guardando…"
+                              onClick={async () => {
+                                if (!confirm('¿Confirmas que este envío se ha recibido? Pasará al historial.')) return;
+                                const r = await store.updateShipment(s.id, { status: 'arrived', estimated_arrival_date: today() });
+                                toast(r.ok ? 'Envío marcado como recibido y guardado en el historial.' : r.error, r.ok ? 'ok' : 'error');
+                              }}
+                            >
+                              Marcar recibido
+                            </ActionButton>
+                            <button className="btn sm" onClick={() => setEdit(s)}>Editar</button>
+                          </div>
+                        )}
+                      </td>
                     </tr>
                     {expanded === s.id && (
                       <tr className="sheet-detail">
