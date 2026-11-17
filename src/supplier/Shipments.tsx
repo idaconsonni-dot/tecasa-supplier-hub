@@ -111,6 +111,35 @@ function DocumentCard({ shipment, type, title }: { shipment: Shipment; type: Doc
   );
 }
 
+
+export function DocCell({ s, type, readOnly, es }: { s: Shipment; type: DocType; readOnly?: boolean; es?: boolean }) {
+  const store = useStore();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const document = s.shipment_documents.filter((item) => item.document_type === type).at(-1);
+  const upload = async (file?: File) => {
+    if (!file || readOnly || store.readOnly) return;
+    const error = checkFile(file);
+    if (error) return toast(es ? 'Usa un PDF, JPG o PNG de menos de 10 MB.' : error, 'error');
+    setBusy(true);
+    const result = await store.uploadDoc(s, type, file);
+    setBusy(false);
+    toast(result.ok ? (es ? 'Documento subido.' : 'Document uploaded.') : result.error, result.ok ? 'ok' : 'error');
+  };
+  return (
+    <div className="doc-cell">
+      {busy ? <span className="muted">{es ? 'Subiendo…' : 'Uploading…'}</span> : document ? (
+        <>
+          <button className="mini-link ok" onClick={() => document.storage_path && store.openDoc(document.storage_path)}>✓ {es ? 'Ver' : 'View'}</button>
+          {!readOnly && !store.readOnly && <button className="mini-link" onClick={() => input.current?.click()}>{es ? 'cambiar' : 'replace'}</button>}
+        </>
+      ) : readOnly || store.readOnly ? <span className="muted">—</span> : <button className="upload-btn" onClick={() => input.current?.click()}>＋ {es ? 'Subir' : 'Upload'}</button>}
+      <input ref={input} type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => { upload(event.target.files?.[0]); event.target.value = ''; }} />
+    </div>
+  );
+}
+
 function EditShipment({ shipment, onClose }: { shipment: Shipment; onClose: () => void }) {
   const store = useStore();
   const toast = useToast();
