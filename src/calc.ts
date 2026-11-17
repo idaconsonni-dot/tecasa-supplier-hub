@@ -45,7 +45,7 @@ export const isReady = (p: Plan) => p.status === 'planned' && p.planned_ready_da
 export const shipmentQty = (s: Shipment) => s.shipment_lines.reduce((a, l) => a + l.shipped_quantity, 0);
 export const hasDoc = (s: Shipment, type: string) => s.shipment_documents.some((d) => d.document_type === type);
 export const supplierDocsDone = (s: Shipment) => hasDoc(s, 'commercial_invoice') && hasDoc(s, 'packing_list');
-export const isOpenShipment = (s: Shipment) => !['closed', 'cancelled'].includes(s.status);
+export const isOpenShipment = (s: Shipment) => !['arrived', 'closed', 'cancelled'].includes(s.status);
 
 /** Allocate stock, then on-time purchases, to each customer line by due date. */
 export function coverageRows(d: Data) {
