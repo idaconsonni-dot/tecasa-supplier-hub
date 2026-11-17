@@ -15,6 +15,7 @@ export function JiulongOrders() {
   const [f, setF] = useState<F>('all');
   const [open, setOpen] = useState<number | null>(null);
   const groups = groupByPo(states.filter((s) => matches(q, s.line.doc_num, s.line.item_code, s.line.description)));
+  const changedDate = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => line.line.due_date && batch.planned_ready_date !== line.line.due_date));
   const noDate = (g: (typeof groups)[number]) => g.lines.some((l) => l.batches.length === 0);
   const hasConf = (g: (typeof groups)[number]) => store.confirmations.some((c) => c.sap_po_number === g.doc_num);
   const hasChanges = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.planChanges.some((change) => change.plan_id === batch.id)));
@@ -32,7 +33,7 @@ export function JiulongOrders() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Pedido SAP</th><th>Referencias</th><th className="num">Unidades</th><th>Planificado por Jiulong</th><th>Fecha SAP</th><th>Estado</th><th>Documentos</th></tr></thead>
+              <thead><tr><th>Pedido SAP</th><th>Referencias</th><th className="num">Unidades</th><th>Planificado por Jiulong</th><th>Fecha solicitada</th><th>Estado</th><th>Documentos</th></tr></thead>
               <tbody>
                 {list.map((g) => (
                   <Fragment key={g.doc_num}>
@@ -42,14 +43,14 @@ export function JiulongOrders() {
                       <td className="num">{fmt(g.quantity)}</td>
                       <td style={{ minWidth: 160 }}><small>{fmt(g.planned)} de {fmt(g.quantity)}</small><Progress value={g.planned} max={g.quantity} /></td>
                       <td>{fmtDate(g.first, 'es-ES')}{g.last !== g.first && <small className="block muted">a {fmtDate(g.last, 'es-ES')}</small>}</td>
-                      <td>{g.pastDue ? <Badge tone="bad">Pasado de fecha</Badge> : g.late ? <Badge tone="warn">Fecha Jiulong tarde</Badge> : noDate(g) ? <Badge tone="muted">Falta fecha</Badge> : <Badge tone="ok">En plazo</Badge>}</td>
+                      <td>{g.pastDue ? <Badge tone="bad">Fecha solicitada vencida</Badge> : g.late ? <Badge tone="warn">Jiulong propone más tarde</Badge> : noDate(g) ? <Badge tone="muted">Pendiente de confirmar</Badge> : changedDate(g) ? <Badge tone="info">Fecha cambiada</Badge> : <Badge tone="ok">Fecha aceptada</Badge>}</td>
                       <td><OrderDocs poNumber={g.doc_num} es canUpload={false} /></td>
                     </tr>
                     {open === g.doc_num && (
                       <tr className="detail-row">
                         <td colSpan={7}>
                           <table className="table compact">
-                            <thead><tr><th>Referencia</th><th className="num">Abierto</th><th>Fecha SAP</th><th>Lotes de Jiulong</th></tr></thead>
+                            <thead><tr><th>Referencia</th><th className="num">Abierto</th><th>Fecha solicitada</th><th>Respuesta de Jiulong</th></tr></thead>
                             <tbody>
                               {g.lines.map((s) => (
                                 <tr key={s.line.line_num}>
@@ -62,7 +63,7 @@ export function JiulongOrders() {
                                       return (
                                         <div className="internal-batch" key={b.id}>
                                           <div className={s.line.due_date && b.planned_ready_date > s.line.due_date ? 'bad-text' : ''}>
-                                            {fmt(b.planned_quantity)} uds · {fmtDate(b.planned_ready_date, 'es-ES')} {b.status === 'selected' && <Badge tone="info">en envío</Badge>}
+                                            {fmt(b.planned_quantity)} uds · {fmtDate(b.planned_ready_date, 'es-ES')} {s.line.due_date === b.planned_ready_date ? <Badge tone="ok">aceptada</Badge> : <Badge tone="info">cambiada</Badge>} {b.status === 'selected' && <Badge tone="info">en envío</Badge>}
                                           </div>
                                           {changes.map((change) => {
                                             const days = daysBetween(change.old_ready_date, change.new_ready_date);
