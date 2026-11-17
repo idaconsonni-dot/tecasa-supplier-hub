@@ -9,6 +9,7 @@ import { OrderDocs } from '../OrderDocs';
 import { CreateShipmentModal } from './PrepareShipment';
 
 type View = 'plan' | 'ready' | 'all';
+const daysBetween = (from: string | null, to: string | null) => from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0;
 
 export function Orders() {
   const store = useStore();
@@ -132,14 +133,33 @@ function PlanLine({ state }: { state: LineState }) {
         </div>
       </div>
       <div className="production-progress"><i style={{ width: percent + '%' }} /><span>{percent}% dated</span></div>
-      {state.batches.length > 0 && <div className="saved-batches">{state.batches.map((plan, index) => (
-        <div className="saved-batch" key={plan.id}>
-          <span><small>Batch {index + 1}</small><b>{fmt(plan.planned_quantity)} units</b></span>
-          <span><small>Ready date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
-          <span className={'badge ' + (plan.planned_ready_date <= today() ? 'ok' : 'info')}>{plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'Ready to ship' : 'Planned') : 'In shipment'}</span>
-          {plan.status === 'planned' && !store.readOnly && <button className="mini-link" onClick={() => remove(plan)}>Remove</button>}
-        </div>
-      ))}</div>}
+      {state.batches.length > 0 && <div className="saved-batches">{state.batches.map((plan, index) => {
+        const changes = store.planChanges.filter((change) => change.plan_id === plan.id);
+        return (
+          <div className="saved-batch-wrap" key={plan.id}>
+            <div className="saved-batch">
+              <span><small>Batch {index + 1}</small><b>{fmt(plan.planned_quantity)} units</b></span>
+              <span><small>Ready date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
+              <span className={'badge ' + (plan.planned_ready_date <= today() ? 'ok' : 'info')}>{plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'Ready to ship' : 'Planned') : 'In shipment'}</span>
+              {plan.status === 'planned' && !store.readOnly && <button className="mini-link" onClick={() => remove(plan)}>Remove</button>}
+            </div>
+            {changes.length > 0 && (
+              <details className="date-history">
+                <summary>Date history ({changes.length})</summary>
+                {changes.map((change) => {
+                  const days = daysBetween(change.old_ready_date, change.new_ready_date);
+                  return (
+                    <div className={'date-change ' + (change.is_delay ? 'delayed' : 'advanced')} key={change.id}>
+                      <b>{fmtDate(change.old_ready_date)} → {fmtDate(change.new_ready_date)}</b>
+                      <span>{days > 0 ? '+' + days + ' days' : days < 0 ? Math.abs(days) + ' days earlier' : 'Quantity changed'} · {change.changed_by_name || 'System'} · {new Date(change.changed_at).toLocaleString('en-GB')}</span>
+                    </div>
+                  );
+                })}
+              </details>
+            )}
+          </div>
+        );
+      })}</div>}
       {!done && (
         <div className="date-entry">
           <div><b>{state.planned > 0 ? 'Plan the remaining quantity' : 'Add the production date'}</b><small>{fmt(state.remaining)} units still need a date.</small></div>
