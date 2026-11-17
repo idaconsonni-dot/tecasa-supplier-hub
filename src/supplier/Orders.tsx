@@ -12,7 +12,6 @@ type View = 'plan' | 'ready' | 'all';
 
 export function Orders() {
   const store = useStore();
-  const toast = useToast();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const incomplete = states.filter((s) => s.remaining > 0);
   const ready = states.flatMap((state) => state.batches.filter((plan) => plan.status === 'planned' && plan.planned_ready_date <= today()).map((plan) => ({ state, plan })));
