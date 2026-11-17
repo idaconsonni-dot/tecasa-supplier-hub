@@ -498,7 +498,7 @@ body { background: #f6f8fa; }
 .production-empty small { color: var(--muted); }
 .order-card-list, .shipment-card-list { display: grid; gap: 12px; }
 .production-order, .shipment-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
-.production-order-head { width: 100%; display: grid; grid-template-columns: 22px minmax(220px, 1fr) 150px auto; align-items: center; gap: 16px; border: 0; background: #fff; text-align: left; padding: 16px 18px; cursor: pointer; }
+.production-order-head { width: 100%; display: grid; grid-template-columns: 22px minmax(220px, 1fr) 135px 150px auto; align-items: center; gap: 16px; border: 0; background: #fff; text-align: left; padding: 16px 18px; cursor: pointer; }
 .production-order-head:hover { background: #f8fbfd; }
 .order-main b, .order-main small, .order-date b, .order-date small { display: block; }
 .order-main b { font-size: 17px; color: var(--brand-d); }
@@ -532,6 +532,8 @@ body { background: #f6f8fa; }
 .ready-batches { display: grid; gap: 8px; }
 .ready-batch { display: grid; grid-template-columns: 26px 1fr 1fr auto; align-items: center; gap: 12px; border: 1px solid var(--line); padding: 10px 12px; border-radius: 10px; cursor: pointer; }
 .ready-batch.selected { background: var(--brand-l); border-color: #a9cee4; }
+.should-ready-batch { grid-template-columns: 1fr 1fr auto auto; cursor: default; background: #fffaf1; border-color: #efd29b; }
+.should-ready-batch .row-actions { justify-content: flex-end; }
 
 /* supplier shipment cards */
 .shipment-intro .btn { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.45); color: #fff; }
