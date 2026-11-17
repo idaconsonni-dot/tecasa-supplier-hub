@@ -32,6 +32,7 @@ interface Store extends Data {
   reload: () => Promise<void>;
   savePlan: (line: PoLine, quantity: number, readyDate: string, planId?: string) => Promise<Result>;
   deletePlan: (planId: string) => Promise<Result>;
+  markPlanReady: (planId: string) => Promise<Result>;
   setDates: (items: { line: PoLine; date: string; planId?: string; quantity: number }[]) => Promise<{ saved: number; failed: number }>;
   createShipment: (input: { planIds: string[]; invoiceNumber: string; etd: string; invoice?: File | null; packing?: File | null }) => Promise<Result>;
   uploadDoc: (shipment: Shipment, type: DocType, file: File) => Promise<Result>;
@@ -52,7 +53,7 @@ export const useStore = () => {
   return s;
 };
 
-const PO_FIELDS = 'doc_entry,line_num,doc_num,supplier_code,supplier_name,item_code,description,due_date,open_quantity,warehouse_code,source_updated_at';
+const PO_FIELDS = 'doc_entry,line_num,doc_num,supplier_code,supplier_name,item_code,description,due_date,order_date,open_quantity,warehouse_code,source_updated_at';
 const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
   (rows ?? []).map((r) => {
     const o = { ...r } as Record<string, unknown>;
@@ -160,6 +161,15 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
         ? await supabase.from('production_plan_lines').update(payload).eq('id', planId)
         : await supabase.from('production_plan_lines').insert(payload);
       if (error) return fail(error.message.includes('exceed') ? `The total cannot be more than ${line.open_quantity} open units.` : error.message.includes('no longer open') ? 'This SAP order line is no longer open.' : 'The batch could not be saved.');
+      await reload();
+      return ok;
+    };
+
+    const markPlanReady: Store['markPlanReady'] = async (planId) => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = await supabase.from('production_plan_lines').update({ status: 'ready', updated_at: new Date().toISOString() }).eq('id', planId).eq('status', 'planned');
+      if (error) return fail('The batch could not be marked as ready.');
       await reload();
       return ok;
     };
@@ -338,7 +348,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, setDates, createShipment, uploadDoc, uploadConfirmation, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, setDates, createShipment, uploadDoc, uploadConfirmation, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 
