@@ -20,7 +20,7 @@ export function OrderDocs({ poNumber, es, canUpload = true, canUploadPo = false 
     setBusy('pdf');
     try {
       if (poDoc) await store.openDoc(poDoc.storage_path);
-      else await downloadPoPdf(poNumber, store.poLines.filter((l) => l.doc_num === poNumber));
+      else await downloadPoPdf(poNumber, store.poLines.filter((l) => l.doc_num === poNumber), store.prices);
     } catch {
       toast(es ? 'No se pudo abrir el PDF.' : 'The PDF could not be opened.', 'error');
     }
