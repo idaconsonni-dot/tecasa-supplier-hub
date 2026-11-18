@@ -29,7 +29,7 @@ export function OrderDocuments({ es = false, canUpload = true, canUploadPo = fal
               <section className="document-order-card" key={g.doc_num}>
                 <header>
                   <div><small>{es ? 'PEDIDO SAP' : 'SAP ORDER'}</small><h3>{g.doc_num}</h3></div>
-                  <div><small>{es ? 'FECHA DEL PEDIDO' : 'ORDER DATE'}</small><b>{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, es ? 'es-ES' : 'en-GB') : es ? 'Pendiente de SAP' : 'Pending SAP sync'}</b></div>
+                  <div><small>{es ? 'FECHA DEL PEDIDO' : 'ORDER DATE'}</small><b>{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, es ? 'es-ES' : 'en-GB') : es ? 'No disponible' : 'Not available'}</b></div>
                   <Badge tone={conf ? 'ok' : 'warn'}>{conf ? (es ? 'Confirmación recibida' : 'Confirmation received') : (es ? 'Falta confirmación' : 'Confirmation missing')}</Badge>
                 </header>
                 <div className="document-order-body">
