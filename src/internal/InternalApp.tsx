@@ -28,7 +28,7 @@ function counts(d: Data) {
     recentDelays: d.planChanges.filter((change) => change.is_delay && Date.now() - new Date(change.changed_at).getTime() < 14 * 86400000).length,
     noDate: states.filter((s) => s.batches.length === 0).length,
     shipAttention: d.shipments.filter((s) => isOpenShipment(s) && (!s.estimated_arrival_date || !supplierDocsDone(s) || !hasDoc(s, 'bill_of_lading'))).length,
-    prices: d.prices.filter((p) => p.change_status === 'pending' && p.previous_price !== null).length,
+    prices: d.prices.filter((p) => p.change_status === 'pending').length,
   };
 }
 

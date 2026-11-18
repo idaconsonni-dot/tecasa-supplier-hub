@@ -626,3 +626,4 @@ body { background: #f6f8fa; }
   .documents-intro, .document-order-body, .date-request-review { align-items: stretch; flex-direction: column; }
   .document-order-card > header { grid-template-columns: 1fr; gap: 8px; }
 }
+.table tr.attn td { background: #fffaf1; }

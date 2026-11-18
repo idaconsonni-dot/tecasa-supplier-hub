@@ -363,7 +363,9 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       const b = blocked();
       if (b) return b;
       const existing = data.prices.find((x) => x.item_code === itemCode);
-      const payload = { supplier_id: p.supplier_id, item_code: itemCode, current_price: price, currency, changed_by: userId };
+      const supplierId = p.supplier_id ?? existing?.supplier_id ?? data.catalog.find((c) => c.item_code === itemCode)?.supplier_id;
+      if (!supplierId) return fail('No se encontró el proveedor de esta referencia.');
+      const payload = { supplier_id: supplierId, item_code: itemCode, current_price: price, currency, changed_by: userId };
       const { error } = existing
         ? await supabase.from('supplier_prices').update(payload).eq('id', existing.id)
         : await supabase.from('supplier_prices').insert(payload);
@@ -376,6 +378,13 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       const b = blocked();
       if (b) return b;
       const now = new Date().toISOString();
+      if (decision === 'rejected' && price.previous_price === null) {
+        // Rejected first price: remove it so the reference has no price again.
+        const { error } = await supabase.from('supplier_prices').delete().eq('id', price.id);
+        if (error) return fail('No se pudo guardar la decisión.');
+        await reload();
+        return ok;
+      }
       const payload =
         decision === 'accepted'
           ? { change_status: 'reviewed', review_decision: 'accepted', reviewed_at: now }

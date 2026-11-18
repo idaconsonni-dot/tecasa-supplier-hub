@@ -12,7 +12,7 @@ export function PriceReview() {
   const byCode = new Map(store.prices.map((p) => [p.item_code, p]));
   // Only references that have been on a Jiulong order in the app
   const catalog = store.catalog.filter((c) => c.first_ordered_at || byCode.has(c.item_code));
-  const isPending = (code: string) => { const p = byCode.get(code); return Boolean(p && p.change_status === 'pending' && p.previous_price !== null); };
+  const isPending = (code: string) => { const p = byCode.get(code); return p?.change_status === 'pending'; };
   const pending = catalog.filter((c) => isPending(c.item_code)).length;
   const missing = catalog.filter((c) => !byCode.has(c.item_code)).length;
   const [f, setF] = useState<F>(pending ? 'pending' : 'all');
@@ -33,17 +33,17 @@ export function PriceReview() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Referencia</th><th>Descripción</th><th className="num">Anterior</th><th className="num">Actual</th><th>Cambio</th><th>Fecha</th><th>Decisión</th></tr></thead>
+              <thead><tr><th>Referencia</th><th>Descripción</th><th className="num">Anterior</th><th className="num">Actual / propuesto</th><th>Cambio</th><th>Fecha</th><th>Decisión</th></tr></thead>
               <tbody>
                 {rows.slice(0, 400).map((c) => {
                   const p = byCode.get(c.item_code);
                   const pct = p?.previous_price ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null;
                   return (
-                    <tr key={c.item_code}>
+                    <tr key={c.item_code} className={isPending(c.item_code) ? 'attn' : ''}>
                       <td><b><ReferenceLink itemCode={c.item_code}>{c.item_code}</ReferenceLink></b></td>
                       <td className="muted truncate">{c.description}</td>
                       <td className="num">{p ? money(p.previous_price, p.currency, 'es-ES') : '—'}</td>
-                      <td className="num"><b>{p ? money(p.current_price, p.currency, 'es-ES') : '—'}</b></td>
+                      <td className="num">{isPending(c.item_code) ? <b className="st-warn">{money(p!.current_price, p!.currency, 'es-ES')}</b> : <PriceEdit key={`${c.item_code}-${p?.current_price}-${p?.currency}`} itemCode={c.item_code} current={p?.current_price ?? null} currency={p?.currency ?? 'EUR'} />}</td>
                       <td>{pct !== null && isPending(c.item_code) ? <Badge tone={pct > 0 ? 'bad' : 'ok'}>{pct > 0 ? '+' : ''}{pct.toFixed(1)}%</Badge> : ''}</td>
                       <td>{p ? fmtDate(p.changed_at, 'es-ES') : ''}</td>
                       <td>
@@ -62,6 +62,28 @@ export function PriceReview() {
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+function PriceEdit({ itemCode, current, currency }: { itemCode: string; current: number | null; currency: 'EUR' | 'USD' }) {
+  const store = useStore();
+  const toast = useToast();
+  const [v, setV] = useState(current === null ? '' : String(current));
+  const [cur, setCur] = useState<'EUR' | 'USD'>(currency);
+  const dirty = v !== (current === null ? '' : String(current)) || cur !== currency;
+  return (
+    <div className="price-edit" style={{ justifyContent: 'flex-end' }}>
+      <input type="number" min={0} step="0.0001" value={v} onChange={(e) => setV(e.target.value)} placeholder="—" />
+      <select value={cur} onChange={(e) => setCur(e.target.value as 'EUR' | 'USD')}><option>EUR</option><option>USD</option></select>
+      {dirty && (
+        <ActionButton className="btn primary sm" busyText="…" onClick={async () => {
+          const n = Number(v);
+          if (v === '' || !Number.isFinite(n) || n < 0) return toast('Precio no válido.', 'error');
+          const r = await store.savePrice(itemCode, n, cur);
+          toast(r.ok ? 'Precio guardado. El anterior queda visible.' : r.error, r.ok ? 'ok' : 'error');
+        }}>Guardar</ActionButton>
+      )}
     </div>
   );
 }

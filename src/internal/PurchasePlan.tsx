@@ -66,7 +66,7 @@ export function PurchasePlan() {
                         <td className="num">{fmt(x.fromStock)}</td>
                         <td className="num">{x.openPo ? fmt(x.openPo) : '—'}</td>
                         <td className="num"><input className="qty" type="number" min={0} value={q(x.code, x.suggested)} onChange={(e) => setQty({ ...qty, [x.code]: e.target.value })} /></td>
-                        <td className="num">{p ? `${fmt(p.current_price)} ${p.currency}` : <span className="muted">—</span>}{p?.change_status === 'pending' && p.previous_price !== null && <Badge tone="warn">nuevo</Badge>}</td>
+                        <td className="num">{p ? `${fmt(p.current_price)} ${p.currency}` : <span className="muted">—</span>}{p?.change_status === 'pending' && <Badge tone="warn">nuevo</Badge>}</td>
                         <td><Badge tone="warn">{fmtDate(x.firstNeed, 'es-ES')}</Badge></td>
                       </tr>
                     );

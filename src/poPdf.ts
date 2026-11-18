@@ -26,8 +26,9 @@ async function logoDataUrl(): Promise<string | null> {
 function approvedFallback(code: string, prices: Price[]) {
   const price = prices.find((p) => p.item_code === code);
   if (!price) return null;
-  const value = price.change_status === 'pending' && price.previous_price !== null ? price.previous_price : price.current_price;
-  return { value, currency: price.currency };
+  // Never use a price TECASA has not accepted yet: while pending, fall back to the last approved one (if any).
+  const value = price.change_status === 'pending' ? price.previous_price : price.current_price;
+  return value === null ? null : { value, currency: price.currency };
 }
 
 function linePrice(line: PoLine, prices: Price[]) {

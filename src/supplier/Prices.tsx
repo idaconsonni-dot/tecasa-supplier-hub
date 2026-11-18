@@ -14,12 +14,12 @@ export function Prices() {
   // Only references that have been on a Jiulong order in the app
   const catalog = store.catalog.filter((c) => c.first_ordered_at || byCode.has(c.item_code));
   const missing = catalog.filter((c) => !byCode.has(c.item_code)).length;
-  const pending = store.prices.filter((p) => p.change_status === 'pending' && p.previous_price !== null).length;
+  const pending = store.prices.filter((p) => p.change_status === 'pending').length;
   const [filter, setFilter] = useState<Filter>('all');
   const rows = catalog.filter((c) => {
     const p = byCode.get(c.item_code);
     if (filter === 'missing' && p) return false;
-    if (filter === 'pending' && !(p?.change_status === 'pending' && p.previous_price !== null)) return false;
+    if (filter === 'pending' && !(p?.change_status === 'pending')) return false;
     return matches(q, c.item_code, c.description);
   });
 
@@ -56,7 +56,7 @@ function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
   const [value, setValue] = useState(price ? String(price.current_price) : '');
   const [cur, setCur] = useState<'EUR' | 'USD'>(price?.currency ?? 'EUR');
   const dirty = value !== (price ? String(price.current_price) : '') || cur !== (price?.currency ?? 'EUR');
-  const waiting = price?.change_status === 'pending' && price.previous_price !== null;
+  const waiting = price?.change_status === 'pending';
 
   return (
     <tr>
@@ -78,10 +78,10 @@ function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
                 const n = Number(value);
                 if (value === '' || !Number.isFinite(n) || n < 0) return toast('Enter a valid price.', 'error');
                 const r = await store.savePrice(item.item_code, n, cur);
-                toast(r.ok ? (price ? 'Price change sent to TECASA.' : 'Price saved.') : r.error, r.ok ? 'ok' : 'error');
+                toast(r.ok ? 'Sent to TECASA for approval.' : r.error, r.ok ? 'ok' : 'error');
               }}
             >
-              {price ? 'Request change' : 'Save first price'}
+              Send to TECASA
             </ActionButton>
           )}
         </div>
@@ -90,11 +90,11 @@ function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
         {!price ? (
           <Badge tone="muted">No price yet</Badge>
         ) : waiting ? (
-          <span className="stack-xs"><Badge tone="warn">Waiting for TECASA</Badge><small className="muted">was {money(price.previous_price, price.currency)}</small></span>
+          <span className="stack-xs"><Badge tone="warn">Waiting for TECASA</Badge><small className="muted">{price.previous_price !== null ? `approved price: ${money(price.previous_price, price.currency)}` : 'new price'}</small></span>
         ) : price.review_decision === 'rejected' ? (
-          <span className="stack-xs"><Badge tone="bad">Change not accepted</Badge><small className="muted">{fmtDate(price.changed_at)}</small></span>
+          <span className="stack-xs"><Badge tone="bad">Change not accepted</Badge><small className="muted">{fmtDate(price.changed_at)}{price.previous_price !== null ? ` · you asked: ${money(price.previous_price, price.currency)}` : ''}</small></span>
         ) : (
-          <span className="stack-xs"><Badge tone="ok">Up to date</Badge><small className="muted">{fmtDate(price.changed_at)}</small></span>
+          <span className="stack-xs"><Badge tone="ok">Approved</Badge><small className="muted">{fmtDate(price.changed_at)}{price.previous_price !== null ? ` · before: ${money(price.previous_price, price.currency)}` : ''}</small></span>
         )}
       </td>
     </tr>
