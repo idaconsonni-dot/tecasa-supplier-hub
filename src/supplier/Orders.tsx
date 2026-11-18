@@ -7,6 +7,7 @@ import { ActionButton, Search, useToast } from '../ui';
 import { fmt, fmtDate, lineKey, matches, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { CreateShipmentModal } from './PrepareShipment';
+import { ReferenceLink } from '../ReferenceLink';
 
 type View = 'plan' | 'should' | 'ready' | 'all';
 const daysBetween = (from: string | null, to: string | null) => from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0;
@@ -124,8 +125,8 @@ function PlanLine({ state }: { state: LineState }) {
   const changeDate = async (plan: Plan) => {
     const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
     if (!next || next === plan.planned_ready_date) return;
-    const result = await store.savePlan(state.line, plan.planned_quantity, next, plan.id);
-    toast(result.ok ? 'Ready date updated. TECASA can see the change.' : result.error, result.ok ? 'ok' : 'error');
+    const result = await store.requestPlanDateChange(plan, next);
+    toast(result.ok ? 'Date change requested. TECASA will approve or reject it.' : result.error, result.ok ? 'ok' : 'error');
   };
   const remove = async (plan: Plan) => {
     if (!confirm('Remove this production date?')) return;
@@ -136,7 +137,7 @@ function PlanLine({ state }: { state: LineState }) {
   return (
     <article className={'production-line ' + (state.pastDue ? 'late' : '')}>
       <div className="production-line-top">
-        <div className="production-ref"><b>{state.line.item_code}</b><small title={state.line.description ?? ''}>{state.line.description}</small></div>
+        <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><small title={state.line.description ?? ''}>{state.line.description}</small></div>
         <div className="production-facts">
           <span><small>Order quantity</small><b>{fmt(state.line.open_quantity)}</b></span>
           <span><small>With a date</small><b>{fmt(state.planned)}</b></span>
@@ -147,13 +148,14 @@ function PlanLine({ state }: { state: LineState }) {
       <div className="production-progress"><i style={{ width: percent + '%' }} /><span>{percent}% dated</span></div>
       {state.batches.length > 0 && <div className="saved-batches">{state.batches.map((plan, index) => {
         const changes = store.planChanges.filter((change) => change.plan_id === plan.id);
+        const pendingRequest = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
         return (
           <div className="saved-batch-wrap" key={plan.id}>
             <div className="saved-batch">
               <span><small>Batch {index + 1}</small><b>{fmt(plan.planned_quantity)} units</b></span>
               <span><small>Ready date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
-              <span className={'badge ' + (plan.planned_ready_date <= today() ? 'ok' : 'info')}>{plan.status === 'ready' ? 'Ready to ship' : plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'Should be ready' : 'Committed') : 'In shipment'}</span>
-              {plan.status === 'planned' && !store.readOnly && <span className="row-actions"><button className="mini-link" onClick={() => changeDate(plan)}>Change date</button><button className="mini-link" onClick={() => remove(plan)}>Remove</button></span>}
+              <span className={'badge ' + (pendingRequest ? 'warn' : plan.planned_ready_date <= today() ? 'ok' : 'info')}>{pendingRequest ? `Change requested: ${fmtDate(pendingRequest.requested_date)}` : plan.status === 'ready' ? 'Ready to ship' : plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'Should be ready' : 'Committed') : 'In shipment'}</span>
+              {plan.status === 'planned' && !store.readOnly && <span className="row-actions"><button className="mini-link" disabled={Boolean(pendingRequest)} onClick={() => changeDate(plan)}>{pendingRequest ? 'Waiting for TECASA' : 'Request date change'}</button><button className="mini-link" onClick={() => remove(plan)}>Remove</button></span>}
             </div>
             {changes.length > 0 && (
               <details className="date-history">
@@ -192,8 +194,8 @@ function ShouldLine({ state }: { state: LineState }) {
     const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
     if (!next || next === plan.planned_ready_date) return;
     if (next <= today()) return toast('Choose a future date.', 'error');
-    const result = await store.savePlan(state.line, plan.planned_quantity, next, plan.id);
-    toast(result.ok ? 'New date saved. TECASA has been notified.' : result.error, result.ok ? 'ok' : 'error');
+    const result = await store.requestPlanDateChange(plan, next);
+    toast(result.ok ? 'New date requested. TECASA will approve or reject it.' : result.error, result.ok ? 'ok' : 'error');
   };
   const confirmReady = async (plan: Plan) => {
     const result = await store.markPlanReady(plan.id);
@@ -202,15 +204,18 @@ function ShouldLine({ state }: { state: LineState }) {
   if (!plans.length) return null;
   return (
     <article className="ready-line should-line">
-      <div className="production-ref"><b>{state.line.item_code}</b><small>{state.line.description}</small></div>
-      <div className="ready-batches">{plans.map((plan) => (
-        <div className="ready-batch should-ready-batch" key={plan.id}>
-          <span><small>Quantity</small><b>{fmt(plan.planned_quantity)}</b></span>
-          <span><small>Committed date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
-          <span className="badge warn">Should be ready</span>
-          {!store.readOnly && <span className="row-actions"><ActionButton className="btn primary" busyText="Saving…" onClick={() => confirmReady(plan)}>Ready now</ActionButton><button className="btn" onClick={() => delay(plan)}>Delay date</button></span>}
-        </div>
-      ))}</div>
+      <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><small>{state.line.description}</small></div>
+      <div className="ready-batches">{plans.map((plan) => {
+        const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
+        return (
+          <div className="ready-batch should-ready-batch" key={plan.id}>
+            <span><small>Quantity</small><b>{fmt(plan.planned_quantity)}</b></span>
+            <span><small>Committed date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
+            <span className="badge warn">{pending ? `Change requested: ${fmtDate(pending.requested_date)}` : 'Should be ready'}</span>
+            {!store.readOnly && <span className="row-actions"><ActionButton className="btn primary" busyText="Saving…" onClick={() => confirmReady(plan)}>Ready now</ActionButton><button className="btn" disabled={Boolean(pending)} onClick={() => delay(plan)}>{pending ? 'Waiting for TECASA' : 'Delay date'}</button></span>}
+          </div>
+        );
+      })}</div>
     </article>
   );
 }
@@ -220,7 +225,7 @@ function ReadyLine({ state, selected, onToggle }: { state: LineState; selected: 
   if (!plans.length) return null;
   return (
     <article className="ready-line">
-      <div className="production-ref"><b>{state.line.item_code}</b><small>{state.line.description}</small></div>
+      <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><small>{state.line.description}</small></div>
       <div className="ready-batches">{plans.map((plan) => (
         <label className={'ready-batch ' + (selected.has(plan.id) ? 'selected' : '')} key={plan.id}>
           <input type="checkbox" checked={selected.has(plan.id)} onChange={(e) => onToggle(plan.id, e.target.checked)} />
