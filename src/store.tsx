@@ -58,7 +58,7 @@ export const useStore = () => {
   return s;
 };
 
-const PO_FIELDS = 'doc_entry,line_num,doc_num,supplier_code,supplier_name,item_code,description,due_date,order_date,open_quantity,warehouse_code,source_updated_at';
+const PO_FIELDS = 'doc_entry,line_num,doc_num,supplier_code,supplier_name,item_code,description,due_date,order_date,open_quantity,unit_price,currency,warehouse_code,source_updated_at';
 const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
   (rows ?? []).map((r) => {
     const o = { ...r } as Record<string, unknown>;
@@ -95,7 +95,7 @@ async function loadAll(profile: Profile): Promise<Data> {
     supabase.from('production_plan_changes').select('id,plan_id,supplier_id,sap_po_number,item_code,old_ready_date,new_ready_date,old_quantity,new_quantity,changed_by,changed_by_name,is_delay,changed_at').order('changed_at', { ascending: false }).limit(1000),
     supabase.from('plan_date_requests').select('id,plan_id,supplier_id,old_date,requested_date,status,requested_by,created_at,reviewed_by,reviewed_at').order('created_at', { ascending: false }).limit(1000),
   ]);
-  const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'doc_entry', 'line_num']);
+  const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'unit_price', 'doc_entry', 'line_num']);
   return {
     allPoLines,
     poLines: allPoLines.filter((x) => x.supplier_code === JIULONG_SAP_CODE),
