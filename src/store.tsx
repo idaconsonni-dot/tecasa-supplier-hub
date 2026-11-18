@@ -58,7 +58,7 @@ export const useStore = () => {
   return s;
 };
 
-const PO_FIELDS = 'doc_entry,line_num,doc_num,supplier_code,supplier_name,item_code,description,due_date,order_date,open_quantity,unit_price,currency,warehouse_code,source_updated_at';
+const PO_FIELDS = 'doc_entry,line_num,doc_num,supplier_code,supplier_name,item_code,description,due_date,order_date,drawing_edition,open_quantity,unit_price,currency,warehouse_code,source_updated_at';
 const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
   (rows ?? []).map((r) => {
     const o = { ...r } as Record<string, unknown>;

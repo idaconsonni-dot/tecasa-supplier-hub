@@ -3,6 +3,7 @@ import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
 import { ActionButton, Badge, Chips, Empty, Progress, Search, useToast } from '../ui';
 import { ReferenceLink } from '../ReferenceLink';
+import { DrawingEdition } from '../DrawingEdition';
 import { fmt, fmtDate, matches } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 
@@ -58,7 +59,7 @@ export function JiulongOrders() {
                             <tbody>
                               {g.lines.map((s) => (
                                 <tr key={s.line.line_num}>
-                                  <td><b><ReferenceLink itemCode={s.line.item_code}>{s.line.item_code}</ReferenceLink></b><small className="block muted">{s.line.description}</small></td>
+                                  <td><b><ReferenceLink itemCode={s.line.item_code}>{s.line.item_code}</ReferenceLink></b> <DrawingEdition es value={s.line.drawing_edition} /><small className="block muted">{s.line.description}</small></td>
                                   <td className="num">{fmt(s.line.open_quantity)}</td>
                                   <td>{fmtDate(s.line.due_date, 'es-ES')}</td>
                                   <td>

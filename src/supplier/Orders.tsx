@@ -8,6 +8,7 @@ import { fmt, fmtDate, lineKey, matches, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { CreateShipmentModal } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
+import { DrawingEdition } from '../DrawingEdition';
 
 type View = 'plan' | 'should' | 'ready' | 'all';
 const daysBetween = (from: string | null, to: string | null) => from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0;
@@ -137,7 +138,7 @@ function PlanLine({ state }: { state: LineState }) {
   return (
     <article className={'production-line ' + (state.pastDue ? 'late' : '')}>
       <div className="production-line-top">
-        <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><small title={state.line.description ?? ''}>{state.line.description}</small></div>
+        <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /><small title={state.line.description ?? ''}>{state.line.description}</small></div>
         <div className="production-facts">
           <span><small>Order quantity</small><b>{fmt(state.line.open_quantity)}</b></span>
           <span><small>With a date</small><b>{fmt(state.planned)}</b></span>
@@ -204,7 +205,7 @@ function ShouldLine({ state }: { state: LineState }) {
   if (!plans.length) return null;
   return (
     <article className="ready-line should-line">
-      <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><small>{state.line.description}</small></div>
+      <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /><small>{state.line.description}</small></div>
       <div className="ready-batches">{plans.map((plan) => {
         const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
         return (
@@ -225,7 +226,7 @@ function ReadyLine({ state, selected, onToggle }: { state: LineState; selected: 
   if (!plans.length) return null;
   return (
     <article className="ready-line">
-      <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><small>{state.line.description}</small></div>
+      <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /><small>{state.line.description}</small></div>
       <div className="ready-batches">{plans.map((plan) => (
         <label className={'ready-batch ' + (selected.has(plan.id) ? 'selected' : '')} key={plan.id}>
           <input type="checkbox" checked={selected.has(plan.id)} onChange={(e) => onToggle(plan.id, e.target.checked)} />

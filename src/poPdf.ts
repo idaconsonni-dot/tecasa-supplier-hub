@@ -81,7 +81,7 @@ export async function downloadPoPdf(poNumber: number, lines: PoLine[], prices: P
     head: [['#', 'Reference', 'Description', 'Qty', 'Unit price', 'Amount', 'Required date']],
     body: priced.map(({ line, price }, index) => [
       String(index + 1),
-      line.item_code,
+      line.drawing_edition ? `${line.item_code}\nDrawing ed. ${line.drawing_edition}` : line.item_code,
       line.description ?? '',
       n(line.open_quantity),
       unit(price?.value ?? null, price?.currency ?? null),

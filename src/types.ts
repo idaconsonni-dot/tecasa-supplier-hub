@@ -18,6 +18,8 @@ export interface PoLine {
   description: string | null;
   due_date: string | null;
   order_date: string | null;
+  /** SAP POR1.U_STEC_EDP: latest drawing edition for this line */
+  drawing_edition?: string | null;
   open_quantity: number;
   unit_price: number | null;
   currency: string | null;
