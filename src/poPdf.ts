@@ -32,7 +32,7 @@ function approvedFallback(code: string, prices: Price[]) {
 }
 
 function linePrice(line: PoLine, prices: Price[]) {
-  if (line.unit_price !== null && line.unit_price !== undefined) return { value: line.unit_price, currency: line.currency || 'EUR', source: 'SAP' as const };
+  if (line.unit_price !== null && line.unit_price !== undefined && line.unit_price > 0) return { value: line.unit_price, currency: line.currency || 'EUR', source: 'SAP' as const };
   const fallback = approvedFallback(line.item_code, prices);
   return fallback ? { ...fallback, source: 'approved price list' as const } : null;
 }
