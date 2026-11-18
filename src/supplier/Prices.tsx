@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import type { CatalogItem, Price } from '../types';
 import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
+import { ReferenceLink } from '../ReferenceLink';
 import { fmtDate, matches, money } from '../utils';
 
 type Filter = 'all' | 'missing' | 'pending';
@@ -57,7 +58,7 @@ function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
 
   return (
     <tr>
-      <td><b>{item.item_code}</b></td>
+      <td><b><ReferenceLink itemCode={item.item_code}>{item.item_code}</ReferenceLink></b></td>
       <td className="muted truncate">{item.description}</td>
       <td>
         <div className="price-edit">
@@ -78,7 +79,7 @@ function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
                 toast(r.ok ? (price ? 'Price change sent to TECASA.' : 'Price saved.') : r.error, r.ok ? 'ok' : 'error');
               }}
             >
-              Save
+              {price ? 'Request change' : 'Save first price'}
             </ActionButton>
           )}
         </div>
