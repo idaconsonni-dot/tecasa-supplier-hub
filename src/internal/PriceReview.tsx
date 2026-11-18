@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
+import { ReferenceLink } from '../ReferenceLink';
 import { fmtDate, matches, money } from '../utils';
 
 type F = 'pending' | 'all' | 'missing';
@@ -37,7 +38,7 @@ export function PriceReview() {
                   const pct = p?.previous_price ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null;
                   return (
                     <tr key={c.item_code}>
-                      <td><b>{c.item_code}</b></td>
+                      <td><b><ReferenceLink itemCode={c.item_code}>{c.item_code}</ReferenceLink></b></td>
                       <td className="muted truncate">{c.description}</td>
                       <td className="num">{p ? money(p.previous_price, p.currency, 'es-ES') : '—'}</td>
                       <td className="num"><b>{p ? money(p.current_price, p.currency, 'es-ES') : '—'}</b></td>
