@@ -34,6 +34,7 @@ export function demoData(): Data {
     poLines,
     allPoLines: poLines,
     plans,
+    dateRequests: [],
     planChanges: [
       {
         id: 1, plan_id: 'p4', supplier_id: 'demo', sap_po_number: 2620034, item_code: 'VC-TS 54 BR/1',
@@ -54,10 +55,10 @@ export function demoData(): Data {
       { id: 'pr2', supplier_id: 'demo', item_code: 'NT253VI', current_price: 1.18, previous_price: null, currency: 'EUR', change_status: 'reviewed', review_decision: null, changed_at: now },
     ],
     catalog: [
-      { supplier_id: 'demo', item_code: 'KT-172', description: 'Capillary thermostat KT-172' },
-      { supplier_id: 'demo', item_code: 'NT252AR/2', description: 'Thermostat NT252 adjustable' },
-      { supplier_id: 'demo', item_code: 'NT253VI', description: 'Thermostat NT253 violet' },
-      { supplier_id: 'demo', item_code: 'VC-TS 54 BR/1', description: 'Safety thermostat 54 brown' },
+      { supplier_id: 'demo', item_code: 'KT-172', description: 'Capillary thermostat KT-172', drawing_url: null },
+      { supplier_id: 'demo', item_code: 'NT252AR/2', description: 'Thermostat NT252 adjustable', drawing_url: null },
+      { supplier_id: 'demo', item_code: 'NT253VI', description: 'Thermostat NT253 violet', drawing_url: null },
+      { supplier_id: 'demo', item_code: 'VC-TS 54 BR/1', description: 'Safety thermostat 54 brown', drawing_url: null },
     ],
     confirmations: [],
     sales: [
