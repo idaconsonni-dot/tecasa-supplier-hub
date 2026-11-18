@@ -4,40 +4,55 @@ import { useStore } from './store';
 import { useToast } from './ui';
 import { checkFile, fmtDate } from './utils';
 
-/** "Download PO" + order confirmation upload/view for one SAP purchase order. */
-export function OrderDocs({ poNumber, es, canUpload = true }: { poNumber: number; es?: boolean; canUpload?: boolean }) {
+/** Stored TECASA order PDF + supplier order confirmation for one SAP purchase order. */
+export function OrderDocs({ poNumber, es, canUpload = true, canUploadPo = false }: { poNumber: number; es?: boolean; canUpload?: boolean; canUploadPo?: boolean }) {
   const store = useStore();
   const toast = useToast();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<'pdf' | 'up' | null>(null);
+  const confirmationInput = useRef<HTMLInputElement>(null);
+  const poInput = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<'pdf' | 'po' | 'up' | null>(null);
   const conf = store.confirmations.find((c) => c.sap_po_number === poNumber);
-  const upload = canUpload && !store.readOnly;
+  const poDoc = store.orderDocuments.find((d) => d.sap_po_number === poNumber);
+  const uploadConfirmation = canUpload && !store.readOnly;
+  const uploadPo = canUploadPo && !store.readOnly;
 
   const pdf = async () => {
     setBusy('pdf');
     try {
-      await downloadPoPdf(poNumber, store.poLines.filter((l) => l.doc_num === poNumber));
+      if (poDoc) await store.openDoc(poDoc.storage_path);
+      else await downloadPoPdf(poNumber, store.poLines.filter((l) => l.doc_num === poNumber));
     } catch {
-      toast(es ? 'No se pudo generar el PDF.' : 'The PDF could not be created.', 'error');
+      toast(es ? 'No se pudo abrir el PDF.' : 'The PDF could not be opened.', 'error');
     }
     setBusy(null);
   };
 
-  const take = async (f?: File) => {
+  const takeConfirmation = async (f?: File) => {
     if (!f) return;
     const err = checkFile(f);
     if (err) return toast(err, 'error');
     setBusy('up');
     const r = await store.uploadConfirmation(poNumber, f);
     setBusy(null);
-    toast(r.ok ? 'Order confirmation uploaded. Thank you!' : r.error, r.ok ? 'ok' : 'error');
+    toast(r.ok ? (es ? 'Confirmación guardada.' : 'Order confirmation uploaded. Thank you!') : r.error, r.ok ? 'ok' : 'error');
+  };
+
+  const takePo = async (f?: File) => {
+    if (!f) return;
+    const err = checkFile(f);
+    if (err) return toast(err, 'error');
+    setBusy('po');
+    const r = await store.uploadPoDocument(poNumber, f);
+    setBusy(null);
+    toast(r.ok ? 'Pedido PDF guardado.' : r.error, r.ok ? 'ok' : 'error');
   };
 
   return (
     <span className="order-docs" onClick={(e) => e.stopPropagation()}>
-      <button className="od-btn" onClick={pdf} disabled={busy === 'pdf'} title={es ? 'Descargar el pedido en PDF (inglés)' : 'Download this purchase order as PDF'}>
-        {busy === 'pdf' ? '…' : '⬇'} {es ? 'Pedido PDF' : 'Order PDF'}
+      <button className={`od-btn ${poDoc ? 'ok' : ''}`} onClick={pdf} disabled={busy === 'pdf'} title={poDoc ? `${poDoc.file_name} · ${fmtDate(poDoc.created_at)}` : (es ? 'Generar pedido desde SAP' : 'Generate order from SAP')}>
+        {busy === 'pdf' ? '…' : poDoc ? '✓' : '⬇'} {es ? 'Pedido PDF' : 'Order PDF'}
       </button>
+      {uploadPo && <button className="mini-link" onClick={() => poInput.current?.click()}>{poDoc ? 'cambiar PDF' : 'subir PDF'}</button>}
       {busy === 'up' ? (
         <span className="od-btn muted">{es ? 'Subiendo…' : 'Uploading…'}</span>
       ) : conf ? (
@@ -45,16 +60,17 @@ export function OrderDocs({ poNumber, es, canUpload = true }: { poNumber: number
           <button className="od-btn ok" onClick={() => store.openDoc(conf.storage_path)} title={`${conf.file_name} · ${fmtDate(conf.created_at)}`}>
             ✓ {es ? 'Confirmación' : 'Confirmation'}
           </button>
-          {upload && <button className="mini-link" onClick={() => input.current?.click()}>{es ? 'cambiar' : 'replace'}</button>}
+          {uploadConfirmation && <button className="mini-link" onClick={() => confirmationInput.current?.click()}>{es ? 'cambiar' : 'replace'}</button>}
         </>
-      ) : upload ? (
-        <button className="od-btn todo" onClick={() => input.current?.click()} title="Upload your order confirmation / proforma invoice">
-          ＋ Upload confirmation
+      ) : uploadConfirmation ? (
+        <button className="od-btn todo" onClick={() => confirmationInput.current?.click()} title="Upload your order confirmation / proforma invoice">
+          ＋ {es ? 'Subir confirmación' : 'Upload confirmation'}
         </button>
       ) : (
         <span className="od-btn none">{es ? 'Sin confirmación' : 'No confirmation'}</span>
       )}
-      <input ref={input} type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => { take(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={poInput} type="file" hidden accept=".pdf" onChange={(e) => { takePo(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={confirmationInput} type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => { takeConfirmation(e.target.files?.[0]); e.target.value = ''; }} />
     </span>
   );
 }
