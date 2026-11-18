@@ -83,7 +83,7 @@ async function loadAll(profile: Profile): Promise<Data> {
       .select('id,supplier_id,shipment_number,booking_reference,invoice_number,vessel_name,status,estimated_departure_date,estimated_arrival_date,created_at,shipment_lines(shipped_quantity,plan_line_id,production_plan_lines(sap_po_number,item_code,planned_quantity)),shipment_documents(id,document_type,file_name,storage_path,created_at)')
       .order('created_at', { ascending: false }),
     supabase.from('supplier_prices').select('id,supplier_id,item_code,current_price,previous_price,currency,change_status,review_decision,changed_at').order('changed_at', { ascending: false }),
-    supabase.from('supplier_catalog').select('supplier_id,item_code,description,drawing_url').eq('active', true).order('item_code').limit(2000),
+    supabase.from('supplier_catalog').select('supplier_id,item_code,description,drawing_url,first_ordered_at').eq('active', true).order('item_code').limit(2000),
     internal
       ? supabase.from('sap_sales_demand').select('doc_entry,line_num,doc_num,customer_code,customer_name,item_code,description,due_date,open_quantity,source_updated_at').order('due_date', { ascending: true }).limit(5000)
       : Promise.resolve({ data: [] as SalesLine[] }),

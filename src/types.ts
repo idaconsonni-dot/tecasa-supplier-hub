@@ -134,6 +134,8 @@ export interface CatalogItem {
   item_code: string;
   description: string | null;
   drawing_url: string | null;
+  /** Set the first time the reference appears on a Jiulong order; only these get a price. */
+  first_ordered_at?: string | null;
 }
 
 export interface Need {

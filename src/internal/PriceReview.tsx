@@ -10,9 +10,11 @@ export function PriceReview() {
   const store = useStore();
   const toast = useToast();
   const byCode = new Map(store.prices.map((p) => [p.item_code, p]));
+  // Only references that have been on a Jiulong order in the app
+  const catalog = store.catalog.filter((c) => c.first_ordered_at || byCode.has(c.item_code));
   const isPending = (code: string) => { const p = byCode.get(code); return Boolean(p && p.change_status === 'pending' && p.previous_price !== null); };
-  const pending = store.catalog.filter((c) => isPending(c.item_code)).length;
-  const missing = store.catalog.filter((c) => !byCode.has(c.item_code)).length;
+  const pending = catalog.filter((c) => isPending(c.item_code)).length;
+  const missing = catalog.filter((c) => !byCode.has(c.item_code)).length;
   const [f, setF] = useState<F>(pending ? 'pending' : 'all');
   const [q, setQ] = useState('');
   const rows = store.catalog
@@ -23,7 +25,7 @@ export function PriceReview() {
     <div className="stack">
       <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar referencia o descripción" />
-        <Chips<F> value={f} onChange={setF} options={[['pending', 'Por revisar', pending], ['all', 'Todas', store.catalog.length], ['missing', 'Sin precio', missing]]} />
+        <Chips<F> value={f} onChange={setF} options={[['pending', 'Por revisar', pending], ['all', 'Todas', catalog.length], ['missing', 'Sin precio', missing]]} />
       </div>
       <section className="card">
         {rows.length === 0 ? (
