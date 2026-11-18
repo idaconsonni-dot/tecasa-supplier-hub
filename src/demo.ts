@@ -11,7 +11,7 @@ export function demoData(): Data {
   const now = new Date().toISOString();
   const po = (doc_num: number, line_num: number, item_code: string, description: string, due: number, qty: number): PoLine => ({
     doc_entry: doc_num, line_num, doc_num, supplier_code: 'P00010', supplier_name: 'GD Jiulong', item_code, description,
-    due_date: addDays(due), order_date: addDays(due - 60), open_quantity: qty, warehouse_code: '01', source_updated_at: now,
+    due_date: addDays(due), order_date: addDays(due - 60), open_quantity: qty, unit_price: null, currency: null, warehouse_code: '01', source_updated_at: now,
   });
   const poLines = [
     po(2620031, 0, 'NT252AR/2', 'Thermostat NT252 adjustable', -4, 8640),
