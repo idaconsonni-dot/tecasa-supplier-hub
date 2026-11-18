@@ -6,11 +6,15 @@ import { fmt, fmtDate, plural, today } from '../utils';
 import { PurchasePlan } from './PurchasePlan';
 import { JiulongOrders } from './JiulongOrders';
 import { InternalShipments } from './InternalShipments';
+import { PriceReview } from './PriceReview';
+import { OrderDocuments } from '../OrderDocuments';
 
 export const internalRoutes: RouteDef[] = [
   { id: 'inicio', icon: '⌂', label: 'Inicio', title: 'Hoy', sub: 'Lo que necesita tu atención, de la compra a la llegada.' },
   { id: 'compra', icon: '★', label: 'Compras', title: 'Compras', sub: 'Solo lo que falta pedir. Los retrasos se revisan aparte.' },
   { id: 'pedidos', icon: '≡', label: 'Producción', title: 'Producción', sub: 'Fechas comprometidas por Jiulong y pedidos que necesitan seguimiento.' },
+  { id: 'precios', icon: '€', label: 'Precios', title: 'Precios', sub: 'Solicitudes de cambio de precio pendientes de aprobar o rechazar.' },
+  { id: 'documentos', icon: '▤', label: 'Documentos', title: 'Documentos de pedidos', sub: 'Pedidos enviados a Jiulong y confirmaciones recibidas.' },
   { id: 'envios', icon: '◇', label: 'Envíos', title: 'Envíos', sub: 'Salidas, llegadas y documentación de cada envío.' },
 ];
 
@@ -20,6 +24,7 @@ function counts(d: Data) {
     toBuy: weeklyNeeds(d).filter((x) => x.suggested > 0).length,
     shortages: coverageRows(d).filter((x) => x.shortage > 0).length,
     lateOrders: groupByPo(states).filter((g) => g.late || g.pastDue).length,
+    dateRequests: d.dateRequests.filter((request) => request.status === 'pending').length,
     recentDelays: d.planChanges.filter((change) => change.is_delay && Date.now() - new Date(change.changed_at).getTime() < 14 * 86400000).length,
     noDate: states.filter((s) => s.batches.length === 0).length,
     shipAttention: d.shipments.filter((s) => isOpenShipment(s) && (!s.estimated_arrival_date || !supplierDocsDone(s) || !hasDoc(s, 'bill_of_lading'))).length,
@@ -29,7 +34,7 @@ function counts(d: Data) {
 
 export function navCountsInternal(d: Data): Record<string, number> {
   const c = counts(d);
-  return { compra: c.toBuy, pedidos: c.recentDelays, envios: c.shipAttention, precios: c.prices };
+  return { compra: c.toBuy, pedidos: c.recentDelays + c.dateRequests, envios: c.shipAttention, precios: c.prices, documentos: d.poLines.filter((line, ix, rows) => rows.findIndex((x) => x.doc_num === line.doc_num) === ix && !d.confirmations.some((c) => c.sap_po_number === line.doc_num)).length };
 }
 
 export function InternalApp({ route, go }: { route: string; go: (r: string) => void }) {
@@ -37,6 +42,8 @@ export function InternalApp({ route, go }: { route: string; go: (r: string) => v
     case 'compra': return <PurchasePlan />;
     case 'pedidos': return <JiulongOrders />;
     case 'envios': return <InternalShipments />;
+    case 'precios': return <PriceReview />;
+    case 'documentos': return <OrderDocuments es canUpload={false} canUploadPo />;
     default: return <Inicio go={go} />;
   }
 }
