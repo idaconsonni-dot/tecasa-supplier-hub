@@ -1,4 +1,4 @@
-import type { PoLine } from './types';
+import type { PoLine, Price } from './types';
 
 const BUYER = 'TECASA';
 const SUPPLIER = 'GD Jiulong';
@@ -6,6 +6,8 @@ const SUPPLIER = 'GD Jiulong';
 const d = (v: string | null) =>
   v ? new Date(v + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const n = (v: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(v);
+const unit = (v: number | null, currency: string | null) => v === null ? '—' : `${v.toFixed(4)} ${currency || 'EUR'}`;
+const amount = (v: number | null, currency: string | null) => v === null ? '—' : `${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency || 'EUR'}`;
 
 async function logoDataUrl(): Promise<string | null> {
   try {
@@ -21,8 +23,21 @@ async function logoDataUrl(): Promise<string | null> {
   }
 }
 
-/** Purchase order PDF in English, built from the open SAP lines of one order. */
-export async function downloadPoPdf(poNumber: number, lines: PoLine[]) {
+function approvedFallback(code: string, prices: Price[]) {
+  const price = prices.find((p) => p.item_code === code);
+  if (!price) return null;
+  const value = price.change_status === 'pending' && price.previous_price !== null ? price.previous_price : price.current_price;
+  return { value, currency: price.currency };
+}
+
+function linePrice(line: PoLine, prices: Price[]) {
+  if (line.unit_price !== null && line.unit_price !== undefined) return { value: line.unit_price, currency: line.currency || 'EUR', source: 'SAP' as const };
+  const fallback = approvedFallback(line.item_code, prices);
+  return fallback ? { ...fallback, source: 'approved price list' as const } : null;
+}
+
+/** Purchase order PDF in English. SAP order price has priority; the approved price list is the fallback. */
+export async function downloadPoPdf(poNumber: number, lines: PoLine[], prices: Price[]) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
@@ -33,12 +48,16 @@ export async function downloadPoPdf(poNumber: number, lines: PoLine[]) {
   doc.text('PURCHASE ORDER', W - 14, 19, { align: 'right' });
   doc.setFontSize(12).setTextColor(47, 121, 168);
   doc.text(`No. ${poNumber}`, W - 14, 26, { align: 'right' });
-
   doc.setDrawColor(226, 232, 237).line(14, 32, W - 14, 32);
 
   const sorted = [...lines].sort((a, b) => a.line_num - b.line_num);
-  const total = sorted.reduce((s, l) => s + l.open_quantity, 0);
-  const dates = sorted.map((l) => l.due_date).filter(Boolean).sort() as string[];
+  const total = sorted.reduce((sum, line) => sum + line.open_quantity, 0);
+  const dates = sorted.map((line) => line.due_date).filter(Boolean).sort() as string[];
+  const orderDate = sorted.map((line) => line.order_date).find(Boolean) ?? null;
+  const priced = sorted.map((line) => ({ line, price: linePrice(line, prices) }));
+  const currencies = [...new Set(priced.map((row) => row.price?.currency).filter(Boolean))] as string[];
+  const totalAmount = priced.reduce((sum, row) => sum + (row.price ? row.line.open_quantity * row.price.value : 0), 0);
+  const hasAnyPrice = priced.some((row) => row.price);
 
   doc.setFont('helvetica', 'bold').setFontSize(8).setTextColor(107, 120, 133);
   doc.text('BUYER', 14, 40);
@@ -47,34 +66,48 @@ export async function downloadPoPdf(poNumber: number, lines: PoLine[]) {
   doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(22, 35, 47);
   doc.text(BUYER, 14, 46);
   doc.text(SUPPLIER, 80, 46);
-  doc.text(
-    [
-      `Printed: ${d(new Date().toISOString().slice(0, 10))}`,
-      `Lines: ${sorted.length}`,
-      `Total quantity: ${n(total)} pcs`,
-      `Delivery: ${d(dates[0] ?? null)}${dates.length && dates.at(-1) !== dates[0] ? ` – ${d(dates.at(-1)!)}` : ''}`,
-    ],
-    140,
-    46,
-  );
+  const details = [
+    ...(orderDate ? [`Order date: ${d(orderDate)}`] : []),
+    `Printed: ${d(new Date().toISOString().slice(0, 10))}`,
+    `Lines: ${sorted.length}`,
+    `Total quantity: ${n(total)} pcs`,
+    `Delivery: ${d(dates[0] ?? null)}${dates.length && dates.at(-1) !== dates[0] ? ` – ${d(dates.at(-1)!)}` : ''}`,
+  ];
+  doc.text(details, 140, 46);
 
   autoTable(doc, {
-    startY: 66,
-    head: [['#', 'Reference', 'Description', 'Quantity', 'Required date']],
-    body: sorted.map((l, i) => [String(i + 1), l.item_code, l.description ?? '', n(l.open_quantity), d(l.due_date)]),
-    foot: [['', '', 'Total', n(total), '']],
+    startY: orderDate ? 69 : 66,
+    head: [['#', 'Reference', 'Description', 'Qty', 'Unit price', 'Amount', 'Required date']],
+    body: priced.map(({ line, price }, index) => [
+      String(index + 1),
+      line.item_code,
+      line.description ?? '',
+      n(line.open_quantity),
+      unit(price?.value ?? null, price?.currency ?? null),
+      amount(price ? line.open_quantity * price.value : null, price?.currency ?? null),
+      d(line.due_date),
+    ]),
+    foot: [['', '', 'Total', n(total), '', hasAnyPrice && currencies.length === 1 ? amount(totalAmount, currencies[0]) : '—', '']],
     theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 2.2, lineColor: [226, 232, 237], textColor: [22, 35, 47] },
+    styles: { fontSize: 7.4, cellPadding: 2, lineColor: [226, 232, 237], textColor: [22, 35, 47], overflow: 'linebreak' },
     headStyles: { fillColor: [23, 56, 77], textColor: 255, fontStyle: 'bold' },
     footStyles: { fillColor: [244, 247, 249], textColor: [22, 35, 47], fontStyle: 'bold' },
-    columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: 32, fontStyle: 'bold' }, 3: { cellWidth: 24, halign: 'right' }, 4: { cellWidth: 28 } },
+    columnStyles: {
+      0: { cellWidth: 7, halign: 'center' },
+      1: { cellWidth: 27, fontStyle: 'bold' },
+      2: { cellWidth: 52 },
+      3: { cellWidth: 16, halign: 'right' },
+      4: { cellWidth: 23, halign: 'right' },
+      5: { cellWidth: 27, halign: 'right' },
+      6: { cellWidth: 30 },
+    },
   });
 
-  const y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
-  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(70, 80, 90);
+  const y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+  doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(70, 80, 90);
   doc.text(
     doc.splitTextToSize(
-      'Quantities are the open quantities of this order in our system. Please send your order confirmation (Proforma Invoice) through the TECASA Supplier Portal, and enter the production ready dates for each line.',
+      'Unit prices come from the SAP purchase order when available; otherwise the latest TECASA-approved supplier price is used. Please upload your order confirmation (Proforma Invoice) and enter the production ready dates in the TECASA Supplier Portal.',
       W - 28,
     ),
     14,
