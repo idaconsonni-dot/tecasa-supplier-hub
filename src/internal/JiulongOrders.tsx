@@ -1,15 +1,17 @@
 import { Fragment, useMemo, useState } from 'react';
 import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
-import { Badge, Chips, Empty, Progress, Search } from '../ui';
+import { ActionButton, Badge, Chips, Empty, Progress, Search, useToast } from '../ui';
+import { ReferenceLink } from '../ReferenceLink';
 import { fmt, fmtDate, matches } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 
-type F = 'all' | 'changes' | 'late' | 'nodate' | 'noconf';
+type F = 'all' | 'requests' | 'changes' | 'late' | 'nodate' | 'noconf';
 const daysBetween = (from: string | null, to: string | null) => from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0;
 
 export function JiulongOrders() {
   const store = useStore();
+  const toast = useToast();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const [q, setQ] = useState('');
   const [f, setF] = useState<F>('all');
@@ -18,14 +20,15 @@ export function JiulongOrders() {
   const changedDate = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => line.line.due_date && batch.planned_ready_date !== line.line.due_date));
   const noDate = (g: (typeof groups)[number]) => g.lines.some((l) => l.batches.length === 0);
   const hasConf = (g: (typeof groups)[number]) => store.confirmations.some((c) => c.sap_po_number === g.doc_num);
+  const hasPendingRequest = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.dateRequests.some((request) => request.plan_id === batch.id && request.status === 'pending')));
   const hasChanges = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.planChanges.some((change) => change.plan_id === batch.id)));
-  const list = groups.filter((g) => f === 'all' || (f === 'changes' ? hasChanges(g) : f === 'late' ? g.late || g.pastDue : f === 'noconf' ? !hasConf(g) : noDate(g)));
+  const list = groups.filter((g) => f === 'all' || (f === 'requests' ? hasPendingRequest(g) : f === 'changes' ? hasChanges(g) : f === 'late' ? g.late || g.pastDue : f === 'noconf' ? !hasConf(g) : noDate(g)));
 
   return (
     <div className="stack">
       <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar pedido o referencia" />
-        <Chips<F> value={f} onChange={setF} options={[['all', 'Todos', groups.length], ['changes', 'Cambios de fecha', groups.filter(hasChanges).length], ['late', 'Con retraso', groups.filter((g) => g.late || g.pastDue).length], ['nodate', 'Sin fecha Jiulong', groups.filter(noDate).length], ['noconf', 'Sin confirmación', groups.filter((g) => !hasConf(g)).length]]} />
+        <Chips<F> value={f} onChange={setF} options={[['requests', 'Solicitudes de fecha', groups.filter(hasPendingRequest).length], ['all', 'Todos', groups.length], ['changes', 'Cambios de fecha', groups.filter(hasChanges).length], ['late', 'Con retraso', groups.filter((g) => g.late || g.pastDue).length], ['nodate', 'Sin fecha Jiulong', groups.filter(noDate).length], ['noconf', 'Sin confirmación', groups.filter((g) => !hasConf(g)).length]]} />
       </div>
       <section className="card">
         {list.length === 0 ? (
@@ -55,17 +58,27 @@ export function JiulongOrders() {
                             <tbody>
                               {g.lines.map((s) => (
                                 <tr key={s.line.line_num}>
-                                  <td><b>{s.line.item_code}</b><small className="block muted">{s.line.description}</small></td>
+                                  <td><b><ReferenceLink itemCode={s.line.item_code}>{s.line.item_code}</ReferenceLink></b><small className="block muted">{s.line.description}</small></td>
                                   <td className="num">{fmt(s.line.open_quantity)}</td>
                                   <td>{fmtDate(s.line.due_date, 'es-ES')}</td>
                                   <td>
                                     {s.batches.length === 0 ? <span className="muted">Sin fecha</span> : s.batches.map((b) => {
                                       const changes = store.planChanges.filter((change) => change.plan_id === b.id);
+                                      const request = store.dateRequests.find((item) => item.plan_id === b.id && item.status === 'pending');
                                       return (
                                         <div className="internal-batch" key={b.id}>
                                           <div className={s.line.due_date && b.planned_ready_date > s.line.due_date ? 'bad-text' : ''}>
                                             {fmt(b.planned_quantity)} uds · {fmtDate(b.planned_ready_date, 'es-ES')} {s.line.due_date === b.planned_ready_date ? <Badge tone="ok">aceptada</Badge> : <Badge tone="info">cambiada</Badge>} {b.status === 'planned' && b.planned_ready_date <= new Date().toISOString().slice(0, 10) && <Badge tone="warn">debería estar listo</Badge>} {b.status === 'ready' && <Badge tone="ok">listo para enviar</Badge>} {b.status === 'selected' && <Badge tone="info">en envío</Badge>}
                                           </div>
+                                          {request && (
+                                            <div className="date-request-review">
+                                              <div><b>Jiulong solicita cambiar la fecha</b><span>{fmtDate(request.old_date, 'es-ES')} → {fmtDate(request.requested_date, 'es-ES')}</span></div>
+                                              <div className="row-actions">
+                                                <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const r = await store.reviewPlanDateRequest(request, 'accepted'); toast(r.ok ? 'Nueva fecha aceptada.' : r.error, r.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
+                                                <ActionButton className="btn ghost sm" busyText="…" onClick={async () => { const r = await store.reviewPlanDateRequest(request, 'rejected'); toast(r.ok ? 'Solicitud rechazada; se mantiene la fecha anterior.' : r.error, r.ok ? 'ok' : 'error'); }}>Rechazar</ActionButton>
+                                              </div>
+                                            </div>
+                                          )}
                                           {changes.map((change) => {
                                             const days = daysBetween(change.old_ready_date, change.new_ready_date);
                                             return (
