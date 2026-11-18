@@ -54,6 +54,19 @@ export interface Plan {
   updated_at: string;
 }
 
+export interface PlanDateRequest {
+  id: string;
+  plan_id: string;
+  supplier_id: string;
+  old_date: string;
+  requested_date: string;
+  status: 'pending' | 'accepted' | 'rejected';
+  requested_by: string;
+  created_at: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+}
+
 export interface PlanChange {
   id: number;
   plan_id: string;
@@ -118,6 +131,7 @@ export interface CatalogItem {
   supplier_id: string;
   item_code: string;
   description: string | null;
+  drawing_url: string | null;
 }
 
 export interface Need {
@@ -127,6 +141,15 @@ export interface Need {
   all_open_po: number;
   first_required_date: string | null;
   suggested_purchase_quantity: number;
+}
+
+export interface PoDocument {
+  id: string;
+  supplier_id: string;
+  sap_po_number: number;
+  file_name: string;
+  storage_path: string;
+  created_at: string;
 }
 
 export interface PoConfirmation {
