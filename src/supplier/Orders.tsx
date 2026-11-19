@@ -11,7 +11,6 @@ import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 
 type View = 'plan' | 'should' | 'ready' | 'all';
-const daysBetween = (from: string | null, to: string | null) => from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0;
 
 export function Orders() {
   const store = useStore();
@@ -44,10 +43,6 @@ export function Orders() {
 
   return (
     <div className="production-page">
-      <section className="production-intro">
-        <div><span className="eyebrow">PRODUCTION DATES</span><h2>What needs your attention?</h2><p>Review TECASA's requested date. Accept it or propose another date. Partially confirmed articles stay here.</p></div>
-        <div className="production-steps"><span><b>1</b> Add dates</span><span><b>2</b> Select ready goods</span><span><b>3</b> Create shipment</span></div>
-      </section>
 
       <div className="production-toolbar">
         <div className="seg production-tabs">
@@ -88,7 +83,11 @@ export function Orders() {
                 </button>
                 {open && (
                   <div className="production-order-body">
-                    <div className="order-secondary"><OrderDocs poNumber={group.doc_num} /></div>
+                    <div className="order-secondary">
+                      {view === 'plan' && <AcceptAll states={group.lines.filter((state) => state.remaining > 0)} />}
+                      <OrderDocs poNumber={group.doc_num} />
+                    </div>
+                    {view === 'plan' && <div className="pl-head"><span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span className="num">Qty to confirm</span><span>Ready date</span><span /></div>}
                     {group.lines.map((state) => view === 'ready'
                       ? <ReadyLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} selected={selected} onToggle={(id, on) => toggle([id], on)} />
                       : view === 'should'
@@ -106,13 +105,33 @@ export function Orders() {
   );
 }
 
+function AcceptAll({ states }: { states: LineState[] }) {
+  const store = useStore();
+  const toast = useToast();
+  const todo = states.filter((state) => state.remaining > 0 && state.line.due_date);
+  if (!todo.length || store.readOnly) return <span />;
+  return (
+    <ActionButton
+      className="btn primary"
+      busyText="Saving…"
+      onClick={async () => {
+        if (!confirm(`Accept TECASA's requested date for all ${todo.length} ${todo.length === 1 ? 'article' : 'articles'} still to confirm in this order?`)) return;
+        const result = await store.setDates(todo.map((state) => ({ line: state.line, date: state.line.due_date!, quantity: state.remaining })));
+        toast(result.failed ? `${result.saved} accepted, ${result.failed} could not be saved.` : `${result.saved} ${result.saved === 1 ? 'date' : 'dates'} accepted.`, result.failed ? 'error' : 'ok');
+      }}
+    >
+      ✓ Accept all requested dates ({todo.length})
+    </ActionButton>
+  );
+}
+
 function PlanLine({ state }: { state: LineState }) {
   const store = useStore();
   const toast = useToast();
   const [quantity, setQuantity] = useState(String(state.remaining));
   const [date, setDate] = useState(state.line.due_date ?? '');
   const done = state.remaining === 0;
-  const percent = state.line.open_quantity ? Math.min(100, Math.round(state.planned / state.line.open_quantity * 100)) : 100;
+  const accepting = date === state.line.due_date;
 
   const save = async () => {
     const qty = Number(quantity);
@@ -120,7 +139,7 @@ function PlanLine({ state }: { state: LineState }) {
     if (!date) return toast('Choose the ready date.', 'error');
     const result = await store.savePlan(state.line, qty, date);
     if (!result.ok) return toast(result.error, 'error');
-    toast(date === state.line.due_date ? 'Requested date accepted.' : 'New ready date proposed.', 'ok');
+    toast(accepting ? 'Requested date accepted.' : 'New ready date proposed.', 'ok');
     setDate(state.line.due_date ?? '');
   };
   const changeDate = async (plan: Plan) => {
@@ -136,54 +155,49 @@ function PlanLine({ state }: { state: LineState }) {
   };
 
   return (
-    <article className={'production-line ' + (state.pastDue ? 'late' : '')}>
-      <div className="production-line-top">
-        <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /><small title={state.line.description ?? ''}>{state.line.description}</small></div>
-        <div className="production-facts">
-          <span><small>Order quantity</small><b>{fmt(state.line.open_quantity)}</b></span>
-          <span><small>With a date</small><b>{fmt(state.planned)}</b></span>
-          <span className={done ? 'ok-text' : ''}><small>Still to plan</small><b>{fmt(state.remaining)}</b></span>
-          <span><small>TECASA requested</small><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></span>
-        </div>
+    <div className={'pl-row ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
+      <div className="pl-ref">
+        <b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
+        <DrawingEdition value={state.line.drawing_edition} />
+        <small title={state.line.description ?? ''}>{state.line.description}</small>
       </div>
-      <div className="production-progress"><i style={{ width: percent + '%' }} /><span>{percent}% dated</span></div>
-      {state.batches.length > 0 && <div className="saved-batches">{state.batches.map((plan, index) => {
-        const changes = store.planChanges.filter((change) => change.plan_id === plan.id);
-        const pendingRequest = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
-        return (
-          <div className="saved-batch-wrap" key={plan.id}>
-            <div className="saved-batch">
-              <span><small>Batch {index + 1}</small><b>{fmt(plan.planned_quantity)} units</b></span>
-              <span><small>Ready date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
-              <span className={'badge ' + (pendingRequest ? 'warn' : plan.planned_ready_date <= today() ? 'ok' : 'info')}>{pendingRequest ? `Change requested: ${fmtDate(pendingRequest.requested_date)}` : plan.status === 'ready' ? 'Ready to ship' : plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'Should be ready' : 'Committed') : 'In shipment'}</span>
-              {plan.status === 'planned' && !store.readOnly && <span className="row-actions"><button className="mini-link" disabled={Boolean(pendingRequest)} onClick={() => changeDate(plan)}>{pendingRequest ? 'Waiting for TECASA' : 'Request date change'}</button><button className="mini-link" onClick={() => remove(plan)}>Remove</button></span>}
-            </div>
-            {changes.length > 0 && (
-              <details className="date-history">
-                <summary>Date history ({changes.length})</summary>
-                {changes.map((change) => {
-                  const days = daysBetween(change.old_ready_date, change.new_ready_date);
-                  return (
-                    <div className={'date-change ' + (change.is_delay ? 'delayed' : 'advanced')} key={change.id}>
-                      <b>{fmtDate(change.old_ready_date)} → {fmtDate(change.new_ready_date)}</b>
-                      <span>{days > 0 ? '+' + days + ' days' : days < 0 ? Math.abs(days) + ' days earlier' : 'Quantity changed'} · {change.changed_by_name || 'System'} · {new Date(change.changed_at).toLocaleString('en-GB')}</span>
-                    </div>
-                  );
-                })}
-              </details>
-            )}
+      <div className="num"><b>{fmt(state.line.open_quantity)}</b></div>
+      <div><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></div>
+      {done ? (
+        <div className="pl-done">✓ All {fmt(state.line.open_quantity)} units have a date</div>
+      ) : (
+        <>
+          <div className="num"><input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity to confirm" /></div>
+          <div><input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" /></div>
+          <div>
+            <ActionButton className={'btn ' + (accepting ? 'primary' : 'warn-btn')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
+              {accepting ? 'Accept' : 'Propose date'}
+            </ActionButton>
           </div>
-        );
-      })}</div>}
-      {!done && (
-        <div className="date-entry">
-          <div><b>{state.planned > 0 ? 'Confirm the remaining quantity' : 'Confirm TECASA requested date'}</b><small>{fmt(state.remaining)} units are still waiting for confirmation.</small></div>
-          <label><span>Quantity</span><input type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>
-          <label><span>Accept or change date</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-          <ActionButton className="btn primary" busyText="Saving…" disabled={!date || store.readOnly} onClick={save}>{date === state.line.due_date ? 'Accept date' : 'Propose new date'}</ActionButton>
+        </>
+      )}
+      {state.batches.length > 0 && (
+        <div className="pl-batches">
+          {state.batches.map((plan) => {
+            const pendingRequest = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
+            const changes = store.planChanges.filter((change) => change.plan_id === plan.id);
+            const label = pendingRequest ? `change requested → ${fmtDate(pendingRequest.requested_date)}` : plan.status === 'ready' ? 'ready to ship' : plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'should be ready' : 'confirmed') : 'in shipment';
+            return (
+              <span className={'pl-chip ' + (pendingRequest ? 'warn' : plan.status === 'planned' ? 'ok' : 'info')} key={plan.id}>
+                <b>{fmt(plan.planned_quantity)}</b> · {fmtDate(plan.planned_ready_date)} <em>{label}</em>
+                {changes.length > 0 && <span className="pl-hist" title={changes.map((c) => `${fmtDate(c.old_ready_date)} → ${fmtDate(c.new_ready_date)} (${c.changed_by_name || 'System'})`).join('\n')}>↻{changes.length}</span>}
+                {plan.status === 'planned' && !store.readOnly && !pendingRequest && (
+                  <>
+                    <button className="mini-link" onClick={() => changeDate(plan)}>change</button>
+                    <button className="mini-link" onClick={() => remove(plan)}>✕</button>
+                  </>
+                )}
+              </span>
+            );
+          })}
         </div>
       )}
-    </article>
+    </div>
   );
 }
 
