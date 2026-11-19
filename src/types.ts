@@ -71,6 +71,8 @@ export interface PlanDateRequest {
   reviewed_at: string | null;
   /** 'initial' = first confirmation later than TECASA's date; 'change' = change of a confirmed date */
   kind?: 'initial' | 'change';
+  sap_doc_entry?: number | null;
+  sap_line_num?: number | null;
 }
 
 export interface PlanChange {

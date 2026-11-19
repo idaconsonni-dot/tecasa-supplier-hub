@@ -114,7 +114,7 @@ export function Orders() {
 function AcceptAll({ states }: { states: LineState[] }) {
   const store = useStore();
   const toast = useToast();
-  const todo = states.filter((state) => state.remaining > 0 && state.line.due_date);
+  const todo = states.filter((state) => state.remaining > 0 && state.line.due_date && state.line.due_date >= today());
   if (!todo.length || store.readOnly) return <span />;
   return (
     <ActionButton
@@ -135,18 +135,23 @@ function PlanLine({ state }: { state: LineState }) {
   const store = useStore();
   const toast = useToast();
   const [quantity, setQuantity] = useState(String(state.remaining));
-  const [date, setDate] = useState(state.line.due_date ?? '');
+  const overdue = Boolean(state.line.due_date && state.line.due_date < today());
+  const [date, setDate] = useState(overdue ? '' : state.line.due_date ?? '');
   const done = state.remaining === 0;
-  const accepting = date === state.line.due_date;
+  const accepting = !overdue && date === state.line.due_date;
+  const lastRejected = store.dateRequests
+    .filter((request) => request.kind === 'initial' && request.status === 'rejected' && request.sap_doc_entry === state.line.doc_entry && request.sap_line_num === state.line.line_num)
+    .sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''))[0];
 
   const save = async () => {
     const qty = Number(quantity);
     if (!(qty > 0 && qty <= state.remaining)) return toast('Enter a quantity between 1 and ' + fmt(state.remaining) + '.', 'error');
     if (!date) return toast('Choose the ready date.', 'error');
+    if (date < today()) return toast('The ready date cannot be in the past.', 'error');
     const result = await store.savePlan(state.line, qty, date);
     if (!result.ok) return toast(result.error, 'error');
     toast(accepting || (state.line.due_date && date < state.line.due_date) ? 'Date confirmed.' : 'New date sent to TECASA for approval.', 'ok');
-    setDate(state.line.due_date ?? '');
+    setDate(overdue ? '' : state.line.due_date ?? '');
   };
   const changeDate = async (plan: Plan) => {
     const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
@@ -166,6 +171,8 @@ function PlanLine({ state }: { state: LineState }) {
         <b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
         <DrawingEdition value={state.line.drawing_edition} />
         <small title={state.line.description ?? ''}>{state.line.description}</small>
+        {!done && lastRejected && <span className="rejected-note compact">✕ TECASA did not accept {fmtDate(lastRejected.requested_date)} — please enter a new date</span>}
+        {!done && overdue && !lastRejected && <span className="overdue-note">Requested date has passed — please enter the real ready date</span>}
       </div>
       <div className="num"><b>{fmt(state.line.open_quantity)}</b></div>
       <div><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></div>
@@ -175,10 +182,10 @@ function PlanLine({ state }: { state: LineState }) {
       ) : (
         <>
           <div className="num"><input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity to confirm" /></div>
-          <div><input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" /></div>
+          <div><input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" /></div>
           <div>
             <ActionButton className={'btn ' + (accepting ? 'primary' : 'warn-btn')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
-              {accepting ? 'Accept' : 'Propose date'}
+              {accepting ? 'Accept' : overdue ? 'Send date' : 'Propose date'}
             </ActionButton>
           </div>
         </>
