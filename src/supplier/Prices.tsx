@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import type { CatalogItem, Price } from '../types';
 import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
+import { RejectedNotice, isRejected } from '../RejectedNotice';
 import { ReferenceLink } from '../ReferenceLink';
 import { fmtDate, matches, money } from '../utils';
 
@@ -53,13 +54,14 @@ export function Prices() {
 function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
   const store = useStore();
   const toast = useToast();
-  const [value, setValue] = useState(price ? String(price.current_price) : '');
+  const base = price?.current_price !== null && price?.current_price !== undefined ? String(price.current_price) : '';
+  const [value, setValue] = useState(base);
   const [cur, setCur] = useState<'EUR' | 'USD'>(price?.currency ?? 'EUR');
-  const dirty = value !== (price ? String(price.current_price) : '') || cur !== (price?.currency ?? 'EUR');
+  const dirty = value !== base || cur !== (price?.currency ?? 'EUR');
   const waiting = price?.change_status === 'pending';
 
   return (
-    <tr>
+    <tr className={isRejected(price) ? 'attn' : ''}>
       <td><b><ReferenceLink itemCode={item.item_code}>{item.item_code}</ReferenceLink></b></td>
       <td className="muted truncate">{item.description}</td>
       <td>
@@ -87,12 +89,12 @@ function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
         </div>
       </td>
       <td>
-        {!price ? (
+        {price && isRejected(price) ? (
+          <span className="stack-xs"><Badge tone="bad">Not accepted</Badge><RejectedNotice price={price} compact /><small className="muted">{price.current_price !== null ? `valid price: ${money(price.current_price, price.currency)}` : 'no valid price yet'}</small></span>
+        ) : !price || price.current_price === null ? (
           <Badge tone="muted">No price yet</Badge>
         ) : waiting ? (
           <span className="stack-xs"><Badge tone="warn">Waiting for TECASA</Badge><small className="muted">{price.previous_price !== null ? `approved price: ${money(price.previous_price, price.currency)}` : 'new price'}</small></span>
-        ) : price.review_decision === 'rejected' ? (
-          <span className="stack-xs"><Badge tone="bad">Change not accepted</Badge><small className="muted">{fmtDate(price.changed_at)}{price.previous_price !== null ? ` · you asked: ${money(price.previous_price, price.currency)}` : ''}</small></span>
         ) : (
           <span className="stack-xs"><Badge tone="ok">Approved</Badge><small className="muted">{fmtDate(price.changed_at)}{price.previous_price !== null ? ` · before: ${money(price.previous_price, price.currency)}` : ''}</small></span>
         )}

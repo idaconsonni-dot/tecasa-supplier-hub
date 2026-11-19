@@ -17,7 +17,7 @@ export function navCountsSupplier(d: Data): Record<string, number> {
   const states = lineStates(d.poLines, d.plans);
   return {
     orders: states.filter((s) => s.needsDate).length,
-    prices: d.prices.filter((p) => p.change_status === 'pending').length,
+    prices: d.prices.filter((p) => p.change_status !== 'pending' && p.rejected_price !== null && p.rejected_price !== undefined).length,
     documents: d.poLines.filter((line, i, rows) => rows.findIndex((x) => x.doc_num === line.doc_num) === i && !d.confirmations.some((c) => c.sap_po_number === line.doc_num)).length,
     shipments: d.shipments.filter((s) => isOpenShipment(s) && !supplierDocsDone(s)).length,
   };

@@ -9,6 +9,7 @@ import { OrderDocs } from '../OrderDocs';
 import { CreateShipmentModal } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
+import { RejectedNotice, isRejected } from '../RejectedNotice';
 
 type View = 'plan' | 'should' | 'ready' | 'all';
 
@@ -44,6 +45,11 @@ export function Orders() {
   return (
     <div className="production-page">
 
+      {store.prices.filter(isRejected).length > 0 && (
+        <a className="rejected-banner" href="#/prices">
+          ✕ TECASA did not accept {store.prices.filter(isRejected).length} of your prices. Please check them and propose a new price →
+        </a>
+      )}
       <div className="production-toolbar">
         <div className="seg production-tabs">
           <button className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')}>To confirm <b>{incomplete.length}</b></button>
@@ -262,7 +268,8 @@ function PriceCell({ line }: { line: PoLine }) {
   const listed = store.prices.find((p) => p.item_code === line.item_code);
   const pending = listed?.change_status === 'pending';
   const sap = line.unit_price && line.unit_price > 0 ? { value: line.unit_price, currency: (line.currency === 'USD' ? 'USD' : 'EUR') as 'EUR' | 'USD' } : null;
-  const shown = pending ? { value: listed!.current_price, currency: listed!.currency } : sap ?? (listed ? { value: listed.current_price, currency: listed.currency } : null);
+  const listedValid = listed && listed.current_price !== null ? { value: listed.current_price, currency: listed.currency } : null;
+  const shown = pending && listed!.current_price !== null ? { value: listed!.current_price, currency: listed!.currency } : sap ?? listedValid;
   const initial = shown ? String(shown.value) : '';
   const [value, setValue] = useState(initial);
   const [cur, setCur] = useState<'EUR' | 'USD'>(shown?.currency ?? 'EUR');
@@ -281,10 +288,11 @@ function PriceCell({ line }: { line: PoLine }) {
         <select value={cur} onChange={(e) => setCur(e.target.value as 'EUR' | 'USD')} disabled={store.readOnly}><option>EUR</option><option>USD</option></select>
         {dirty && !store.readOnly && <ActionButton className="btn sm primary" busyText="…" onClick={save}>Save</ActionButton>}
       </div>
+      {listed && isRejected(listed) && <RejectedNotice price={listed} compact />}
       <small className={pending ? 'st-warn' : 'muted'}>
         {pending
           ? `Waiting for TECASA${listed!.previous_price !== null ? ` · approved ${listed!.previous_price}` : ''}`
-          : sap ? 'SAP order price' : listed ? 'Price list' : 'No price yet'}
+          : sap ? 'SAP order price' : listedValid ? 'Price list' : 'No price yet'}
       </small>
     </div>
   );

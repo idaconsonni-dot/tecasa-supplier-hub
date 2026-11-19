@@ -52,7 +52,7 @@ export function demoData(): Data {
     ],
     prices: [
       { id: 'pr1', supplier_id: 'demo', item_code: 'NT252AR/2', current_price: 1.42, previous_price: 1.35, currency: 'EUR', change_status: 'pending', review_decision: null, changed_at: now },
-      { id: 'pr2', supplier_id: 'demo', item_code: 'NT253VI', current_price: 1.18, previous_price: null, currency: 'EUR', change_status: 'reviewed', review_decision: null, changed_at: now },
+      { id: 'pr2', supplier_id: 'demo', item_code: 'NT253VI', current_price: null, previous_price: null, currency: 'EUR', change_status: 'reviewed', review_decision: 'rejected', changed_at: now, rejected_price: 1.25, rejected_at: now },
     ],
     catalog: [
       { supplier_id: 'demo', item_code: 'KT-172', description: 'Capillary thermostat KT-172', drawing_url: null, first_ordered_at: now },

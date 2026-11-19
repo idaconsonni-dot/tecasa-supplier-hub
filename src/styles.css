@@ -676,3 +676,8 @@ body { background: #f6f8fa; }
 .pl-price-edit select { width: 58px; padding: 6px 2px; border: 1px solid #d3dce3; border-radius: 8px; font-size: 13px; }
 .pl-price-edit input:focus, .pl-price-edit select:focus { outline: none; border-color: var(--brand); }
 .pl-price-edit .btn { width: auto !important; padding: 5px 8px !important; }
+
+.rejected-note { display: block; color: var(--bad); background: var(--bad-l); border: 1px solid #f2c4bf; border-radius: 7px; padding: 4px 8px; font-size: 12px; font-weight: 600; margin-top: 4px; }
+.rejected-note.compact { padding: 2px 6px; font-size: 11px; white-space: normal; }
+.rejected-banner { display: block; background: var(--bad-l); border: 1px solid #f2c4bf; color: var(--bad); font-weight: 650; padding: 11px 14px; border-radius: 10px; margin-bottom: 12px; text-decoration: none; }
+.rejected-banner:hover { background: #f8dcd8; }

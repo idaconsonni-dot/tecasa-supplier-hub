@@ -123,12 +123,16 @@ export interface Price {
   id: string;
   supplier_id: string;
   item_code: string;
-  current_price: number;
+  /** null when TECASA rejected the supplier's first price */
+  current_price: number | null;
   previous_price: number | null;
   currency: 'EUR' | 'USD';
   change_status: 'pending' | 'reviewed';
   review_decision: 'accepted' | 'rejected' | null;
   changed_at: string;
+  /** Price TECASA did not accept; shown to the supplier until they propose a new one */
+  rejected_price?: number | null;
+  rejected_at?: string | null;
 }
 
 export interface CatalogItem {

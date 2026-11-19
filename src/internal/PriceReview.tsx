@@ -37,7 +37,7 @@ export function PriceReview() {
               <tbody>
                 {rows.slice(0, 400).map((c) => {
                   const p = byCode.get(c.item_code);
-                  const pct = p?.previous_price ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null;
+                  const pct = p?.previous_price && p.current_price !== null ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null;
                   return (
                     <tr key={c.item_code} className={isPending(c.item_code) ? 'attn' : ''}>
                       <td><b><ReferenceLink itemCode={c.item_code}>{c.item_code}</ReferenceLink></b></td>
@@ -52,7 +52,7 @@ export function PriceReview() {
                             <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const r = await store.reviewPrice(p, 'accepted'); toast(r.ok ? 'Precio aceptado.' : r.error, r.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
                             <ActionButton className="btn ghost sm" busyText="…" onClick={async () => { const r = await store.reviewPrice(p, 'rejected'); toast(r.ok ? 'Se mantiene el precio anterior.' : r.error, r.ok ? 'ok' : 'error'); }}>Rechazar</ActionButton>
                           </div>
-                        ) : p?.review_decision === 'rejected' ? <Badge tone="bad">Rechazado</Badge> : p?.review_decision === 'accepted' ? <Badge tone="ok">Aceptado</Badge> : p ? <Badge tone="muted">Vigente</Badge> : <Badge tone="muted">Sin precio</Badge>}
+                        ) : p?.review_decision === 'rejected' ? <span className="stack-xs"><Badge tone="bad">Rechazado</Badge>{p.rejected_price != null && <small className="muted">pedían {money(p.rejected_price, p.currency, 'es-ES')} · Jiulong lo ve</small>}</span> : p?.review_decision === 'accepted' ? <Badge tone="ok">Aceptado</Badge> : p ? <Badge tone="muted">Vigente</Badge> : <Badge tone="muted">Sin precio</Badge>}
                       </td>
                     </tr>
                   );
