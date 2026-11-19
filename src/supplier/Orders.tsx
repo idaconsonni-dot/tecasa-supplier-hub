@@ -1,8 +1,8 @@
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { groupByPo, lineStates, type LineState } from '../calc';
 import { useStore } from '../store';
-import type { Plan } from '../types';
+import type { Plan, PoLine } from '../types';
 import { ActionButton, Search, useToast } from '../ui';
 import { fmt, fmtDate, lineKey, matches, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
@@ -87,7 +87,7 @@ export function Orders() {
                       {view === 'plan' && <AcceptAll states={group.lines.filter((state) => state.remaining > 0)} />}
                       <OrderDocs poNumber={group.doc_num} />
                     </div>
-                    {view === 'plan' && <div className="pl-head"><span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span className="num">Qty to confirm</span><span>Ready date</span><span /></div>}
+                    {view === 'plan' && <div className="pl-head"><span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span className="num">To confirm</span><span>Ready date</span><span /></div>}
                     {group.lines.map((state) => view === 'ready'
                       ? <ReadyLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} selected={selected} onToggle={(id, on) => toggle([id], on)} />
                       : view === 'should'
@@ -163,6 +163,7 @@ function PlanLine({ state }: { state: LineState }) {
       </div>
       <div className="num"><b>{fmt(state.line.open_quantity)}</b></div>
       <div><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></div>
+      <PriceCell line={state.line} />
       {done ? (
         <div className="pl-done">✓ All {fmt(state.line.open_quantity)} units have a date</div>
       ) : (
@@ -250,5 +251,41 @@ function ReadyLine({ state, selected, onToggle }: { state: LineState; selected: 
         </label>
       ))}</div>
     </article>
+  );
+}
+
+/** Unit price for the article: SAP order price if set, otherwise the price list.
+ *  Saving goes to the price list with the same approval flow as the Prices tab. */
+function PriceCell({ line }: { line: PoLine }) {
+  const store = useStore();
+  const toast = useToast();
+  const listed = store.prices.find((p) => p.item_code === line.item_code);
+  const pending = listed?.change_status === 'pending';
+  const sap = line.unit_price && line.unit_price > 0 ? { value: line.unit_price, currency: (line.currency === 'USD' ? 'USD' : 'EUR') as 'EUR' | 'USD' } : null;
+  const shown = pending ? { value: listed!.current_price, currency: listed!.currency } : sap ?? (listed ? { value: listed.current_price, currency: listed.currency } : null);
+  const initial = shown ? String(shown.value) : '';
+  const [value, setValue] = useState(initial);
+  const [cur, setCur] = useState<'EUR' | 'USD'>(shown?.currency ?? 'EUR');
+  useEffect(() => { setValue(initial); setCur(shown?.currency ?? 'EUR'); }, [initial, shown?.currency]);
+  const dirty = value !== initial || cur !== (shown?.currency ?? 'EUR');
+  const save = async () => {
+    const n = Number(value);
+    if (value === '' || !Number.isFinite(n) || n < 0) return toast('Enter a valid price.', 'error');
+    const r = await store.savePrice(line.item_code, n, cur);
+    toast(r.ok ? 'Price sent to TECASA for approval. It is also updated in your price list.' : r.error, r.ok ? 'ok' : 'error');
+  };
+  return (
+    <div className="pl-price">
+      <div className="pl-price-edit">
+        <input type="number" min={0} step="0.0001" value={value} placeholder="—" onChange={(e) => setValue(e.target.value)} disabled={store.readOnly} aria-label="Unit price" />
+        <select value={cur} onChange={(e) => setCur(e.target.value as 'EUR' | 'USD')} disabled={store.readOnly}><option>EUR</option><option>USD</option></select>
+        {dirty && !store.readOnly && <ActionButton className="btn sm primary" busyText="…" onClick={save}>Save</ActionButton>}
+      </div>
+      <small className={pending ? 'st-warn' : 'muted'}>
+        {pending
+          ? `Waiting for TECASA${listed!.previous_price !== null ? ` · approved ${listed!.previous_price}` : ''}`
+          : sap ? 'SAP order price' : listed ? 'Price list' : 'No price yet'}
+      </small>
+    </div>
   );
 }
