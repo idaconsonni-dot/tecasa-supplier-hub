@@ -681,3 +681,4 @@ body { background: #f6f8fa; }
 .rejected-note.compact { padding: 2px 6px; font-size: 11px; white-space: normal; }
 .rejected-banner { display: block; background: var(--bad-l); border: 1px solid #f2c4bf; color: var(--bad); font-weight: 650; padding: 11px 14px; border-radius: 10px; margin-bottom: 12px; text-decoration: none; }
 .rejected-banner:hover { background: #f8dcd8; }
+.pl-chip.bad { background: var(--bad-l); border-color: #f2c4bf; color: var(--bad); }

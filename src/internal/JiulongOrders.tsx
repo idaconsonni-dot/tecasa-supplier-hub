@@ -15,7 +15,7 @@ export function JiulongOrders() {
   const toast = useToast();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const [q, setQ] = useState('');
-  const [f, setF] = useState<F>('all');
+  const [f, setF] = useState<F>(store.dateRequests.some((r) => r.status === 'pending') ? 'requests' : 'all');
   const [open, setOpen] = useState<number | null>(null);
   const groups = groupByPo(states.filter((s) => matches(q, s.line.doc_num, s.line.item_code, s.line.description)));
   const changedDate = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => line.line.due_date && batch.planned_ready_date !== line.line.due_date));
@@ -51,7 +51,7 @@ export function JiulongOrders() {
                       <td>{g.pastDue ? <Badge tone="bad">Fecha solicitada vencida</Badge> : g.late ? <Badge tone="warn">Jiulong propone más tarde</Badge> : noDate(g) ? <Badge tone="muted">Pendiente de confirmar</Badge> : changedDate(g) ? <Badge tone="info">Fecha cambiada</Badge> : <Badge tone="ok">Fecha aceptada</Badge>}</td>
                       <td><OrderDocs poNumber={g.doc_num} es canUpload={false} /></td>
                     </tr>
-                    {open === g.doc_num && (
+                    {(open === g.doc_num || f === 'requests') && (
                       <tr className="detail-row">
                         <td colSpan={8}>
                           <table className="table compact">
@@ -73,10 +73,10 @@ export function JiulongOrders() {
                                           </div>
                                           {request && (
                                             <div className="date-request-review">
-                                              <div><b>Jiulong solicita cambiar la fecha</b><span>{fmtDate(request.old_date, 'es-ES')} → {fmtDate(request.requested_date, 'es-ES')}</span></div>
+                                              <div><b>{request.kind === 'initial' ? 'Jiulong propone otra fecha' : 'Jiulong solicita cambiar la fecha'}</b><span>{request.kind === 'initial' ? 'Pedíais ' : ''}{fmtDate(request.old_date, 'es-ES')} → {fmtDate(request.requested_date, 'es-ES')} ({daysBetween(request.old_date, request.requested_date) > 0 ? '+' : ''}{daysBetween(request.old_date, request.requested_date)} días)</span></div>
                                               <div className="row-actions">
                                                 <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const r = await store.reviewPlanDateRequest(request, 'accepted'); toast(r.ok ? 'Nueva fecha aceptada.' : r.error, r.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
-                                                <ActionButton className="btn ghost sm" busyText="…" onClick={async () => { const r = await store.reviewPlanDateRequest(request, 'rejected'); toast(r.ok ? 'Solicitud rechazada; se mantiene la fecha anterior.' : r.error, r.ok ? 'ok' : 'error'); }}>Rechazar</ActionButton>
+                                                <ActionButton className="btn ghost sm" busyText="…" onClick={async () => { const r = await store.reviewPlanDateRequest(request, 'rejected'); toast(r.ok ? (request.kind === 'initial' ? 'Rechazada: se mantiene vuestra fecha y Jiulong ve el aviso.' : 'Solicitud rechazada; se mantiene la fecha anterior.') : r.error, r.ok ? 'ok' : 'error'); }}>Rechazar</ActionButton>
                                               </div>
                                             </div>
                                           )}

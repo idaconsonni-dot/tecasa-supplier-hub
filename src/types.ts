@@ -69,6 +69,8 @@ export interface PlanDateRequest {
   created_at: string;
   reviewed_by: string | null;
   reviewed_at: string | null;
+  /** 'initial' = first confirmation later than TECASA's date; 'change' = change of a confirmed date */
+  kind?: 'initial' | 'change';
 }
 
 export interface PlanChange {

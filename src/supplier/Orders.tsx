@@ -145,7 +145,7 @@ function PlanLine({ state }: { state: LineState }) {
     if (!date) return toast('Choose the ready date.', 'error');
     const result = await store.savePlan(state.line, qty, date);
     if (!result.ok) return toast(result.error, 'error');
-    toast(accepting ? 'Requested date accepted.' : 'New ready date proposed.', 'ok');
+    toast(accepting || (state.line.due_date && date < state.line.due_date) ? 'Date confirmed.' : 'New date sent to TECASA for approval.', 'ok');
     setDate(state.line.due_date ?? '');
   };
   const changeDate = async (plan: Plan) => {
@@ -188,9 +188,11 @@ function PlanLine({ state }: { state: LineState }) {
           {state.batches.map((plan) => {
             const pendingRequest = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
             const changes = store.planChanges.filter((change) => change.plan_id === plan.id);
-            const label = pendingRequest ? `change requested → ${fmtDate(pendingRequest.requested_date)}` : plan.status === 'ready' ? 'ready to ship' : plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'should be ready' : 'confirmed') : 'in shipment';
+            const lastRequest = store.dateRequests.filter((request) => request.plan_id === plan.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+            const rejected = lastRequest?.status === 'rejected' ? lastRequest : null;
+            const label = pendingRequest ? (pendingRequest.kind === 'initial' ? 'waiting for TECASA approval' : `change requested → ${fmtDate(pendingRequest.requested_date)}`) : rejected ? `TECASA did not accept ${fmtDate(rejected.requested_date)}` : plan.status === 'ready' ? 'ready to ship' : plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'should be ready' : 'confirmed') : 'in shipment';
             return (
-              <span className={'pl-chip ' + (pendingRequest ? 'warn' : plan.status === 'planned' ? 'ok' : 'info')} key={plan.id}>
+              <span className={'pl-chip ' + (pendingRequest ? 'warn' : rejected ? 'bad' : plan.status === 'planned' ? 'ok' : 'info')} key={plan.id}>
                 <b>{fmt(plan.planned_quantity)}</b> · {fmtDate(plan.planned_ready_date)} <em>{label}</em>
                 {changes.length > 0 && <span className="pl-hist" title={changes.map((c) => `${fmtDate(c.old_ready_date)} → ${fmtDate(c.new_ready_date)} (${c.changed_by_name || 'System'})`).join('\n')}>↻{changes.length}</span>}
                 {plan.status === 'planned' && !store.readOnly && !pendingRequest && (
