@@ -55,6 +55,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
   const upcoming = store.shipments.filter(isOpenShipment).slice(0, 5);
   const cards = [
     ...(c.dateRequests ? [{ route: 'pedidos', label: 'Fechas por aprobar', n: c.dateRequests, text: 'Jiulong propone fechas más tarde de lo pedido', tone: 'bad' }] : []),
+    ...(c.prices ? [{ route: 'precios', label: 'Precios por aprobar', n: c.prices, text: 'Precios nuevos o cambiados por Jiulong', tone: 'bad' }] : []),
     { route: 'compra', label: 'Comprar', n: c.toBuy, text: 'Referencias que faltan pedir', tone: 'info' },
     { route: 'pedidos', label: 'Producción', n: c.lateOrders + c.recentDelays, text: c.recentDelays ? `${plural(c.recentDelays, 'fecha retrasada')} por Jiulong · ${plural(c.noDate, 'línea')} sin fecha` : `${plural(c.noDate, 'línea')} aún sin fecha de Jiulong`, tone: 'warn' },
     { route: 'envios', label: 'Envíos', n: c.shipAttention, text: 'Llegadas o documentos por completar', tone: 'warn' },
