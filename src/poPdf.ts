@@ -1,6 +1,7 @@
 import type { PoLine, Price } from './types';
 
 const BUYER = 'TECASA';
+const BUYER_BLOCK = ['TECNICAS DE CALENTAMIENTO, S.A.', 'Calle Sabino Arana, 62 Bis', '48640 Berango (Bizkaia)', 'Spain', 'VAT: ESA48113823'];
 const SUPPLIER = 'GD Jiulong';
 
 const d = (v: string | null) =>
@@ -64,9 +65,13 @@ export async function downloadPoPdf(poNumber: number, lines: PoLine[], prices: P
   doc.text('BUYER', 14, 40);
   doc.text('SUPPLIER', 80, 40);
   doc.text('ORDER DETAILS', 140, 40);
-  doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(22, 35, 47);
-  doc.text(BUYER, 14, 46);
-  doc.text(SUPPLIER, 80, 46);
+  doc.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(22, 35, 47);
+  doc.text(BUYER_BLOCK[0], 14, 46);
+  doc.text(sorted[0]?.supplier_name || SUPPLIER, 80, 46, { maxWidth: 56 });
+  doc.setFont('helvetica', 'normal').setFontSize(9);
+  doc.text(BUYER_BLOCK.slice(1), 14, 51);
+  doc.text(`Supplier code: ${sorted[0]?.supplier_code ?? 'P00010'}`, 80, 55);
+  doc.setFontSize(9);
   const details = [
     ...(orderDate ? [`Order date: ${d(orderDate)}`] : []),
     `Printed: ${d(new Date().toISOString().slice(0, 10))}`,
@@ -77,7 +82,7 @@ export async function downloadPoPdf(poNumber: number, lines: PoLine[], prices: P
   doc.text(details, 140, 46);
 
   autoTable(doc, {
-    startY: orderDate ? 69 : 66,
+    startY: 74,
     head: [['#', 'Reference', 'Description', 'Qty', 'Unit price', 'Amount', 'Required date']],
     body: priced.map(({ line, price }, index) => [
       String(index + 1),
