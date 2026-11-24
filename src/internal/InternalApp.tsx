@@ -12,7 +12,7 @@ import { OrderDocuments } from '../OrderDocuments';
 export const internalRoutes: RouteDef[] = [
   { id: 'inicio', icon: '⌂', label: 'Inicio', title: 'Hoy', sub: 'Lo que necesita tu atención, de la compra a la llegada.' },
   { id: 'compra', icon: '★', label: 'Compras', title: 'Compras', sub: 'Solo lo que falta pedir. Los retrasos se revisan aparte.' },
-  { id: 'pedidos', icon: '≡', label: 'Producción', title: 'Producción', sub: 'Fechas comprometidas por Jiulong y pedidos que necesitan seguimiento.' },
+  { id: 'pedidos', icon: '≡', label: 'Pedidos', title: 'Pedidos', sub: 'Fechas comprometidas por Jiulong y pedidos que necesitan seguimiento.' },
   { id: 'precios', icon: '€', label: 'Precios', title: 'Precios', sub: 'Solicitudes de cambio de precio pendientes de aprobar o rechazar.' },
   { id: 'documentos', icon: '▤', label: 'Documentos', title: 'Documentos de pedidos', sub: 'Pedidos enviados a Jiulong y confirmaciones recibidas.' },
   { id: 'envios', icon: '◇', label: 'Envíos', title: 'Envíos', sub: 'Salidas, llegadas y documentación de cada envío.' },
@@ -57,7 +57,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
     ...(c.dateRequests ? [{ route: 'pedidos', label: 'Fechas por aprobar', n: c.dateRequests, text: 'Jiulong propone fechas más tarde de lo pedido', tone: 'bad' }] : []),
     ...(c.prices ? [{ route: 'precios', label: 'Precios por aprobar', n: c.prices, text: 'Precios nuevos o cambiados por Jiulong', tone: 'bad' }] : []),
     { route: 'compra', label: 'Comprar', n: c.toBuy, text: 'Referencias que faltan pedir', tone: 'info' },
-    { route: 'pedidos', label: 'Producción', n: c.lateOrders + c.recentDelays, text: c.recentDelays ? `${plural(c.recentDelays, 'fecha retrasada')} por Jiulong · ${plural(c.noDate, 'línea')} sin fecha` : `${plural(c.noDate, 'línea')} aún sin fecha de Jiulong`, tone: 'warn' },
+    { route: 'pedidos', label: 'Pedidos', n: c.lateOrders + c.recentDelays, text: c.recentDelays ? `${plural(c.recentDelays, 'fecha retrasada')} por Jiulong · ${plural(c.noDate, 'línea')} sin fecha` : `${plural(c.noDate, 'línea')} aún sin fecha de Jiulong`, tone: 'warn' },
     { route: 'envios', label: 'Envíos', n: c.shipAttention, text: 'Llegadas o documentos por completar', tone: 'warn' },
   ];
   return (
