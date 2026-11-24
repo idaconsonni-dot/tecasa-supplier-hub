@@ -76,6 +76,11 @@ export const ZH: Record<string, string> = {
   'When goods leave the factory: tick them and create the shipment. Not ready on the date? Use “Change date” and TECASA will approve it.': '货物出厂时：勾选货物并创建发货。到期未完成？请点“修改日期”，由 TECASA 批准。',
   'Overview of every open article: its dates, what is still to confirm and what is already shipped. Nothing to do here.': '所有未完成物料的总览：日期、待确认和已发货情况。此处无需操作。',
   'Overview': '总览',
+  'Documents missing first': '缺少文件优先',
+  'Arrival date': '到达日期',
+  'Most to confirm': '待确认最多',
+  'Order number': '订单号',
+  'Sort by': '排序',
   'Due today': '今天到期',
   'Nothing due in the next 14 days.': '未来 14 天内没有到期的货物。',
   'Change date': '修改日期',
@@ -271,6 +276,7 @@ export const ZH: Record<string, string> = {
 
 const n = (s: string) => s; // numbers stay as they are
 export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^(.+) ([▲▼])$/, (m) => `${ZH[m[1]] ?? m[1]} ${m[2]}`],
   [/^Due now · ready date in the next (\d+) days or already passed$/, (m) => `即将到期 · 完成日期在 ${m[1]} 天内或已过`],
   [/^Later · ready ahead of time\? You can ship it early too$/, () => '之后 · 提前完成？也可以提前发货'],
   [/^In (\d+) days?$/, (m) => `${m[1]} 天后`],

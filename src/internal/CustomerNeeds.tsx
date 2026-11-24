@@ -3,6 +3,7 @@ import { coverageRows } from '../calc';
 import { useStore } from '../store';
 import { Badge, Chips, Empty, Search } from '../ui';
 import { fmt, fmtDate, matches, today } from '../utils';
+import { useSort } from '../sort';
 
 type F = 'short' | 'ok' | 'all';
 
@@ -14,6 +15,10 @@ export function CustomerNeeds() {
   const t = today();
   const short = rows.filter((r) => r.shortage > 0);
   const list = rows.filter((r) => (f === 'all' || (f === 'short' ? r.shortage > 0 : r.shortage <= 0)) && matches(q, r.doc_num, r.customer_name, r.item_code));
+  const { sorted, by } = useSort(list, {
+    order: (r) => r.doc_num, ref: (r) => r.item_code, need: (r) => r.open_quantity, stock: (r) => r.fromStock,
+    po: (r) => r.fromPurchase, short: (r) => r.shortage, date: (r) => r.due_date,
+  });
   return (
     <div className="stack">
       <div className="sheet-bar">
@@ -26,9 +31,9 @@ export function CustomerNeeds() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Pedido / cliente</th><th>Referencia</th><th className="num">Necesita</th><th className="num">De stock</th><th className="num">De compras</th><th className="num">Falta</th><th>Fecha</th></tr></thead>
+              <thead><tr><th>{by('order', 'Pedido / cliente')}</th><th>{by('ref', 'Referencia')}</th><th className="num">{by('need', 'Necesita')}</th><th className="num">{by('stock', 'De stock')}</th><th className="num">{by('po', 'De compras')}</th><th className="num">{by('short', 'Falta')}</th><th>{by('date', 'Fecha')}</th></tr></thead>
               <tbody>
-                {list.map((r) => (
+                {sorted.map((r) => (
                   <tr key={`${r.doc_entry}-${r.line_num}`}>
                     <td><b>{r.doc_num}</b> · {r.customer_name}</td>
                     <td><b>{r.item_code}</b><small className="block muted truncate">{r.description}</small></td>

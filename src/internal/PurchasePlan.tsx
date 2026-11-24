@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import { PriceEdit } from './PriceReview';
 import { Badge, Chips, Empty, useToast } from '../ui';
 import { fmt, fmtDate } from '../utils';
+import { useSort } from '../sort';
 
 export function PurchasePlan() {
   const store = useStore();
@@ -19,6 +20,11 @@ export function PurchasePlan() {
   const q = (c: string, d: number) => qty[c] ?? String(d);
   const chosen = toBuy.filter((x) => isOn(x.code));
   const total = chosen.reduce((s, x) => s + (Number(q(x.code, x.suggested)) || 0), 0);
+
+  const { sorted: toBuySorted, by } = useSort(toBuy, {
+    ref: (x) => x.code, cust: (x) => x.customers[0], demand: (x) => x.demand, stock: (x) => x.fromStock,
+    po: (x) => x.openPo, buy: (x) => Number(q(x.code, x.suggested)) || 0, price: (x) => priceBy.get(x.code)?.current_price,
+  });
 
   const copy = async () => {
     const lines = chosen.map((x) => `${x.code}\t${Number(q(x.code, x.suggested)) || 0}\t${(() => { const pr = priceBy.get(x.code); return pr ? (pr.change_status === 'pending' ? pr.previous_price ?? '' : pr.current_price ?? '') : ''; })()}`);
@@ -52,11 +58,11 @@ export function PurchasePlan() {
                 <thead>
                   <tr>
                     <th><input type="checkbox" checked={chosen.length === toBuy.length} onChange={(e) => setSel(Object.fromEntries(toBuy.map((x) => [x.code, e.target.checked])))} /></th>
-                    <th>Referencia</th><th>Clientes</th><th className="num">Demanda</th><th className="num">Stock</th><th className="num">Ya pedido</th><th className="num">A pedir</th><th className="num">Precio</th><th>Necesidad</th>
+                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th className="num">{by('demand', 'Demanda')}</th><th className="num">{by('stock', 'Stock')}</th><th className="num">{by('po', 'Ya pedido')}</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>Necesidad</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {toBuy.map((x) => {
+                  {toBuySorted.map((x) => {
                     const p = priceBy.get(x.code);
                     return (
                       <tr key={x.code} className={isOn(x.code) ? '' : 'dim'}>

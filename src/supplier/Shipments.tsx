@@ -6,6 +6,7 @@ import { useStore } from '../store';
 import type { DocType, Shipment, ShipmentStatus } from '../types';
 import { ActionButton, Modal, useToast } from '../ui';
 import { checkFile, fmt, fmtDate } from '../utils';
+import { SortSelect, useSort } from '../sort';
 
 export const shipmentStatusEn = (status: ShipmentStatus) =>
   ({ draft: 'In preparation', submitted: 'Sent to TECASA', booked: 'Transport booked', shipped: 'In transit', arrived: 'Arrived', closed: 'Completed', cancelled: 'Cancelled' })[status] ?? status;
@@ -17,7 +18,13 @@ export function Shipments() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [edit, setEdit] = useState<Shipment | null>(null);
   const history = store.shipments.filter((shipment) => !isOpenShipment(shipment) && shipment.status !== 'cancelled');
-  const list = filter === 'open' ? open : history;
+  const { sorted: list, sort, setSort } = useSort(filter === 'open' ? open : history, {
+    etd: (s) => s.estimated_departure_date,
+    eta: (s) => s.estimated_arrival_date,
+    invoice: (s) => s.invoice_number || s.shipment_number,
+    units: (s) => shipmentQty(s),
+    docs: (s) => (supplierDocsDone(s) ? 1 : 0),
+  }, { key: 'etd', dir: -1 });
 
   return (
     <div className="shipment-page">
@@ -30,6 +37,7 @@ export function Shipments() {
           <button className={filter === 'open' ? 'active' : ''} onClick={() => setFilter('open')}>Open <b>{open.length}</b></button>
           <button className={filter === 'history' ? 'active' : ''} onClick={() => setFilter('history')}>History <b>{history.length}</b></button>
         </div>
+        <SortSelect sort={sort} onChange={setSort} options={[['etd', 'Departure date'], ['eta', 'Arrival date'], ['invoice', 'Invoice number'], ['units', 'Units'], ['docs', 'Documents missing first']]} />
       </div>
 
       {list.length === 0 ? (

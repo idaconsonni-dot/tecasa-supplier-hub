@@ -6,6 +6,7 @@ import { ReferenceLink } from './ReferenceLink';
 import { useStore } from './store';
 import { Badge, Search } from './ui';
 import { fmtDate, matches } from './utils';
+import { useSort } from './sort';
 
 const SHOWN = 3;
 
@@ -18,9 +19,13 @@ export function OrderDocuments({ es = false, canUpload = true, canUploadPo = fal
   const hasConf = (n: number) => store.confirmations.some((c) => c.sap_po_number === n);
   const missing = groups.filter((g) => !hasConf(g.doc_num)).length;
   const [f, setF] = useState<'missing' | 'all'>(missing ? 'missing' : 'all');
-  const rows = groups
-    .filter((g) => (f === 'all' || !hasConf(g.doc_num)) && matches(q, g.doc_num, ...g.refs))
-    .sort((a, b) => String(b.lines[0]?.line.order_date ?? '').localeCompare(String(a.lines[0]?.line.order_date ?? '')));
+  const filtered = groups.filter((g) => (f === 'all' || !hasConf(g.doc_num)) && matches(q, g.doc_num, ...g.refs));
+  const { sorted: rows, by } = useSort(filtered, {
+    order: (g) => g.doc_num,
+    date: (g) => g.lines[0]?.line.order_date,
+    refs: (g) => g.refs.length,
+    status: (g) => (hasConf(g.doc_num) ? 1 : 0),
+  }, { key: 'date', dir: -1 });
   const toggle = (n: number) => setOpen((o) => { const x = new Set(o); x.has(n) ? x.delete(n) : x.add(n); return x; });
 
   return (
@@ -39,11 +44,11 @@ export function OrderDocuments({ es = false, canUpload = true, canUploadPo = fal
           <table className="sheet">
             <thead>
               <tr>
-                <th>{es ? 'Pedido' : t('Order')}</th>
-                <th>{es ? 'Fecha pedido' : t('Order date')}</th>
-                <th>{es ? 'Referencias' : t('References')}</th>
+                <th>{by('order', es ? 'Pedido' : t('Order'))}</th>
+                <th>{by('date', es ? 'Fecha pedido' : t('Order date'))}</th>
+                <th>{by('refs', es ? 'Referencias' : t('References'))}</th>
                 <th>{es ? 'Documentos' : t('Documents')}</th>
-                <th>{es ? 'Estado' : t('Status')}</th>
+                <th>{by('status', es ? 'Estado' : t('Status'))}</th>
               </tr>
             </thead>
             <tbody>

@@ -707,3 +707,13 @@ body { background: #f6f8fa; }
 .ship-section b { margin-left: 6px; }
 .ship-section-empty { padding: 10px 14px; color: var(--muted); font-size: 13px; border-bottom: 1px solid var(--line); }
 .ship-row .mini-link { white-space: nowrap; }
+
+/* Sortable headers */
+.sort-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; white-space: nowrap; }
+.sort-btn:hover { color: var(--brand); }
+.sort-btn .sort-ind { font-size: 9px; opacity: .35; }
+.sort-btn.active { color: var(--brand); }
+.sort-btn.active .sort-ind { opacity: 1; }
+.num .sort-btn { justify-content: flex-end; }
+.sort-select { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.sort-select select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; color: var(--text, #1d2939); }

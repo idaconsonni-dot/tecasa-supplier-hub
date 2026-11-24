@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import type { Shipment, ShipmentStatus } from '../types';
 import { ActionButton, Modal, useToast } from '../ui';
 import { fmt, fmtDate, today } from '../utils';
+import { useSort } from '../sort';
 import { DocCell } from '../supplier/Shipments';
 
 export const statusEs: Record<ShipmentStatus, string> = {
@@ -20,6 +21,12 @@ export function InternalShipments() {
   const [edit, setEdit] = useState<Shipment | null>(null);
   const list = store.shipments.filter((s) => f === 'open' ? isOpenShipment(s) : !isOpenShipment(s) && s.status !== 'cancelled');
   const t = today();
+  const statusOrder: ShipmentStatus[] = ['draft', 'submitted', 'booked', 'shipped', 'arrived', 'closed', 'cancelled'];
+  const { sorted, by } = useSort(list, {
+    inv: (s) => s.invoice_number || s.booking_reference || s.shipment_number, units: (s) => shipmentQty(s),
+    etd: (s) => s.estimated_departure_date, eta: (s) => s.estimated_arrival_date, vessel: (s) => s.vessel_name,
+    status: (s) => statusOrder.indexOf(s.status),
+  });
   return (
     <div className="sheet-page">
       <div className="sheet-bar">
@@ -35,10 +42,10 @@ export function InternalShipments() {
         <div className="sheet-wrap">
           <table className="sheet">
             <thead>
-              <tr><th>Factura</th><th className="num">Uds</th><th>Salida</th><th>Llegada</th><th>Buque</th><th>Factura</th><th>Packing list</th><th>BL</th><th>Estado</th><th className="c-act" /></tr>
+              <tr><th>{by('inv', 'Factura')}</th><th className="num">{by('units', 'Uds')}</th><th>{by('etd', 'Salida')}</th><th>{by('eta', 'Llegada')}</th><th>{by('vessel', 'Buque')}</th><th>Factura</th><th>Packing list</th><th>BL</th><th>{by('status', 'Estado')}</th><th className="c-act" /></tr>
             </thead>
             <tbody>
-              {list.map((s) => {
+              {sorted.map((s) => {
                 const old = isOpenShipment(s) && s.estimated_arrival_date && s.estimated_arrival_date < t;
                 return (
                   <Fragment key={s.id}>

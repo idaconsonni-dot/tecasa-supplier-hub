@@ -6,6 +6,7 @@ import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { fmt, fmtDate, matches } from '../utils';
 import { OrderDocs } from '../OrderDocs';
+import { useSort } from '../sort';
 
 type F = 'all' | 'requests' | 'changes' | 'late' | 'nodate' | 'noconf';
 const daysBetween = (from: string | null, to: string | null) => from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0;
@@ -25,6 +26,11 @@ export function JiulongOrders() {
   const hasChanges = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.planChanges.some((change) => change.plan_id === batch.id)));
   const list = groups.filter((g) => f === 'all' || (f === 'requests' ? hasPendingRequest(g) : f === 'changes' ? hasChanges(g) : f === 'late' ? g.late || g.pastDue : f === 'noconf' ? !hasConf(g) : noDate(g)));
 
+  const statusRank = (g: (typeof groups)[number]) => (g.pastDue ? 0 : g.late ? 1 : noDate(g) ? 2 : changedDate(g) ? 3 : 4);
+  const { sorted, by } = useSort(list, {
+    order: (g) => g.doc_num, date: (g) => g.lines[0]?.line.order_date, refs: (g) => g.refs.length, units: (g) => g.quantity,
+    planned: (g) => (g.quantity ? g.planned / g.quantity : 0), due: (g) => g.first, status: statusRank,
+  });
   return (
     <div className="stack">
       <div className="sheet-bar">
@@ -37,9 +43,9 @@ export function JiulongOrders() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Pedido SAP</th><th>Fecha pedido</th><th>Referencias</th><th className="num">Unidades</th><th>Planificado por Jiulong</th><th>Fecha solicitada</th><th>Estado</th><th>Documentos</th></tr></thead>
+              <thead><tr><th>{by('order', 'Pedido SAP')}</th><th>{by('date', 'Fecha pedido')}</th><th>{by('refs', 'Referencias')}</th><th className="num">{by('units', 'Unidades')}</th><th>{by('planned', 'Planificado por Jiulong')}</th><th>{by('due', 'Fecha solicitada')}</th><th>{by('status', 'Estado')}</th><th>Documentos</th></tr></thead>
               <tbody>
-                {list.map((g) => (
+                {sorted.map((g) => (
                   <Fragment key={g.doc_num}>
                     <tr className="clickable" onClick={() => setOpen(open === g.doc_num ? null : g.doc_num)}>
                       <td><b>{open === g.doc_num ? '▾' : '▸'} {g.doc_num}</b></td>

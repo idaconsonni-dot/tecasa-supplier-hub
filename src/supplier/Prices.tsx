@@ -5,6 +5,7 @@ import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
 import { ReferenceLink } from '../ReferenceLink';
 import { fmtDate, matches, money } from '../utils';
+import { useSort } from '../sort';
 
 type Filter = 'all' | 'missing' | 'pending';
 
@@ -23,6 +24,13 @@ export function Prices() {
     if (filter === 'pending' && !(p?.change_status === 'pending')) return false;
     return matches(q, c.item_code, c.description);
   });
+  const statusRank = (code: string) => { const p = byCode.get(code); return !p || p.current_price === null ? 0 : isRejected(p) ? 1 : p.change_status === 'pending' ? 2 : 3; };
+  const { sorted, by } = useSort(rows, {
+    ref: (c) => c.item_code,
+    desc: (c) => c.description,
+    price: (c) => byCode.get(c.item_code)?.current_price,
+    status: (c) => statusRank(c.item_code),
+  });
 
   return (
     <div className="stack">
@@ -37,10 +45,10 @@ export function Prices() {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Reference</th><th>Description</th><th>Unit price</th><th>Status</th></tr>
+                <tr><th>{by('ref', 'Reference')}</th><th>{by('desc', 'Description')}</th><th>{by('price', 'Unit price')}</th><th>{by('status', 'Status')}</th></tr>
               </thead>
               <tbody>
-                {rows.slice(0, 400).map((c) => <PriceRow key={c.item_code} item={c} price={byCode.get(c.item_code)} />)}
+                {sorted.slice(0, 400).map((c) => <PriceRow key={c.item_code} item={c} price={byCode.get(c.item_code)} />)}
               </tbody>
             </table>
             {rows.length > 400 && <p className="muted pad small">Showing 400 of {rows.length}. Use the search to find a reference.</p>}

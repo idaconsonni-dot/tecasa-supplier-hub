@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
 import { ReferenceLink } from '../ReferenceLink';
 import { fmtDate, matches, money } from '../utils';
+import { useSort } from '../sort';
 
 type F = 'pending' | 'all' | 'missing';
 
@@ -20,6 +21,16 @@ export function PriceReview() {
   const rows = store.catalog
     .filter((c) => (f === 'all' || (f === 'pending' ? isPending(c.item_code) : !byCode.has(c.item_code))) && matches(q, c.item_code, c.description))
     .sort((a, b) => Number(isPending(b.item_code)) - Number(isPending(a.item_code)));
+  const pctOf = (code: string) => { const p = byCode.get(code); return p?.previous_price && p.current_price !== null ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null; };
+  const { sorted, by } = useSort(rows, {
+    ref: (c) => c.item_code,
+    desc: (c) => c.description,
+    prev: (c) => byCode.get(c.item_code)?.previous_price,
+    cur: (c) => byCode.get(c.item_code)?.current_price,
+    pct: (c) => pctOf(c.item_code),
+    date: (c) => byCode.get(c.item_code)?.changed_at,
+    status: (c) => { const p = byCode.get(c.item_code); return !p ? 4 : isPending(c.item_code) ? 0 : p.review_decision === 'rejected' ? 1 : p.review_decision === 'accepted' ? 2 : 3; },
+  });
 
   return (
     <div className="stack">
@@ -33,9 +44,9 @@ export function PriceReview() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Referencia</th><th>Descripción</th><th className="num">Anterior</th><th className="num">Actual / propuesto</th><th>Cambio</th><th>Fecha</th><th>Decisión</th></tr></thead>
+              <thead><tr><th>{by('ref', 'Referencia')}</th><th>{by('desc', 'Descripción')}</th><th className="num">{by('prev', 'Anterior')}</th><th className="num">{by('cur', 'Actual / propuesto')}</th><th>{by('pct', 'Cambio')}</th><th>{by('date', 'Fecha')}</th><th>{by('status', 'Decisión')}</th></tr></thead>
               <tbody>
-                {rows.slice(0, 400).map((c) => {
+                {sorted.slice(0, 400).map((c) => {
                   const p = byCode.get(c.item_code);
                   const pct = p?.previous_price && p.current_price !== null ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null;
                   return (

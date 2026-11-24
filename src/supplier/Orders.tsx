@@ -10,6 +10,7 @@ import { CreateShipmentModal } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
+import { SortSelect, useSort } from '../sort';
 
 type View = 'plan' | 'ship' | 'all';
 const SOON_DAYS = 14;
@@ -41,8 +42,24 @@ export function Orders() {
     if (view === 'plan') return state.remaining > 0;
     return true;
   });
-  const groups = groupByPo(shown);
-  const shipShown = toShip.filter(({ state }) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
+  const grouped = groupByPo(shown);
+  const groupSort = useSort(grouped, {
+    due: (g) => g.first,
+    orderDate: (g) => g.lines[0]?.line.order_date,
+    order: (g) => g.doc_num,
+    missing: (g) => -g.lines.filter((state) => state.remaining > 0).length,
+  }, { key: 'due', dir: 1 });
+  const groups = groupSort.sorted;
+  const shipFiltered = toShip.filter(({ state }) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
+  const shipSort = useSort(shipFiltered, {
+    order: (x) => x.plan.sap_po_number ?? x.state.line.doc_num,
+    ref: (x) => x.state.line.item_code,
+    units: (x) => x.plan.planned_quantity,
+    date: (x) => x.plan.planned_ready_date,
+    status: (x) => (store.dateRequests.some((r) => r.plan_id === x.plan.id && r.status === 'pending') ? 1 : x.plan.planned_ready_date < today() ? 0 : 2),
+  }, { key: 'date', dir: 1 });
+  const shipShown = shipSort.sorted;
+  const sectioned = shipSort.sort?.key === 'date' && shipSort.sort.dir === 1;
   const chosen = toShip.filter(({ plan }) => selected.has(plan.id)).map(({ plan }) => plan);
   const shipIds = shipShown.map(({ plan }) => plan.id);
   const allSelected = shipIds.length > 0 && shipIds.every((id) => selected.has(id));
@@ -66,7 +83,10 @@ export function Orders() {
           <button className={view === 'ship' ? 'active' : ''} onClick={() => setView('ship')}>2 · Ship goods <b>{toShip.length}</b></button>
           <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}>Overview <b>{states.length}</b></button>
         </div>
-        <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
+        <div className="row-actions">
+          {view !== 'ship' && <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['due', 'TECASA requested date'], ['orderDate', 'Order date'], ['order', 'Order number'], ['missing', 'Most to confirm']]} />}
+          <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
+        </div>
       </div>
 
       <p className="flow-hint">
@@ -88,11 +108,12 @@ export function Orders() {
               </div>
             </div>
             <div className="ship-table">
-              <div className="ship-row ship-head"><span /><span>Order</span><span>Reference</span><span className="num">Units</span><span>Ready date</span><span>Status</span><span /></div>
+              <div className="ship-row ship-head"><span /><span>{shipSort.by('order', 'Order')}</span><span>{shipSort.by('ref', 'Reference')}</span><span className="num">{shipSort.by('units', 'Units')}</span><span>{shipSort.by('date', 'Ready date')}</span><span>{shipSort.by('status', 'Status')}</span><span /></div>
               {(() => {
                 const soonLimit = addDaysIso(today(), SOON_DAYS);
                 const soon = shipShown.filter(({ plan }) => plan.planned_ready_date <= soonLimit);
                 const later = shipShown.filter(({ plan }) => plan.planned_ready_date > soonLimit);
+                if (!sectioned) return shipShown.map((item) => <ShipRow key={item.plan.id} item={item} checked={selected.has(item.plan.id)} onToggle={(on) => toggle([item.plan.id], on)} />);
                 const row = (item: ShipItem) => <ShipRow key={item.plan.id} item={item} checked={selected.has(item.plan.id)} onToggle={(on) => toggle([item.plan.id], on)} />;
                 return (
                   <>
