@@ -62,15 +62,15 @@ export function Orders() {
         <div className="seg production-tabs">
           <button className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')}>1 · Confirm dates <b>{incomplete.length}</b></button>
           <button className={view === 'ship' ? 'active' : ''} onClick={() => setView('ship')}>2 · Ship goods <b>{toShip.length}</b></button>
-          <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}>All articles <b>{states.length}</b></button>
+          <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}>Overview <b>{states.length}</b></button>
         </div>
         <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
       </div>
 
       <p className="flow-hint">
         {view === 'plan' && 'Give each article a ready date. Once confirmed, it moves to “2 · Ship goods”.'}
-        {view === 'ship' && 'When goods leave the factory: tick them, then create the shipment with the invoice number.'}
-        {view === 'all' && 'Every open article with its dates and shipment status.'}
+        {view === 'ship' && 'When goods leave the factory: tick them and create the shipment. Not ready on the date? Use “Change date” and TECASA will approve it.'}
+        {view === 'all' && 'Overview of every open article: its dates, what is still to confirm and what is already shipped. Nothing to do here.'}
       </p>
 
       {view === 'ship' ? (
@@ -152,7 +152,7 @@ function ShipRow({ item, checked, onToggle }: { item: ShipItem; checked: boolean
       <span>{pending
         ? <span className="badge warn">{pending.kind === 'initial' ? 'Waiting for TECASA' : 'New date requested: ' + fmtDate(pending.requested_date)}</span>
         : late ? <span className="badge bad">Date passed</span> : <span className="badge ok">Confirmed</span>}</span>
-      <span>{!store.readOnly && !pending && late && <button className="mini-link" onClick={(e) => { e.preventDefault(); changeDate(); }}>Not ready? New date</button>}</span>
+      <span>{!store.readOnly && !pending && <button className={'mini-link' + (late ? ' strong' : '')} onClick={(e) => { e.preventDefault(); changeDate(); }}>{late ? 'Not ready? New date' : 'Change date'}</button>}</span>
     </label>
   );
 }

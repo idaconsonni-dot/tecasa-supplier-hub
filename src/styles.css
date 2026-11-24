@@ -701,3 +701,4 @@ body { background: #f6f8fa; }
 .ship-ref { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ship-row .num { text-align: right; }
 @media (max-width: 800px) { .ship-row { grid-template-columns: 26px 1fr 1fr; } .ship-head { display: none; } }
+.mini-link.strong { font-weight: 750; color: var(--bad); }
