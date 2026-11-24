@@ -35,7 +35,7 @@ export function Home({ go }: { go: (r: string) => void }) {
     { key: 'rp', label: 'Prices not accepted by TECASA', n: rejectedPrices.length, text: 'Propose a new price', tone: 'bad', go: () => go('prices') },
     { key: 'late', label: 'Late', n: overdueNoDate.length + shouldBeReady.length, text: [overdueNoDate.length ? `${fmt(overdueNoDate.length)} past the requested date without a ready date` : '', shouldBeReady.length ? `${fmt(shouldBeReady.length)} past the ready date, not shipped` : ''].filter(Boolean).join(' · '), tone: 'bad', go: openOrders(shouldBeReady.length && !overdueNoDate.length ? 'ship' : 'plan') },
     { key: 'tc', label: 'Articles to confirm', n: toConfirm.length, text: 'Accept the requested date or propose another', tone: 'warn', go: openOrders('plan') },
-    { key: 'nc', label: 'Order confirmations missing', n: noConfirmation.length, text: 'Upload your order confirmation / proforma invoice', tone: 'warn', go: () => go('documents') },
+    { key: 'nc', label: 'Order confirmations missing', n: noConfirmation.length, text: 'Upload your order confirmation / proforma invoice', tone: 'warn', go: openOrders('all') },
     { key: 'sd', label: 'Shipments missing documents', n: docsMissing.length, text: 'Upload the Commercial Invoice and Packing List', tone: 'warn', go: () => go('shipments') },
   ];
   const todo = cards.filter((c) => c.n > 0);

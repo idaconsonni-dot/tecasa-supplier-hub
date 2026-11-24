@@ -4,7 +4,7 @@ import { groupByPo, lineStates, type LineState } from '../calc';
 import { useStore } from '../store';
 import type { Plan, PoLine } from '../types';
 import { ActionButton, Search, useToast } from '../ui';
-import { daysBetween, fmt, fmtDate, lineKey, matches, today } from '../utils';
+import { AUTO_ACCEPT_DAYS, daysBetween, fmt, fmtDate, lineKey, matches, needsApproval, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { CreateShipmentModal } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
@@ -42,12 +42,14 @@ export function Orders() {
     if (view === 'plan') return state.remaining > 0;
     return true;
   });
+  const hasConf = (doc: number) => store.confirmations.some((c) => c.sap_po_number === doc);
   const grouped = groupByPo(shown);
   const groupSort = useSort(grouped, {
     due: (g) => g.first,
     orderDate: (g) => g.lines[0]?.line.order_date,
     order: (g) => g.doc_num,
     missing: (g) => -g.lines.filter((state) => state.remaining > 0).length,
+    conf: (g) => (hasConf(g.doc_num) ? 1 : 0),
   }, { key: 'due', dir: 1 });
   const groups = groupSort.sorted;
   const shipFiltered = toShip.filter(({ state }) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
@@ -84,13 +86,13 @@ export function Orders() {
           <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}>Overview <b>{states.length}</b></button>
         </div>
         <div className="row-actions">
-          {view !== 'ship' && <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['due', 'TECASA requested date'], ['orderDate', 'Order date'], ['order', 'Order number'], ['missing', 'Most to confirm']]} />}
+          {view !== 'ship' && <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['due', 'TECASA requested date'], ['orderDate', 'Order date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />}
           <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
         </div>
       </div>
 
       <p className="flow-hint">
-        {view === 'plan' && 'Give each article a ready date. Once confirmed, it moves to “2 · Ship goods”.'}
+        {view === 'plan' && 'Confirm the whole order with one date, or change single articles on their line. Up to 7 days after TECASA’s date is accepted automatically; later dates need TECASA’s approval.'}
         {view === 'ship' && 'When goods leave the factory: tick them and create the shipment. Not ready on the date? Use “Change date” and TECASA will approve it.'}
         {view === 'all' && 'Overview of every open article: its dates, what is still to confirm and what is already shipped. Nothing to do here.'}
       </p>
@@ -142,12 +144,13 @@ export function Orders() {
                   <span className="order-main"><b>Order {group.doc_num}</b><small>{group.lines.length} {group.lines.length === 1 ? 'article' : 'articles'} · {fmt(group.quantity)} units</small></span>
                   <span className="order-date"><small>Order date</small><b>{group.lines[0]?.line.order_date ? fmtDate(group.lines[0].line.order_date) : 'Pending SAP sync'}</b></span>
                   <span className="order-date"><small>TECASA requested date</small><b className={group.pastDue ? 'st-bad' : ''}>{fmtDate(group.first)}</b></span>
+                  <span className={'order-conf ' + (hasConf(group.doc_num) ? 'ok' : 'warn')}>{hasConf(group.doc_num) ? '✓ Confirmation uploaded' : 'Confirmation missing'}</span>
                   <span className={'order-status ' + (missing ? 'warn' : 'ok')}>{missing ? missing + ' awaiting confirmation' + (partial ? ' · ' + partial + ' partial' : '') : '✓ Fully planned'}</span>
                 </button>
                 {open && (
                   <div className="production-order-body">
                     <div className="order-secondary">
-                      {view === 'plan' && <AcceptAll states={group.lines.filter((state) => state.remaining > 0)} />}
+                      <OrderConfirm key={group.doc_num + ':' + group.lines.filter((state) => state.remaining > 0).length} states={group.lines} />
                       <OrderDocs poNumber={group.doc_num} />
                     </div>
                     {view === 'plan' && <div className="pl-head"><span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span className="num">To confirm</span><span>Ready date</span><span /></div>}
@@ -177,7 +180,7 @@ function ShipRow({ item, checked, onToggle }: { item: ShipItem; checked: boolean
     if (!next || next === plan.planned_ready_date) return;
     if (next < today()) return toast('Choose today or a future date.', 'error');
     const result = await store.requestPlanDateChange(plan, next);
-    toast(result.ok ? 'New date sent. TECASA will approve or reject it.' : result.error, result.ok ? 'ok' : 'error');
+    toast(result.ok ? (needsApproval(state.line.due_date, next) ? 'New date sent. TECASA will approve or reject it.' : 'Date changed.') : result.error, result.ok ? 'ok' : 'error');
   };
   return (
     <label className={'ship-row ' + (checked ? 'selected' : '') + (late ? ' late' : '')}>
@@ -194,23 +197,36 @@ function ShipRow({ item, checked, onToggle }: { item: ShipItem; checked: boolean
   );
 }
 
-function AcceptAll({ states }: { states: LineState[] }) {
+/** Confirm every article of the order still without a date, with one ready date. */
+function OrderConfirm({ states }: { states: LineState[] }) {
   const store = useStore();
   const toast = useToast();
-  const todo = states.filter((state) => state.remaining > 0 && state.line.due_date && state.line.due_date >= today());
+  const todo = states.filter((state) => state.remaining > 0);
+  const dues = todo.map((state) => state.line.due_date).filter(Boolean) as string[];
+  const latestDue = dues.sort().at(-1) ?? '';
+  const sameDue = new Set(dues).size <= 1;
+  const [date, setDate] = useState(latestDue && latestDue >= today() ? latestDue : '');
   if (!todo.length || store.readOnly) return <span />;
+  const late = todo.filter((state) => needsApproval(state.line.due_date, date)).length;
+  const confirmAll = async (items: { line: PoLine; date: string; quantity: number }[]) => {
+    const result = await store.setDates(items);
+    const waiting = items.filter((item) => needsApproval(item.line.due_date, item.date)).length;
+    if (result.failed) return toast(`${result.saved} confirmed, ${result.failed} could not be saved.`, 'error');
+    toast(waiting ? `${result.saved} confirmed. ${waiting} more than ${AUTO_ACCEPT_DAYS} days after TECASA's date: sent to TECASA for approval.` : `${result.saved} ${result.saved === 1 ? 'article' : 'articles'} confirmed.`, 'ok');
+  };
   return (
-    <ActionButton
-      className="btn primary"
-      busyText="Saving…"
-      onClick={async () => {
-        if (!confirm(`Accept TECASA's requested date for all ${todo.length} ${todo.length === 1 ? 'article' : 'articles'} still to confirm in this order?`)) return;
-        const result = await store.setDates(todo.map((state) => ({ line: state.line, date: state.line.due_date!, quantity: state.remaining })));
-        toast(result.failed ? `${result.saved} accepted, ${result.failed} could not be saved.` : `${result.saved} ${result.saved === 1 ? 'date' : 'dates'} accepted.`, result.failed ? 'error' : 'ok');
-      }}
-    >
-      ✓ Accept all requested dates ({todo.length})
-    </ActionButton>
+    <div className="order-confirm">
+      <span className="order-confirm-label"><b>Confirm the whole order</b><small>{`${todo.length} ${todo.length === 1 ? 'article' : 'articles'} without a date · one date for all. Different date for one article? Change it on its line.`}</small></span>
+      <input type="date" className="pl-date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date for the whole order" />
+      <ActionButton className="btn primary" busyText="Saving…" disabled={!date} onClick={async () => {
+        if (date < today()) return toast('The ready date cannot be in the past.', 'error');
+        await confirmAll(todo.map((state) => ({ line: state.line, date, quantity: state.remaining })));
+      }}>{`✓ Confirm ${todo.length} ${todo.length === 1 ? 'article' : 'articles'}`}</ActionButton>
+      {!sameDue && dues.every((due) => due >= today()) && (
+        <ActionButton className="btn" busyText="Saving…" onClick={() => confirmAll(todo.map((state) => ({ line: state.line, date: state.line.due_date!, quantity: state.remaining })))}>Accept TECASA's dates</ActionButton>
+      )}
+      {date && late > 0 && <small className="st-warn order-confirm-note">{`${late} more than ${AUTO_ACCEPT_DAYS} days after TECASA's date → TECASA must approve`}</small>}
+    </div>
   );
 }
 
@@ -233,14 +249,15 @@ function PlanLine({ state }: { state: LineState }) {
     if (date < today()) return toast('The ready date cannot be in the past.', 'error');
     const result = await store.savePlan(state.line, qty, date);
     if (!result.ok) return toast(result.error, 'error');
-    toast(accepting || (state.line.due_date && date < state.line.due_date) ? 'Date confirmed.' : 'New date sent to TECASA for approval.', 'ok');
+    toast(needsApproval(state.line.due_date, date) ? `More than ${AUTO_ACCEPT_DAYS} days after TECASA's date: sent to TECASA for approval.` : 'Date confirmed.', 'ok');
     setDate(overdue ? '' : state.line.due_date ?? '');
   };
   const changeDate = async (plan: Plan) => {
     const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
     if (!next || next === plan.planned_ready_date) return;
+    if (next < today()) return toast('Choose today or a future date.', 'error');
     const result = await store.requestPlanDateChange(plan, next);
-    toast(result.ok ? 'Date change requested. TECASA will approve or reject it.' : result.error, result.ok ? 'ok' : 'error');
+    toast(result.ok ? (needsApproval(state.line.due_date, next) ? 'Date change sent. TECASA will approve or reject it.' : 'Date changed.') : result.error, result.ok ? 'ok' : 'error');
   };
   const remove = async (plan: Plan) => {
     if (!confirm('Remove this production date?')) return;
@@ -266,8 +283,8 @@ function PlanLine({ state }: { state: LineState }) {
           <div className="num"><input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity to confirm" /></div>
           <div><input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" /></div>
           <div>
-            <ActionButton className={'btn ' + (accepting ? 'primary' : 'warn-btn')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
-              {accepting ? 'Accept' : overdue ? 'Send date' : 'Propose date'}
+            <ActionButton className={'btn ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
+              {accepting ? 'Accept' : needsApproval(state.line.due_date, date) ? 'Propose date' : 'Confirm'}
             </ActionButton>
           </div>
         </>
