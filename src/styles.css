@@ -693,7 +693,7 @@ body { background: #f6f8fa; }
 /* Supplier step 2 · Ship goods */
 .flow-hint { margin: -4px 0 10px; color: var(--muted); font-size: 13px; }
 .ship-table { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; margin-top: 12px; }
-.ship-row { display: grid; grid-template-columns: 30px 90px minmax(180px, 1.6fr) 90px 120px minmax(150px, 1fr) 140px; gap: 10px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+.ship-row { display: grid; grid-template-columns: 30px 90px minmax(180px, 1.6fr) 90px 120px minmax(150px, 1fr) 180px; gap: 10px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 13px; }
 .ship-row:last-child { border-bottom: 0; }
 .ship-row.selected { background: var(--brand-l); }
 .ship-row.late:not(.selected) { background: #fff8f7; }
@@ -702,3 +702,8 @@ body { background: #f6f8fa; }
 .ship-row .num { text-align: right; }
 @media (max-width: 800px) { .ship-row { grid-template-columns: 26px 1fr 1fr; } .ship-head { display: none; } }
 .mini-link.strong { font-weight: 750; color: var(--bad); }
+.ship-section { padding: 8px 14px; background: #fff4e5; color: #8a5a00; font-size: 12px; font-weight: 750; border-bottom: 1px solid var(--line); }
+.ship-section.later { background: #f2f5f8; color: var(--muted); }
+.ship-section b { margin-left: 6px; }
+.ship-section-empty { padding: 10px 14px; color: var(--muted); font-size: 13px; border-bottom: 1px solid var(--line); }
+.ship-row .mini-link { white-space: nowrap; }

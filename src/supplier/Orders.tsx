@@ -4,7 +4,7 @@ import { groupByPo, lineStates, type LineState } from '../calc';
 import { useStore } from '../store';
 import type { Plan, PoLine } from '../types';
 import { ActionButton, Search, useToast } from '../ui';
-import { fmt, fmtDate, lineKey, matches, today } from '../utils';
+import { daysBetween, fmt, fmtDate, lineKey, matches, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { CreateShipmentModal } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
@@ -12,6 +12,8 @@ import { DrawingEdition } from '../DrawingEdition';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
 
 type View = 'plan' | 'ship' | 'all';
+const SOON_DAYS = 14;
+const addDaysIso = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 interface ShipItem { state: LineState; plan: Plan }
 
 export function Orders() {
@@ -87,7 +89,20 @@ export function Orders() {
             </div>
             <div className="ship-table">
               <div className="ship-row ship-head"><span /><span>Order</span><span>Reference</span><span className="num">Units</span><span>Ready date</span><span>Status</span><span /></div>
-              {shipShown.map((item) => <ShipRow key={item.plan.id} item={item} checked={selected.has(item.plan.id)} onToggle={(on) => toggle([item.plan.id], on)} />)}
+              {(() => {
+                const soonLimit = addDaysIso(today(), SOON_DAYS);
+                const soon = shipShown.filter(({ plan }) => plan.planned_ready_date <= soonLimit);
+                const later = shipShown.filter(({ plan }) => plan.planned_ready_date > soonLimit);
+                const row = (item: ShipItem) => <ShipRow key={item.plan.id} item={item} checked={selected.has(item.plan.id)} onToggle={(on) => toggle([item.plan.id], on)} />;
+                return (
+                  <>
+                    <div className="ship-section">{`Due now · ready date in the next ${SOON_DAYS} days or already passed`}<b>{soon.length}</b></div>
+                    {soon.length ? soon.map(row) : <div className="ship-section-empty">{`Nothing due in the next ${SOON_DAYS} days.`}</div>}
+                    {later.length > 0 && <div className="ship-section later">{'Later · ready ahead of time? You can ship it early too'}<b>{later.length}</b></div>}
+                    {later.map(row)}
+                  </>
+                );
+              })()}
             </div>
           </>
         )
@@ -135,6 +150,7 @@ function ShipRow({ item, checked, onToggle }: { item: ShipItem; checked: boolean
   const { state, plan } = item;
   const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
   const late = plan.planned_ready_date < today();
+  const days = daysBetween(today(), plan.planned_ready_date);
   const changeDate = async () => {
     const next = prompt('Enter the new ready date (YYYY-MM-DD):', today());
     if (!next || next === plan.planned_ready_date) return;
@@ -151,7 +167,7 @@ function ShipRow({ item, checked, onToggle }: { item: ShipItem; checked: boolean
       <span><b className={late ? 'st-bad' : ''}>{fmtDate(plan.planned_ready_date)}</b></span>
       <span>{pending
         ? <span className="badge warn">{pending.kind === 'initial' ? 'Waiting for TECASA' : 'New date requested: ' + fmtDate(pending.requested_date)}</span>
-        : late ? <span className="badge bad">Date passed</span> : <span className="badge ok">Confirmed</span>}</span>
+        : late ? <span className="badge bad">Date passed</span> : <span className={'badge ' + (days <= SOON_DAYS ? 'warn' : 'ok')}>{days === 0 ? 'Due today' : `In ${days} ${days === 1 ? 'day' : 'days'}`}</span>}</span>
       <span>{!store.readOnly && !pending && <button className={'mini-link' + (late ? ' strong' : '')} onClick={(e) => { e.preventDefault(); changeDate(); }}>{late ? 'Not ready? New date' : 'Change date'}</button>}</span>
     </label>
   );
