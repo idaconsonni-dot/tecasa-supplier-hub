@@ -9,7 +9,7 @@ import { OrderDocuments } from '../OrderDocuments';
 
 export const supplierRoutes: RouteDef[] = [
   { id: 'home', icon: '⌂', label: 'Home', title: 'Home', sub: 'What needs your attention today.' },
-  { id: 'orders', icon: '≡', label: 'Production', title: 'Production', sub: "Accept TECASA's requested ready date or propose another. A reference stays here until its full quantity is confirmed." },
+  { id: 'orders', icon: '≡', label: 'Production', title: 'Production', sub: "Two steps: 1 · confirm the ready date of each article, 2 · when goods leave, tick them and create the shipment." },
   { id: 'prices', icon: '€', label: 'Prices', title: 'Prices', sub: 'Request a price change. TECASA must approve it before it becomes valid.' },
   { id: 'documents', icon: '▤', label: 'Order documents', title: 'Order documents', sub: 'TECASA purchase orders and your order confirmations, together in one place.' },
   { id: 'shipments', icon: '◇', label: 'Shipments', title: 'Shipments', sub: 'Confirm what is shipping, the departure date, invoice number, Invoice and Packing List.' },

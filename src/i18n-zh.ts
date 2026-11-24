@@ -61,8 +61,8 @@ export const ZH: Record<string, string> = {
   'Preview only — changes are disabled.': '仅供预览 — 不能修改。',
 
   // Page headers
-  "Accept TECASA's requested ready date or propose another. A reference stays here until its full quantity is confirmed.":
-    '接受 TECASA 要求的完成日期，或提出其他日期。产品在全部数量确认前会一直显示在这里。',
+  "Two steps: 1 · confirm the ready date of each article, 2 · when goods leave, tick them and create the shipment.":
+    '两个步骤：1 · 确认每个物料的完成日期，2 · 货物出厂时勾选并创建发货。',
   'Request a price change. TECASA must approve it before it becomes valid.': '申请修改价格。价格须经 TECASA 批准后才生效。',
   'TECASA purchase orders and your order confirmations, together in one place.': 'TECASA 采购订单和您的订单确认，集中在一处。',
   'Enter the departure date and invoice number, then attach the Invoice and Packing List. TECASA completes the transport details.':
@@ -70,6 +70,20 @@ export const ZH: Record<string, string> = {
   'Upload the Commercial Invoice and Packing List of each shipment.': '请上传每批货物的商业发票和装箱单。',
 
   // Production
+  '1 · Confirm dates': '1 · 确认日期',
+  '2 · Ship goods': '2 · 发货',
+  'Give each article a ready date. Once confirmed, it moves to “2 · Ship goods”.': '为每个物料填写完成日期。确认后会移到“2 · 发货”。',
+  'When goods leave the factory: tick them, then create the shipment with the invoice number.': '货物出厂时：勾选货物，然后填写发票号创建发货。',
+  'Every open article with its dates and shipment status.': '所有未完成物料及其日期和发货状态。',
+  'Tick the goods leaving in this shipment': '勾选本次发货的货物',
+  'Different orders can go in the same shipment.': '不同订单可以合并在同一次发货中。',
+  'Date passed': '日期已过',
+  'Not ready? New date': '未完成？新日期',
+  'Nothing waiting to ship. Confirm dates first in “1 · Confirm dates”.': '没有待发货的货物。请先在“1 · 确认日期”中确认日期。',
+  'Every article has a date. Go to “2 · Ship goods” when goods are ready.': '所有物料都有日期。货物完成后请到“2 · 发货”。',
+  'Choose today or a future date.': '请选择今天或之后的日期。',
+  'New date sent. TECASA will approve or reject it.': '新日期已发送。TECASA 将批准或拒绝。',
+  'date passed · not shipped': '日期已过 · 未发货',
   'To confirm': '待确认',
   'Should be ready': '应已完成',
   'Ready to ship': '可发货',
@@ -253,9 +267,9 @@ export const ZH: Record<string, string> = {
 
 const n = (s: string) => s; // numbers stay as they are
 export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/^([\d,]+) past the requested date without a ready date · ([\d,]+) should already be ready$/, (m) => `${m[1]} 个已过要求日期且没有完成日期 · ${m[2]} 个应已完成`],
+  [/^([\d,]+) past the requested date without a ready date · ([\d,]+) past the ready date, not shipped$/, (m) => `${m[1]} 个已过要求日期且没有完成日期 · ${m[2]} 个已过完成日期但未发货`],
   [/^([\d,]+) past the requested date without a ready date$/, (m) => `${m[1]} 个已过要求日期且没有完成日期`],
-  [/^([\d,]+) should already be ready$/, (m) => `${m[1]} 个应已完成`],
+  [/^([\d,]+) past the ready date, not shipped$/, (m) => `${m[1]} 个已过完成日期但未发货`],
   [/^([\d,]+) price$/, (m) => `${m[1]} 个价格`],
   [/^([\d,]+) ready date$/, (m) => `${m[1]} 个完成日期`],
   [/^([\d,]+) ready dates$/, (m) => `${m[1]} 个完成日期`],

@@ -11,20 +11,23 @@ import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
 
-type View = 'plan' | 'should' | 'ready' | 'all';
+type View = 'plan' | 'ship' | 'all';
+interface ShipItem { state: LineState; plan: Plan }
 
 export function Orders() {
   const store = useStore();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const incomplete = states.filter((s) => s.remaining > 0);
-  const should = states.flatMap((state) => state.batches.filter((plan) => plan.status === 'planned' && plan.planned_ready_date <= today()).map((plan) => ({ state, plan })));
-  const ready = states.flatMap((state) => state.batches.filter((plan) => plan.status === 'ready').map((plan) => ({ state, plan })));
+  // Step 2: every confirmed batch that is not in a shipment yet, earliest date first
+  const toShip: ShipItem[] = states
+    .flatMap((state) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready').map((plan) => ({ state, plan })))
+    .sort((a, b) => a.plan.planned_ready_date.localeCompare(b.plan.planned_ready_date) || a.state.line.item_code.localeCompare(b.state.line.item_code));
   const [view, setView] = useState<View>(() => {
     // The Home page can open a specific list
     const wanted = sessionStorage.getItem('orders-view') as View | null;
     sessionStorage.removeItem('orders-view');
-    if (wanted) return wanted;
-    return incomplete.length ? 'plan' : should.length ? 'should' : ready.length ? 'ready' : 'all';
+    if (wanted === 'plan' || wanted === 'ship' || wanted === 'all') return wanted;
+    return incomplete.length ? 'plan' : toShip.length ? 'ship' : 'all';
   });
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState<number | null>(null);
@@ -34,14 +37,13 @@ export function Orders() {
   const shown = states.filter((state) => {
     if (!matches(query, state.line.doc_num, state.line.item_code, state.line.description)) return false;
     if (view === 'plan') return state.remaining > 0;
-    if (view === 'should') return state.batches.some((plan) => plan.status === 'planned' && plan.planned_ready_date <= today());
-    if (view === 'ready') return state.batches.some((plan) => plan.status === 'ready');
     return true;
   });
   const groups = groupByPo(shown);
-  const chosen = ready.filter(({ plan }) => selected.has(plan.id)).map(({ plan }) => plan);
-  const readyIds = ready.filter(({ state }) => matches(query, state.line.doc_num, state.line.item_code, state.line.description)).map(({ plan }) => plan.id);
-  const allSelected = readyIds.length > 0 && readyIds.every((id) => selected.has(id));
+  const shipShown = toShip.filter(({ state }) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
+  const chosen = toShip.filter(({ plan }) => selected.has(plan.id)).map(({ plan }) => plan);
+  const shipIds = shipShown.map(({ plan }) => plan.id);
+  const allSelected = shipIds.length > 0 && shipIds.every((id) => selected.has(id));
   const toggle = (ids: string[], on: boolean) => setSelected((current) => {
     const next = new Set(current);
     ids.forEach((id) => on ? next.add(id) : next.delete(id));
@@ -58,26 +60,39 @@ export function Orders() {
       )}
       <div className="production-toolbar">
         <div className="seg production-tabs">
-          <button className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')}>To confirm <b>{incomplete.length}</b></button>
-          <button className={view === 'should' ? 'active' : ''} onClick={() => setView('should')}>Should be ready <b>{should.length}</b></button>
-          <button className={view === 'ready' ? 'active' : ''} onClick={() => setView('ready')}>Ready to ship <b>{ready.length}</b></button>
+          <button className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')}>1 · Confirm dates <b>{incomplete.length}</b></button>
+          <button className={view === 'ship' ? 'active' : ''} onClick={() => setView('ship')}>2 · Ship goods <b>{toShip.length}</b></button>
           <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}>All articles <b>{states.length}</b></button>
         </div>
         <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
       </div>
 
-      {view === 'ready' && readyIds.length > 0 && (
-        <div className="ready-actions">
-          <div><b>{chosen.length ? chosen.length + ' batches selected' : 'Select the goods included in this shipment'}</b><small>Different SAP orders can be combined in one shipment.</small></div>
-          <div className="row-actions">
-            <button className="btn" onClick={() => toggle(readyIds, !allSelected)}>{allSelected ? 'Clear selection' : 'Select all (' + readyIds.length + ')'}</button>
-            <button className="btn primary" disabled={!chosen.length || store.readOnly} onClick={() => setShipOpen(true)}>Create shipment ({chosen.length}) →</button>
-          </div>
-        </div>
-      )}
+      <p className="flow-hint">
+        {view === 'plan' && 'Give each article a ready date. Once confirmed, it moves to “2 · Ship goods”.'}
+        {view === 'ship' && 'When goods leave the factory: tick them, then create the shipment with the invoice number.'}
+        {view === 'all' && 'Every open article with its dates and shipment status.'}
+      </p>
 
-      {groups.length === 0 ? (
-        <div className="production-empty"><span>✓</span><b>{view === 'plan' ? 'Every article is confirmed.' : view === 'should' ? 'Nothing is waiting for a readiness check.' : view === 'ready' ? 'Nothing has been confirmed ready to ship.' : 'Nothing found.'}</b></div>
+      {view === 'ship' ? (
+        shipShown.length === 0 ? (
+          <div className="production-empty"><span>✓</span><b>{toShip.length ? 'Nothing found.' : 'Nothing waiting to ship. Confirm dates first in “1 · Confirm dates”.'}</b></div>
+        ) : (
+          <>
+            <div className="ready-actions">
+              <div><b>{chosen.length ? chosen.length + ' selected · ' + fmt(chosen.reduce((sum, plan) => sum + plan.planned_quantity, 0)) + ' units' : 'Tick the goods leaving in this shipment'}</b><small>Different orders can go in the same shipment.</small></div>
+              <div className="row-actions">
+                <button className="btn" onClick={() => toggle(shipIds, !allSelected)}>{allSelected ? 'Clear selection' : 'Select all (' + shipIds.length + ')'}</button>
+                <button className="btn primary" disabled={!chosen.length || store.readOnly} onClick={() => setShipOpen(true)}>Create shipment ({chosen.length}) →</button>
+              </div>
+            </div>
+            <div className="ship-table">
+              <div className="ship-row ship-head"><span /><span>Order</span><span>Reference</span><span className="num">Units</span><span>Ready date</span><span>Status</span><span /></div>
+              {shipShown.map((item) => <ShipRow key={item.plan.id} item={item} checked={selected.has(item.plan.id)} onToggle={(on) => toggle([item.plan.id], on)} />)}
+            </div>
+          </>
+        )
+      ) : groups.length === 0 ? (
+        <div className="production-empty"><span>✓</span><b>{view === 'plan' ? 'Every article has a date. Go to “2 · Ship goods” when goods are ready.' : 'Nothing found.'}</b></div>
       ) : (
         <div className="order-card-list">
           {groups.map((group, index) => {
@@ -100,11 +115,7 @@ export function Orders() {
                       <OrderDocs poNumber={group.doc_num} />
                     </div>
                     {view === 'plan' && <div className="pl-head"><span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span className="num">To confirm</span><span>Ready date</span><span /></div>}
-                    {group.lines.map((state) => view === 'ready'
-                      ? <ReadyLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} selected={selected} onToggle={(id, on) => toggle([id], on)} />
-                      : view === 'should'
-                        ? <ShouldLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />
-                        : <PlanLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />)}
+                    {group.lines.map((state) => <PlanLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />)}
                   </div>
                 )}
               </section>
@@ -114,6 +125,35 @@ export function Orders() {
       )}
       {shipOpen && <CreateShipmentModal plans={chosen} onClose={() => setShipOpen(false)} onDone={() => { setSelected(new Set()); setShipOpen(false); window.location.hash = '/shipments'; }} />}
     </div>
+  );
+}
+
+/** One confirmed batch waiting to ship. Late batches can get a new date. */
+function ShipRow({ item, checked, onToggle }: { item: ShipItem; checked: boolean; onToggle: (on: boolean) => void }) {
+  const store = useStore();
+  const toast = useToast();
+  const { state, plan } = item;
+  const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
+  const late = plan.planned_ready_date < today();
+  const changeDate = async () => {
+    const next = prompt('Enter the new ready date (YYYY-MM-DD):', today());
+    if (!next || next === plan.planned_ready_date) return;
+    if (next < today()) return toast('Choose today or a future date.', 'error');
+    const result = await store.requestPlanDateChange(plan, next);
+    toast(result.ok ? 'New date sent. TECASA will approve or reject it.' : result.error, result.ok ? 'ok' : 'error');
+  };
+  return (
+    <label className={'ship-row ' + (checked ? 'selected' : '') + (late ? ' late' : '')}>
+      <input type="checkbox" checked={checked} disabled={store.readOnly} onChange={(e) => onToggle(e.target.checked)} />
+      <span>{plan.sap_po_number ?? state.line.doc_num}</span>
+      <span className="ship-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /></span>
+      <span className="num"><b>{fmt(plan.planned_quantity)}</b></span>
+      <span><b className={late ? 'st-bad' : ''}>{fmtDate(plan.planned_ready_date)}</b></span>
+      <span>{pending
+        ? <span className="badge warn">{pending.kind === 'initial' ? 'Waiting for TECASA' : 'New date requested: ' + fmtDate(pending.requested_date)}</span>
+        : late ? <span className="badge bad">Date passed</span> : <span className="badge ok">Confirmed</span>}</span>
+      <span>{!store.readOnly && !pending && late && <button className="mini-link" onClick={(e) => { e.preventDefault(); changeDate(); }}>Not ready? New date</button>}</span>
+    </label>
   );
 }
 
@@ -203,7 +243,7 @@ function PlanLine({ state }: { state: LineState }) {
             const changes = store.planChanges.filter((change) => change.plan_id === plan.id);
             const lastRequest = store.dateRequests.filter((request) => request.plan_id === plan.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
             const rejected = lastRequest?.status === 'rejected' ? lastRequest : null;
-            const label = pendingRequest ? (pendingRequest.kind === 'initial' ? 'waiting for TECASA approval' : `change requested → ${fmtDate(pendingRequest.requested_date)}`) : rejected ? `TECASA did not accept ${fmtDate(rejected.requested_date)}` : plan.status === 'ready' ? 'ready to ship' : plan.status === 'planned' ? (plan.planned_ready_date <= today() ? 'should be ready' : 'confirmed') : 'in shipment';
+            const label = pendingRequest ? (pendingRequest.kind === 'initial' ? 'waiting for TECASA approval' : `change requested → ${fmtDate(pendingRequest.requested_date)}`) : rejected ? `TECASA did not accept ${fmtDate(rejected.requested_date)}` : plan.status === 'planned' || plan.status === 'ready' ? (plan.planned_ready_date < today() ? 'date passed · not shipped' : 'confirmed') : 'in shipment';
             return (
               <span className={'pl-chip ' + (pendingRequest ? 'warn' : rejected ? 'bad' : plan.status === 'planned' ? 'ok' : 'info')} key={plan.id}>
                 <b>{fmt(plan.planned_quantity)}</b> · {fmtDate(plan.planned_ready_date)} <em>{label}</em>
@@ -220,58 +260,6 @@ function PlanLine({ state }: { state: LineState }) {
         </div>
       )}
     </div>
-  );
-}
-
-function ShouldLine({ state }: { state: LineState }) {
-  const store = useStore();
-  const toast = useToast();
-  const plans = state.batches.filter((plan) => plan.status === 'planned' && plan.planned_ready_date <= today());
-  const delay = async (plan: Plan) => {
-    const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
-    if (!next || next === plan.planned_ready_date) return;
-    if (next <= today()) return toast('Choose a future date.', 'error');
-    const result = await store.requestPlanDateChange(plan, next);
-    toast(result.ok ? 'New date requested. TECASA will approve or reject it.' : result.error, result.ok ? 'ok' : 'error');
-  };
-  const confirmReady = async (plan: Plan) => {
-    const result = await store.markPlanReady(plan.id);
-    toast(result.ok ? 'Confirmed ready to ship.' : result.error, result.ok ? 'ok' : 'error');
-  };
-  if (!plans.length) return null;
-  return (
-    <article className="ready-line should-line">
-      <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /><small>{state.line.description}</small></div>
-      <div className="ready-batches">{plans.map((plan) => {
-        const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
-        return (
-          <div className="ready-batch should-ready-batch" key={plan.id}>
-            <span><small>Quantity</small><b>{fmt(plan.planned_quantity)}</b></span>
-            <span><small>Committed date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
-            <span className="badge warn">{pending ? `Change requested: ${fmtDate(pending.requested_date)}` : 'Should be ready'}</span>
-            {!store.readOnly && <span className="row-actions"><ActionButton className="btn primary" busyText="Saving…" onClick={() => confirmReady(plan)}>Ready now</ActionButton><button className="btn" disabled={Boolean(pending)} onClick={() => delay(plan)}>{pending ? 'Waiting for TECASA' : 'Delay date'}</button></span>}
-          </div>
-        );
-      })}</div>
-    </article>
-  );
-}
-
-function ReadyLine({ state, selected, onToggle }: { state: LineState; selected: Set<string>; onToggle: (id: string, on: boolean) => void }) {
-  const plans = state.batches.filter((plan) => plan.status === 'ready');
-  if (!plans.length) return null;
-  return (
-    <article className="ready-line">
-      <div className="production-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /><small>{state.line.description}</small></div>
-      <div className="ready-batches">{plans.map((plan) => (
-        <label className={'ready-batch ' + (selected.has(plan.id) ? 'selected' : '')} key={plan.id}>
-          <input type="checkbox" checked={selected.has(plan.id)} onChange={(e) => onToggle(plan.id, e.target.checked)} />
-          <span><small>Quantity</small><b>{fmt(plan.planned_quantity)}</b></span>
-          <span><small>Ready date</small><b>{fmtDate(plan.planned_ready_date)}</b></span>
-          <span className="badge ok">Ready</span>
-        </label>
-      ))}</div>
-    </article>
   );
 }
 
