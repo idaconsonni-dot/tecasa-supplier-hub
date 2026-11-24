@@ -146,7 +146,7 @@ function ShipRow({ item, checked, onToggle }: { item: ShipItem; checked: boolean
     <label className={'ship-row ' + (checked ? 'selected' : '') + (late ? ' late' : '')}>
       <input type="checkbox" checked={checked} disabled={store.readOnly} onChange={(e) => onToggle(e.target.checked)} />
       <span>{plan.sap_po_number ?? state.line.doc_num}</span>
-      <span className="ship-ref"><b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /></span>
+      <span className="ship-ref"><b title={state.line.description ?? ''}><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /></span>
       <span className="num"><b>{fmt(plan.planned_quantity)}</b></span>
       <span><b className={late ? 'st-bad' : ''}>{fmtDate(plan.planned_ready_date)}</b></span>
       <span>{pending
@@ -214,9 +214,8 @@ function PlanLine({ state }: { state: LineState }) {
   return (
     <div className={'pl-row ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
       <div className="pl-ref">
-        <b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
+        <b title={state.line.description ?? ''}><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
         <DrawingEdition value={state.line.drawing_edition} />
-        <small title={state.line.description ?? ''}>{state.line.description}</small>
         {!done && lastRejected && <span className="rejected-note compact">✕ TECASA did not accept {fmtDate(lastRejected.requested_date)} — please enter a new date</span>}
         {!done && overdue && !lastRejected && <span className="overdue-note">Requested date has passed — please enter the real ready date</span>}
       </div>
