@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { supabase } from './supabase';
 import { StoreProvider, useStore } from './store';
 import type { Profile } from './types';
+import { LangProvider, useLang } from './i18n';
 import { ActionButton, Modal, useToast } from './ui';
 import { fmtDateTime } from './utils';
 import { SupplierApp, navCountsSupplier, supplierRoutes } from './supplier/SupplierApp';
@@ -117,6 +118,7 @@ function Shell({ session, onSignOut }: { session: NonNullable<Session>; onSignOu
   const asSupplier = !internal || preview;
   return (
     <StoreProvider profile={session.profile} demo={session.demo} readOnly={internal && preview}>
+      <LangProvider active={asSupplier}>
       <Layout
         asSupplier={asSupplier}
         internal={internal}
@@ -124,6 +126,7 @@ function Shell({ session, onSignOut }: { session: NonNullable<Session>; onSignOu
         togglePreview={() => { setPreview((p) => !p); window.location.hash = ''; }}
         onSignOut={onSignOut}
       />
+      </LangProvider>
     </StoreProvider>
   );
 }
@@ -154,6 +157,7 @@ function Layout({ asSupplier, internal, preview, togglePreview, onSignOut }: { a
           ))}
         </nav>
         <div className="top-right">
+          {asSupplier && <LangSwitch />}
           <span className="sync-info" title={es ? 'Última actualización de SAP' : 'Last SAP update'}>
             <span className={`dot ${store.loading ? 'busy' : ''}`} />
             {store.demo ? 'Demo' : fmtDateTime(lastSap, es ? 'es-ES' : 'en-GB')}
@@ -198,6 +202,16 @@ function Layout({ asSupplier, internal, preview, togglePreview, onSignOut }: { a
       </main>
 
       {account && <AccountDialog mode={account} es={es} onClose={() => setAccount(null)} />}
+    </div>
+  );
+}
+
+function LangSwitch() {
+  const { lang, setLang } = useLang();
+  return (
+    <div className="lang-switch" data-no-translate title="Language / 语言">
+      <button className={lang === 'en' ? 'active' : ''} onClick={() => lang !== 'en' && setLang('en')}>EN</button>
+      <button className={lang === 'zh' ? 'active' : ''} onClick={() => lang !== 'zh' && setLang('zh')}>中文</button>
     </div>
   );
 }

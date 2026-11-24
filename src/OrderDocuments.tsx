@@ -1,47 +1,78 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { groupByPo, lineStates } from './calc';
+import { useT } from './i18n';
 import { OrderDocs } from './OrderDocs';
 import { ReferenceLink } from './ReferenceLink';
 import { useStore } from './store';
-import { Badge, Empty, Search } from './ui';
+import { Badge, Search } from './ui';
 import { fmtDate, matches } from './utils';
+
+const SHOWN = 3;
 
 export function OrderDocuments({ es = false, canUpload = true, canUploadPo = false }: { es?: boolean; canUpload?: boolean; canUploadPo?: boolean }) {
   const store = useStore();
+  const t = useT(es);
   const [q, setQ] = useState('');
+  const [open, setOpen] = useState<Set<number>>(new Set());
   const groups = useMemo(() => groupByPo(lineStates(store.poLines, store.plans)), [store.poLines, store.plans]);
-  const rows = groups.filter((g) => matches(q, g.doc_num, ...g.refs));
+  const hasConf = (n: number) => store.confirmations.some((c) => c.sap_po_number === n);
+  const missing = groups.filter((g) => !hasConf(g.doc_num)).length;
+  const [f, setF] = useState<'missing' | 'all'>(missing ? 'missing' : 'all');
+  const rows = groups
+    .filter((g) => (f === 'all' || !hasConf(g.doc_num)) && matches(q, g.doc_num, ...g.refs))
+    .sort((a, b) => String(b.lines[0]?.line.order_date ?? '').localeCompare(String(a.lines[0]?.line.order_date ?? '')));
+  const toggle = (n: number) => setOpen((o) => { const x = new Set(o); x.has(n) ? x.delete(n) : x.add(n); return x; });
+
   return (
-    <div className="stack">
-      <section className="documents-intro">
-        <div>
-          <span className="eyebrow">{es ? 'DOCUMENTOS DE PEDIDOS' : 'ORDER DOCUMENTS'}</span>
-          <h2>{es ? 'Pedidos y confirmaciones' : 'Orders and confirmations'}</h2>
-          <p>{es ? 'El PDF enviado a Jiulong y su confirmación quedan juntos y guardados por pedido.' : 'The TECASA purchase order and your confirmation are stored together by order.'}</p>
+    <div className="sheet-page">
+      <div className="sheet-bar">
+        <div className="seg">
+          <button className={f === 'missing' ? 'active' : ''} onClick={() => setF('missing')}>{es ? 'Falta confirmación' : t('Confirmation missing')} <b>{missing}</b></button>
+          <button className={f === 'all' ? 'active' : ''} onClick={() => setF('all')}>{es ? 'Todos' : t('All')} <b>{groups.length}</b></button>
         </div>
-        <Search value={q} onChange={setQ} placeholder={es ? 'Buscar pedido o referencia' : 'Search order or reference'} />
-      </section>
-      {rows.length === 0 ? <Empty title={es ? 'Sin pedidos' : 'No orders found'} /> : (
-        <div className="document-order-list">
-          {rows.map((g) => {
-            const conf = store.confirmations.find((c) => c.sap_po_number === g.doc_num);
-            return (
-              <section className="document-order-card" key={g.doc_num}>
-                <header>
-                  <div><small>{es ? 'PEDIDO SAP' : 'SAP ORDER'}</small><h3>{g.doc_num}</h3></div>
-                  <div><small>{es ? 'FECHA DEL PEDIDO' : 'ORDER DATE'}</small><b>{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, es ? 'es-ES' : 'en-GB') : es ? 'No disponible' : 'Not available'}</b></div>
-                  <Badge tone={conf ? 'ok' : 'warn'}>{conf ? (es ? 'Confirmación recibida' : 'Confirmation received') : (es ? 'Falta confirmación' : 'Confirmation missing')}</Badge>
-                </header>
-                <div className="document-order-body">
-                  <div className="document-references">
-                    <small>{es ? 'REFERENCIAS' : 'REFERENCES'}</small>
-                    <div>{g.refs.map((ref) => <ReferenceLink key={ref} itemCode={ref}>{ref}</ReferenceLink>)}</div>
-                  </div>
-                  <OrderDocs poNumber={g.doc_num} es={es} canUpload={canUpload} canUploadPo={canUploadPo} />
-                </div>
-              </section>
-            );
-          })}
+        <Search value={q} onChange={setQ} placeholder={es ? 'Buscar pedido o referencia' : t('Search order or reference')} />
+      </div>
+      {rows.length === 0 ? (
+        <div className="sheet-empty">{f === 'missing' && !q ? (es ? '✓ Todos los pedidos tienen confirmación.' : t('✓ All orders have a confirmation.')) : es ? 'Sin pedidos' : t('No orders found')}</div>
+      ) : (
+        <div className="sheet-wrap">
+          <table className="sheet">
+            <thead>
+              <tr>
+                <th>{es ? 'Pedido' : t('Order')}</th>
+                <th>{es ? 'Fecha pedido' : t('Order date')}</th>
+                <th>{es ? 'Referencias' : t('References')}</th>
+                <th>{es ? 'Documentos' : t('Documents')}</th>
+                <th>{es ? 'Estado' : t('Status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((g) => {
+                const expanded = open.has(g.doc_num);
+                const refs = expanded ? g.refs : g.refs.slice(0, SHOWN);
+                const more = g.refs.length - SHOWN;
+                const conf = hasConf(g.doc_num);
+                return (
+                  <Fragment key={g.doc_num}>
+                    <tr>
+                      <td><b className="doc-po">{g.doc_num}</b></td>
+                      <td>{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, es ? 'es-ES' : 'en-GB') : <span className="muted">—</span>}</td>
+                      <td className="doc-refs">
+                        {refs.map((ref, i) => <Fragment key={ref}>{i > 0 && ', '}<ReferenceLink itemCode={ref}>{ref}</ReferenceLink></Fragment>)}
+                        {more > 0 && (
+                          <button className="mini-link" onClick={() => toggle(g.doc_num)}>
+                            {expanded ? (es ? 'ver menos' : t('show less')) : es ? `+${more} más` : t('+{n} more').replace('{n}', String(more))}
+                          </button>
+                        )}
+                      </td>
+                      <td><OrderDocs poNumber={g.doc_num} es={es} canUpload={canUpload} canUploadPo={canUploadPo} /></td>
+                      <td><Badge tone={conf ? 'ok' : 'warn'}>{conf ? (es ? 'Confirmado' : t('Confirmed')) : es ? 'Falta confirmación' : t('Confirmation missing')}</Badge></td>
+                    </tr>
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

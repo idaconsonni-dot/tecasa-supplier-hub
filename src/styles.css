@@ -683,3 +683,9 @@ body { background: #f6f8fa; }
 .rejected-banner:hover { background: #f8dcd8; }
 .pl-chip.bad { background: var(--bad-l); border-color: #f2c4bf; color: var(--bad); }
 .overdue-note { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 600; color: var(--warn); background: var(--warn-l); border: 1px solid #f0cf9a; border-radius: 6px; padding: 1px 6px; }
+
+.lang-switch { display: inline-flex; background: #e9eef2; border-radius: 8px; padding: 2px; }
+.lang-switch button { border: 0; background: none; padding: 4px 9px; border-radius: 6px; font-weight: 700; font-size: 12px; color: #55636f; cursor: pointer; }
+.lang-switch button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+.home-waiting { background: var(--info-l); border: 1px solid #c4dff0; color: var(--brand-d); border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 14px; }
+.home-h { font-size: 15px; margin-bottom: 8px; }

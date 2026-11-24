@@ -2,11 +2,13 @@ import type { RouteDef } from '../App';
 import { isOpenShipment, lineStates, supplierDocsDone } from '../calc';
 import type { Data } from '../store';
 import { Orders } from './Orders';
+import { Home } from './Home';
 import { Shipments } from './Shipments';
 import { Prices } from './Prices';
 import { OrderDocuments } from '../OrderDocuments';
 
 export const supplierRoutes: RouteDef[] = [
+  { id: 'home', icon: '⌂', label: 'Home', title: 'Home', sub: 'What needs your attention today.' },
   { id: 'orders', icon: '≡', label: 'Production', title: 'Production', sub: "Accept TECASA's requested ready date or propose another. A reference stays here until its full quantity is confirmed." },
   { id: 'prices', icon: '€', label: 'Prices', title: 'Prices', sub: 'Request a price change. TECASA must approve it before it becomes valid.' },
   { id: 'documents', icon: '▤', label: 'Order documents', title: 'Order documents', sub: 'TECASA purchase orders and your order confirmations, together in one place.' },
@@ -23,7 +25,8 @@ export function navCountsSupplier(d: Data): Record<string, number> {
   };
 }
 
-export function SupplierApp({ route }: { route: string; go: (r: string) => void }) {
+export function SupplierApp({ route, go }: { route: string; go: (r: string) => void }) {
+  if (route === 'home') return <Home go={go} />;
   if (route === 'shipments') return <Shipments />;
   if (route === 'prices') return <Prices />;
   if (route === 'documents') return <OrderDocuments />;

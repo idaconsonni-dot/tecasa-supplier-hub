@@ -19,7 +19,13 @@ export function Orders() {
   const incomplete = states.filter((s) => s.remaining > 0);
   const should = states.flatMap((state) => state.batches.filter((plan) => plan.status === 'planned' && plan.planned_ready_date <= today()).map((plan) => ({ state, plan })));
   const ready = states.flatMap((state) => state.batches.filter((plan) => plan.status === 'ready').map((plan) => ({ state, plan })));
-  const [view, setView] = useState<View>(incomplete.length ? 'plan' : should.length ? 'should' : ready.length ? 'ready' : 'all');
+  const [view, setView] = useState<View>(() => {
+    // The Home page can open a specific list
+    const wanted = sessionStorage.getItem('orders-view') as View | null;
+    sessionStorage.removeItem('orders-view');
+    if (wanted) return wanted;
+    return incomplete.length ? 'plan' : should.length ? 'should' : ready.length ? 'ready' : 'all';
+  });
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
