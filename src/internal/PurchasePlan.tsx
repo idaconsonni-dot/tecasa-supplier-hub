@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { weeklyNeeds } from '../calc';
 import { useStore } from '../store';
+import { PriceEdit } from './PriceReview';
 import { Badge, Chips, Empty, useToast } from '../ui';
 import { fmt, fmtDate } from '../utils';
 
@@ -20,7 +21,7 @@ export function PurchasePlan() {
   const total = chosen.reduce((s, x) => s + (Number(q(x.code, x.suggested)) || 0), 0);
 
   const copy = async () => {
-    const lines = chosen.map((x) => `${x.code}\t${Number(q(x.code, x.suggested)) || 0}\t${priceBy.get(x.code)?.current_price ?? ''}`);
+    const lines = chosen.map((x) => `${x.code}\t${Number(q(x.code, x.suggested)) || 0}\t${(() => { const pr = priceBy.get(x.code); return pr ? (pr.change_status === 'pending' ? pr.previous_price ?? '' : pr.current_price ?? '') : ''; })()}`);
     await navigator.clipboard.writeText(lines.join('\n'));
     toast(`${chosen.length} referencias copiadas (referencia · cantidad · precio). Pégalas en SAP.`);
   };
@@ -66,7 +67,13 @@ export function PurchasePlan() {
                         <td className="num">{fmt(x.fromStock)}</td>
                         <td className="num">{x.openPo ? fmt(x.openPo) : '—'}</td>
                         <td className="num"><input className="qty" type="number" min={0} value={q(x.code, x.suggested)} onChange={(e) => setQty({ ...qty, [x.code]: e.target.value })} /></td>
-                        <td className="num">{p && p.current_price !== null ? `${fmt(p.current_price)} ${p.currency}` : <span className="muted">—</span>}{p?.change_status === 'pending' && <Badge tone="warn">nuevo</Badge>}</td>
+                        <td className="num">
+                          {p?.change_status === 'pending' ? (
+                            <span className="stack-xs" style={{ justifyItems: 'end' }}><b className="st-warn">{p.current_price} {p.currency}</b><a href="#/precios" className="mini-link">propuesto por Jiulong · revisar</a></span>
+                          ) : (
+                            <PriceEdit key={`${x.code}-${p?.current_price}-${p?.currency}`} itemCode={x.code} current={p?.current_price ?? null} currency={p?.currency ?? 'EUR'} />
+                          )}
+                        </td>
                         <td><Badge tone="warn">{fmtDate(x.firstNeed, 'es-ES')}</Badge></td>
                       </tr>
                     );

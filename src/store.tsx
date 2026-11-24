@@ -363,7 +363,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       const b = blocked();
       if (b) return b;
       const existing = data.prices.find((x) => x.item_code === itemCode);
-      const supplierId = p.supplier_id ?? existing?.supplier_id ?? data.catalog.find((c) => c.item_code === itemCode)?.supplier_id;
+      const supplierId = p.supplier_id ?? existing?.supplier_id ?? data.catalog.find((c) => c.item_code === itemCode)?.supplier_id ?? data.catalog[0]?.supplier_id;
       if (!supplierId) return fail('No se encontró el proveedor de esta referencia.');
       const payload = { supplier_id: supplierId, item_code: itemCode, current_price: price, currency, changed_by: userId };
       const { error } = existing

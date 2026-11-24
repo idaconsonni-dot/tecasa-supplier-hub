@@ -66,7 +66,7 @@ export function PriceReview() {
   );
 }
 
-function PriceEdit({ itemCode, current, currency }: { itemCode: string; current: number | null; currency: 'EUR' | 'USD' }) {
+export function PriceEdit({ itemCode, current, currency }: { itemCode: string; current: number | null; currency: 'EUR' | 'USD' }) {
   const store = useStore();
   const toast = useToast();
   const [v, setV] = useState(current === null ? '' : String(current));
