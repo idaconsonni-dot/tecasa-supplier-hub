@@ -59,7 +59,7 @@ export function JiulongOrders() {
                             <tbody>
                               {g.lines.map((s) => (
                                 <tr key={s.line.line_num}>
-                                  <td><b><ReferenceLink itemCode={s.line.item_code}>{s.line.item_code}</ReferenceLink></b> <DrawingEdition es value={s.line.drawing_edition} /><small className="block muted">{s.line.description}</small></td>
+                                  <td title={s.line.description ?? ''}><b><ReferenceLink itemCode={s.line.item_code}>{s.line.item_code}</ReferenceLink></b> <DrawingEdition es value={s.line.drawing_edition} /></td>
                                   <td className="num">{fmt(s.line.open_quantity)}</td>
                                   <td>{fmtDate(s.line.due_date, 'es-ES')}</td>
                                   <td>
