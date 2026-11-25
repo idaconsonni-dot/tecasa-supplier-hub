@@ -1,20 +1,18 @@
 import type { RouteDef } from '../App';
-import { coverageRows, groupByPo, hasDoc, isOpenShipment, lineStates, supplierDocsDone, weeklyNeeds } from '../calc';
+import { coverageRows, groupByPo, hasDoc, isOpenShipment, lineStates, shipmentQty, supplierDocsDone, weeklyNeeds } from '../calc';
 import { useStore, type Data } from '../store';
-import { Badge } from '../ui';
-import { fmt, fmtDate, plural, today } from '../utils';
+import { ActionButton, Badge, useToast } from '../ui';
+import { fmt, fmtDate, money, plural, today } from '../utils';
 import { PurchasePlan } from './PurchasePlan';
 import { JiulongOrders } from './JiulongOrders';
 import { InternalShipments } from './InternalShipments';
 import { PriceReview } from './PriceReview';
-import { OrderDocuments } from '../OrderDocuments';
 
 export const internalRoutes: RouteDef[] = [
   { id: 'inicio', icon: '⌂', label: 'Inicio', title: 'Hoy', sub: 'Lo que necesita tu atención, de la compra a la llegada.' },
   { id: 'compra', icon: '★', label: 'Compras', title: 'Compras', sub: 'Solo lo que falta pedir. Los retrasos se revisan aparte.' },
-  { id: 'pedidos', icon: '≡', label: 'Pedidos', title: 'Pedidos', sub: 'Fechas comprometidas por Jiulong y pedidos que necesitan seguimiento.' },
+  { id: 'pedidos', icon: '≡', label: 'Pedidos', title: 'Pedidos', sub: 'Cada pedido con sus fechas, documentos (PDF y confirmación de Jiulong) y seguimiento.' },
   { id: 'precios', icon: '€', label: 'Precios', title: 'Precios', sub: 'Solicitudes de cambio de precio pendientes de aprobar o rechazar.' },
-  { id: 'documentos', icon: '▤', label: 'Documentos', title: 'Documentos de pedidos', sub: 'Pedidos enviados a Jiulong y confirmaciones recibidas.' },
   { id: 'envios', icon: '◇', label: 'Envíos', title: 'Envíos', sub: 'Salidas, llegadas y documentación de cada envío.' },
 ];
 
@@ -34,7 +32,7 @@ function counts(d: Data) {
 
 export function navCountsInternal(d: Data): Record<string, number> {
   const c = counts(d);
-  return { compra: c.toBuy, pedidos: c.recentDelays + c.dateRequests, envios: c.shipAttention, precios: c.prices, documentos: d.poLines.filter((line, ix, rows) => rows.findIndex((x) => x.doc_num === line.doc_num) === ix && !d.confirmations.some((c) => c.sap_po_number === line.doc_num)).length };
+  return { compra: c.toBuy, pedidos: c.recentDelays + c.dateRequests, envios: c.shipAttention, precios: c.prices };
 }
 
 export function InternalApp({ route, go }: { route: string; go: (r: string) => void }) {
@@ -43,62 +41,131 @@ export function InternalApp({ route, go }: { route: string; go: (r: string) => v
     case 'pedidos': return <JiulongOrders />;
     case 'envios': return <InternalShipments />;
     case 'precios': return <PriceReview />;
-    case 'documentos': return <OrderDocuments es canUpload={false} canUploadPo />;
+    case 'documentos': return <JiulongOrders />;
     default: return <Inicio go={go} />;
   }
 }
 
+const DAY = 86400000;
+const daysFrom = (from: string, to: string) => Math.round((new Date(to + 'T12:00:00Z').getTime() - new Date(from + 'T12:00:00Z').getTime()) / DAY);
+
+interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; title: string; text: string; actions?: React.ReactNode; go?: string }
+
 function Inicio({ go }: { go: (r: string) => void }) {
   const store = useStore();
+  const toast = useToast();
   const c = counts(store);
   const t = today();
-  const upcoming = store.shipments.filter(isOpenShipment).slice(0, 5);
-  const cards = [
-    ...(c.dateRequests ? [{ route: 'pedidos', label: 'Fechas por aprobar', n: c.dateRequests, text: 'Jiulong propone fechas más tarde de lo pedido', tone: 'bad' }] : []),
-    ...(c.prices ? [{ route: 'precios', label: 'Precios por aprobar', n: c.prices, text: 'Precios nuevos o cambiados por Jiulong', tone: 'bad' }] : []),
-    { route: 'compra', label: 'Comprar', n: c.toBuy, text: 'Referencias que faltan pedir', tone: 'info' },
-    { route: 'pedidos', label: 'Pedidos', n: c.lateOrders + c.recentDelays, text: c.recentDelays ? `${plural(c.recentDelays, 'fecha retrasada')} por Jiulong · ${plural(c.noDate, 'línea')} sin fecha` : `${plural(c.noDate, 'línea')} aún sin fecha de Jiulong`, tone: 'warn' },
-    { route: 'envios', label: 'Envíos', n: c.shipAttention, text: 'Llegadas o documentos por completar', tone: 'warn' },
-  ];
+  const in7 = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
+  const planBy = new Map(store.plans.map((plan) => [plan.id, plan]));
+  const open = store.shipments.filter(isOpenShipment);
+  const states = lineStates(store.poLines, store.plans);
+
+  const todos: Todo[] = [];
+  store.dateRequests.filter((r) => r.status === 'pending').forEach((r) => {
+    const plan = planBy.get(r.plan_id);
+    todos.push({
+      key: 'd' + r.id, tone: 'bad', title: `Fecha por aprobar · Pedido ${plan?.sap_po_number ?? ''} · ${plan?.item_code ?? ''}`,
+      text: `Pedíais ${fmtDate(r.old_date, 'es-ES')} → Jiulong propone ${fmtDate(r.requested_date, 'es-ES')} (+${daysFrom(r.old_date, r.requested_date)} días)`,
+      actions: <>
+        <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const x = await store.reviewPlanDateRequest(r, 'accepted'); toast(x.ok ? 'Fecha aceptada.' : x.error, x.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
+        <ActionButton className="btn ghost sm" busyText="…" onClick={async () => { const x = await store.reviewPlanDateRequest(r, 'rejected'); toast(x.ok ? 'Rechazada. Jiulong ve el aviso.' : x.error, x.ok ? 'ok' : 'error'); }}>Rechazar</ActionButton>
+      </>,
+    });
+  });
+  store.prices.filter((p) => p.change_status === 'pending').forEach((p) => {
+    const pct = p.previous_price && p.current_price !== null ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null;
+    todos.push({
+      key: 'p' + p.id, tone: 'bad', title: `Precio por aprobar · ${p.item_code}`,
+      text: p.previous_price ? `${money(p.previous_price, p.currency)} → ${money(p.current_price, p.currency)}${pct !== null ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)} %)` : ''}` : `Precio nuevo: ${money(p.current_price, p.currency)}`,
+      actions: <>
+        <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const x = await store.reviewPrice(p, 'accepted'); toast(x.ok ? 'Precio aceptado.' : x.error, x.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
+        <ActionButton className="btn ghost sm" busyText="…" onClick={async () => { const x = await store.reviewPrice(p, 'rejected'); toast(x.ok ? 'Rechazado. Jiulong ve el aviso.' : x.error, x.ok ? 'ok' : 'error'); }}>Rechazar</ActionButton>
+      </>,
+    });
+  });
+  open.forEach((s) => {
+    const name = `Envío ${s.invoice_number || s.booking_reference || s.shipment_number || ''}`.trim();
+    const departed = Boolean(s.estimated_departure_date && s.estimated_departure_date < t);
+    if (departed && (s.status === 'draft' || s.status === 'submitted')) todos.push({ key: 'sx' + s.id, tone: 'warn', title: `${name} · ¿ya salió?`, text: `Salida prevista ${fmtDate(s.estimated_departure_date, 'es-ES')}. Confirma la reserva o actualiza el estado.`, go: 'envios' });
+    if (!s.estimated_arrival_date) todos.push({ key: 'se' + s.id, tone: 'warn', title: `${name} · falta la ETA`, text: 'Pon la fecha prevista de llegada.', go: 'envios' });
+    if (departed && !hasDoc(s, 'bill_of_lading')) todos.push({ key: 'sb' + s.id, tone: 'warn', title: `${name} · falta el BL`, text: 'Ya debería haber salido: sube el BL.', go: 'envios' });
+  });
+  if (c.toBuy) todos.push({ key: 'buy', tone: 'info', title: `Comprar · ${plural(c.toBuy, 'referencia')}`, text: 'Hay demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
+
+  const arriving = open.filter((s) => s.estimated_arrival_date && s.estimated_arrival_date <= in7)
+    .sort((a, b) => String(a.estimated_arrival_date).localeCompare(String(b.estimated_arrival_date)));
+
+  const orderDate = new Map(store.poLines.map((l) => [l.doc_num, l.order_date]));
+  const docNums = [...new Set(store.poLines.map((l) => l.doc_num))];
+  const noConf = docNums.filter((n) => !store.confirmations.some((x) => x.sap_po_number === n) && orderDate.get(n) && daysFrom(orderDate.get(n)!, t) > 7);
+  const noDate = states.filter((st) => st.remaining > 0);
+  const docsMissing = open.filter((s) => !supplierDocsDone(s));
+  const lateNotShipped = states.flatMap((st) => st.batches).filter((b) => (b.status === 'planned' || b.status === 'ready') && b.planned_ready_date < t);
+  const autoChanges = store.dateRequests.filter((r) => r.auto_accepted && Date.now() - new Date(r.created_at).getTime() < 7 * DAY);
+
   return (
     <div className="stack-lg">
-      <section className="kpis">
-        {cards.map((k) => (
-          <button key={k.route} className={`kpi ${k.n ? k.tone : 'clear'}`} onClick={() => go(k.route)}>
-            <small>{k.label}</small>
-            <strong>{k.n ? fmt(k.n) : '✓'}</strong>
-            <span>{k.text}</span>
-          </button>
-        ))}
-      </section>
       <section className="card">
         <div className="card-head">
-          <h3>Envíos abiertos</h3>
-          <button className="btn ghost sm" onClick={() => go('envios')}>Ver todos</button>
+          <div><h3>Por hacer</h3><small className="muted">Lo que depende de vosotros. Se resuelve aquí mismo o con un clic.</small></div>
+          <Badge tone={todos.length ? 'warn' : 'ok'}>{todos.length ? plural(todos.length, 'tarea') : 'Todo al día'}</Badge>
         </div>
-        {upcoming.length ? (
-          <ul className="rows">
-            {upcoming.map((s) => (
-              <li key={s.id} className="row" onClick={() => go('envios')}>
-                <div className="grow">
-                  <b>Factura {s.invoice_number || s.booking_reference}</b>
-                  <small>Salida {fmtDate(s.estimated_departure_date, 'es-ES')} · Llegada {s.estimated_arrival_date ? fmtDate(s.estimated_arrival_date, 'es-ES') : 'sin ETA'}</small>
-                </div>
-                {s.estimated_departure_date && s.estimated_departure_date < t && s.status === 'draft' && <Badge tone="warn">¿Ya salió?</Badge>}
-                <Badge tone={supplierDocsDone(s) ? 'ok' : 'warn'}>{supplierDocsDone(s) ? 'Docs Jiulong OK' : 'Faltan docs'}</Badge>
+        {todos.length ? (
+          <ul className="todo-list">
+            {todos.map((x) => (
+              <li key={x.key} className={'todo-item ' + x.tone} onClick={x.go ? () => go(x.go!) : undefined} style={x.go ? { cursor: 'pointer' } : undefined}>
+                <span className="todo-dot" />
+                <div className="grow"><b>{x.title}</b><small>{x.text}</small></div>
+                <div className="row-actions" onClick={(e) => e.stopPropagation()}>{x.actions ?? (x.go && <button className="btn ghost sm" onClick={() => go(x.go!)}>Abrir →</button>)}</div>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="muted pad">No hay envíos abiertos.</p>
-        )}
+        ) : <p className="muted pad">✓ Nada pendiente por vuestra parte.</p>}
       </section>
-      <section className="flow">
-        <div><small>1 · PEDIDO</small><b>Creas el pedido en SAP</b></div><i>→</i>
-        <div><small>2 · PRODUCCIÓN</small><b>Jiulong pone fechas</b></div><i>→</i>
-        <div><small>3 · ENVÍO</small><b>Jiulong agrupa y factura</b></div><i>→</i>
-        <div><small>4 · LOGÍSTICA</small><b>TECASA completa ETA y BL</b></div>
-      </section>
+
+      <div className="home-grid">
+        <section className="card">
+          <div className="card-head"><h3>Llega en los próximos 7 días</h3><button className="btn ghost sm" onClick={() => go('envios')}>Envíos</button></div>
+          {arriving.length ? (
+            <ul className="rows">
+              {arriving.map((s) => (
+                <li key={s.id} className="row" onClick={() => go('envios')}>
+                  <div className="grow"><b>Factura {s.invoice_number || s.booking_reference}</b><small>{fmt(shipmentQty(s))} uds{s.vessel_name ? ' · ' + s.vessel_name : ''}</small></div>
+                  <Badge tone={s.estimated_arrival_date! < t ? 'warn' : 'info'}>{s.estimated_arrival_date! < t ? 'ETA pasada ' : 'ETA '}{fmtDate(s.estimated_arrival_date, 'es-ES')}</Badge>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted pad">Nada previsto esta semana.</p>}
+        </section>
+
+        <section className="card">
+          <div className="card-head"><h3>Esperando a Jiulong</h3><button className="btn ghost sm" onClick={() => go('pedidos')}>Pedidos</button></div>
+          <ul className="rows">
+            <li className="row" onClick={() => go('pedidos')}><div className="grow"><b>{plural(noDate.length, 'línea')} sin fecha confirmada</b><small>Jiulong aún no ha dado fecha de fabricación</small></div><Badge tone={noDate.length ? 'warn' : 'ok'}>{noDate.length || '✓'}</Badge></li>
+            <li className="row" onClick={() => go('pedidos')}><div className="grow"><b>{plural(noConf.length, 'pedido')} sin confirmación</b><small>Más de 7 días desde la fecha del pedido</small></div><Badge tone={noConf.length ? 'warn' : 'ok'}>{noConf.length || '✓'}</Badge></li>
+            <li className="row" onClick={() => go('pedidos')}><div className="grow"><b>{plural(lateNotShipped.length, 'lote')} con fecha pasada sin enviar</b><small>Jiulong dijo que estaría listo y aún no ha salido</small></div><Badge tone={lateNotShipped.length ? 'bad' : 'ok'}>{lateNotShipped.length || '✓'}</Badge></li>
+            <li className="row" onClick={() => go('envios')}><div className="grow"><b>{plural(docsMissing.length, 'envío')} sin factura o packing list</b><small>Documentos que tiene que subir Jiulong</small></div><Badge tone={docsMissing.length ? 'warn' : 'ok'}>{docsMissing.length || '✓'}</Badge></li>
+          </ul>
+        </section>
+      </div>
+
+      {autoChanges.length > 0 && (
+        <section className="card">
+          <div className="card-head"><div><h3>Fechas aceptadas automáticamente</h3><small className="muted">Últimos 7 días · retrasos de 7 días o menos. Solo informativo.</small></div></div>
+          <ul className="rows">
+            {autoChanges.map((r) => {
+              const plan = planBy.get(r.plan_id);
+              return (
+                <li key={r.id} className="row" onClick={() => go('pedidos')}>
+                  <div className="grow"><b>Pedido {plan?.sap_po_number} · {plan?.item_code}</b><small>{fmtDate(r.old_date, 'es-ES')} → {fmtDate(r.requested_date, 'es-ES')}</small></div>
+                  <Badge tone="info">{(() => { const d = daysFrom(r.old_date, r.requested_date); return d > 0 ? `+${d} días` : `${d} días`; })()}</Badge>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

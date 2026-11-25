@@ -55,7 +55,7 @@ export function JiulongOrders() {
                       <td style={{ minWidth: 160 }}><small>{fmt(g.planned)} de {fmt(g.quantity)}</small><Progress value={g.planned} max={g.quantity} /></td>
                       <td>{fmtDate(g.first, 'es-ES')}{g.last !== g.first && <small className="block muted">a {fmtDate(g.last, 'es-ES')}</small>}</td>
                       <td>{g.pastDue ? <Badge tone="bad">Fecha solicitada vencida</Badge> : g.late ? <Badge tone="warn">Jiulong propone más tarde</Badge> : noDate(g) ? <Badge tone="muted">Pendiente de confirmar</Badge> : changedDate(g) ? <Badge tone="info">Fecha cambiada</Badge> : <Badge tone="ok">Fecha aceptada</Badge>}</td>
-                      <td><OrderDocs poNumber={g.doc_num} es canUpload={false} /></td>
+                      <td><OrderDocs poNumber={g.doc_num} es canUpload={false} canUploadPo /></td>
                     </tr>
                     {(open === g.doc_num || f === 'requests') && (
                       <tr className="detail-row">
