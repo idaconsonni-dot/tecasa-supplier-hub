@@ -792,11 +792,16 @@ label.ar-batch:hover { border-color: var(--brand); }
 /* Step 1 of a shipment: pick the goods */
 .picker-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--ok-l); border: 1px solid #b7dcc8; border-radius: 10px; padding: 10px 14px; }
 .picker-list { display: grid; gap: 6px; max-height: 46vh; overflow: auto; }
-.picker-row { display: grid; grid-template-columns: 22px minmax(150px, 1fr) 100px 150px; gap: 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 13px; }
+.picker-row { display: grid; grid-template-columns: 22px minmax(140px, 1fr) 90px 140px 120px; gap: 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 13px; }
 .picker-row:hover { border-color: var(--brand); }
 .picker-row.selected { background: var(--brand-l); border-color: var(--brand); }
 .picker-row.late:not(.selected) { background: #fff8f7; }
 .picker-row small { display: block; color: var(--muted); font-size: 11px; }
 .picker-row .num { text-align: right; }
 @media (max-width: 700px) { .picker-row { grid-template-columns: 22px 1fr; } }
+.picker-section { padding: 7px 12px; background: #fff4e5; color: #8a5a00; font-size: 12px; font-weight: 750; border-radius: 8px; }
+.picker-section.plain { background: #f2f5f8; color: var(--muted); }
+.picker-section b { margin-left: 6px; }
+.picker-note { margin: 0; color: var(--muted); font-size: 13px; }
+.picker-flag { text-align: right; }
 .btn.big { padding: 11px 18px; font-size: 14.5px; }

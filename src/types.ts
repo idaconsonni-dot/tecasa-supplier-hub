@@ -163,6 +163,19 @@ export interface Need {
   suggested_purchase_quantity: number;
 }
 
+/** Reference with a shortage that has never been bought from Jiulong (internal only). */
+export interface OtherNeed {
+  item_code: string;
+  description: string | null;
+  sales_demand: number;
+  on_hand: number;
+  all_open_po: number;
+  first_required_date: string | null;
+  customers: string | null;
+  suppliers: string | null;
+  suggested_purchase_quantity: number;
+}
+
 export interface PoDocument {
   id: string;
   supplier_id: string;

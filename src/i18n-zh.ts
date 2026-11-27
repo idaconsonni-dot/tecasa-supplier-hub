@@ -77,6 +77,11 @@ export const ZH: Record<string, string> = {
   'Ready later': '之后完成',
   'Overview of every open article: its dates, what is still to confirm and what is already shipped. Nothing to do here.': '所有未完成物料的总览：日期、待确认和已发货情况。此处无需操作。',
   'Overview': '总览',
+  'With a ready date': '已有完成日期',
+  'No ready date yet · ticking one sets its date to the shipping date': '尚无完成日期 · 勾选后其日期将设为发货日期',
+  'TECASA asked for': 'TECASA 要求',
+  'There is nothing left to ship: every open article is already in a shipment.': '没有待发货的货物：所有未完成物料都已在发货中。',
+  'Articles from different orders can travel in the same shipment.': '不同订单的物料可以合并在同一次发货中。',
   'What is leaving the factory?': '本次出厂的货物是哪些？',
   'STEP 1 OF 2': '第 1 步 / 共 2 步',
   'Tick everything that goes in this shipment': '勾选本次发货的所有货物',
@@ -312,6 +317,8 @@ export const ZH: Record<string, string> = {
 
 const n = (s: string) => s; // numbers stay as they are
 export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^We already ticked (\d+) articles? that should be ready by now\. Untick anything that is not leaving, and tick anything else that is\.$/, (m) => `已为您勾选 ${m[1]} 个应已完成的物料。不发的请取消勾选，要发的请另行勾选。`],
+  [/^(\d+) (?:ARTICLE|ARTICLES) · ([\d,]+) UNITS$/, (m) => `${m[1]} 个物料 · ${m[2]} 件`],
   [/^Create shipment · (\d+) ready →$/, (m) => `创建发货 · ${m[1]} 个可发货 →`],
   [/^\+ New shipment · (\d+) ready$/, (m) => `+ 新建发货 · ${m[1]} 个可发货`],
   [/^\+ New shipment$/, () => '+ 新建发货'],

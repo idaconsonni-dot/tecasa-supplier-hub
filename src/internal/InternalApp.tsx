@@ -32,7 +32,7 @@ function counts(d: Data) {
 
 export function navCountsInternal(d: Data): Record<string, number> {
   const c = counts(d);
-  return { compra: c.toBuy, pedidos: c.recentDelays + c.dateRequests, envios: c.shipAttention, precios: c.prices };
+  return { compra: c.toBuy + d.otherNeeds.length, pedidos: c.recentDelays + c.dateRequests, envios: c.shipAttention, precios: c.prices };
 }
 
 export function InternalApp({ route, go }: { route: string; go: (r: string) => void }) {
@@ -92,6 +92,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
     if (departed && !hasDoc(s, 'bill_of_lading')) todos.push({ key: 'sb' + s.id, tone: 'warn', title: `${name} · falta el BL`, text: 'Ya debería haber salido: sube el BL.', go: 'envios' });
   });
   if (c.toBuy) todos.push({ key: 'buy', tone: 'info', title: `Comprar · ${plural(c.toBuy, 'referencia')}`, text: 'Hay demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
+  if (store.otherNeeds.length) todos.push({ key: 'other', tone: 'info', title: `Otras referencias con necesidad · ${plural(store.otherNeeds.length, 'referencia')}`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
 
   const arriving = open.filter((s) => s.estimated_arrival_date && s.estimated_arrival_date <= in7)
     .sort((a, b) => String(a.estimated_arrival_date).localeCompare(String(b.estimated_arrival_date)));

@@ -12,7 +12,8 @@ export function PurchasePlan() {
   const needs = useMemo(() => weeklyNeeds(store), [store]);
   const toBuy = needs.filter((x) => x.suggested > 0);
   const delays = needs.filter((x) => x.suggested === 0 && x.latePos.length);
-  const [tab, setTab] = useState<'new' | 'late'>('new');
+  const other = store.otherNeeds;
+  const [tab, setTab] = useState<'new' | 'late' | 'other'>('new');
   const priceBy = new Map(store.prices.map((p) => [p.item_code, p]));
   const [sel, setSel] = useState<Record<string, boolean>>({});
   const [qty, setQty] = useState<Record<string, string>>({});
@@ -35,10 +36,10 @@ export function PurchasePlan() {
   return (
     <div className="stack">
       <div className="sheet-bar">
-        <Chips value={tab} onChange={setTab} options={[['new', 'Pedido nuevo', toBuy.length], ['late', 'Ya pedido, llega tarde', delays.length]]} />
+        <Chips value={tab} onChange={setTab} options={[['new', 'Pedido nuevo', toBuy.length], ['late', 'Ya pedido, llega tarde', delays.length], ['other', 'Otras referencias con necesidad', other.length]]} />
       </div>
 
-      {tab === 'new' ? (
+      {tab === 'other' ? <OtherNeeds /> : tab === 'new' ? (
         <section className="card">
           <div className="card-head">
             <div>
@@ -122,5 +123,65 @@ export function PurchasePlan() {
         </section>
       )}
     </div>
+  );
+}
+
+/** References with a shortage that have never been bought from Jiulong.
+ *  They are hidden from the main list, which is Jiulong-only, so TECASA would
+ *  otherwise never see them. Jiulong never sees this section. */
+function OtherNeeds() {
+  const store = useStore();
+  const rows = store.otherNeeds;
+  const { sorted, by } = useSort(rows, {
+    ref: (x) => x.item_code,
+    cust: (x) => x.customers,
+    demand: (x) => x.sales_demand,
+    stock: (x) => x.on_hand,
+    po: (x) => x.all_open_po,
+    buy: (x) => x.suggested_purchase_quantity,
+    need: (x) => x.first_required_date,
+  }, { key: 'need', dir: 1 });
+  const total = rows.reduce((s, x) => s + x.suggested_purchase_quantity, 0);
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h3>Otras referencias con necesidad</h3>
+          <small className="muted">Tienen demanda sin cubrir pero nunca se han pedido a Jiulong, así que no salen en «Pedido nuevo». Decide a quién se piden. Jiulong no ve esta lista.</small>
+        </div>
+        <span className="total"><b>{fmt(total)}</b> uds · {rows.length} ref.</span>
+      </div>
+      {rows.length === 0 ? (
+        <Empty title="Nada fuera de Jiulong">Toda la demanda sin cubrir es de referencias que ya se compran a Jiulong.</Empty>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th>
+                <th className="num">{by('demand', 'Demanda')}</th><th className="num">{by('stock', 'Stock')}</th>
+                <th className="num">{by('po', 'Ya pedido')}</th><th className="num">{by('buy', 'Falta')}</th>
+                <th>{by('need', 'Necesidad')}</th><th>Proveedores en SAP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((x) => (
+                <tr key={x.item_code}>
+                  <td><b>{x.item_code}</b><small className="block muted truncate">{x.description}</small></td>
+                  <td><small>{x.customers ?? '—'}</small></td>
+                  <td className="num">{fmt(x.sales_demand)}</td>
+                  <td className="num">{x.on_hand ? fmt(x.on_hand) : '—'}</td>
+                  <td className="num">{x.all_open_po ? fmt(x.all_open_po) : '—'}</td>
+                  <td className="num"><b>{fmt(x.suggested_purchase_quantity)}</b></td>
+                  <td><Badge tone={x.first_required_date && x.first_required_date < new Date().toISOString().slice(0, 10) ? 'bad' : 'warn'}>{fmtDate(x.first_required_date, 'es-ES')}</Badge></td>
+                  <td><small className="muted">{x.suppliers ?? 'Nunca pedida'}</small></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

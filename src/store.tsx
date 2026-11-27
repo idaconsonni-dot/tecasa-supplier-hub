@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOCS_BUCKET, JIULONG_SAP_CODE, supabase } from './supabase';
-import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus } from './types';
+import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed } from './types';
 import { demoData } from './demo';
 
 export interface Data {
@@ -8,6 +8,7 @@ export interface Data {
   allPoLines: PoLine[]; // all suppliers (internal only)
   sales: SalesLine[];
   needs: Need[];
+  otherNeeds: OtherNeed[];
   plans: Plan[];
   planChanges: PlanChange[];
   dateRequests: PlanDateRequest[];
@@ -18,7 +19,7 @@ export interface Data {
   orderDocuments: PoDocument[];
 }
 
-const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [] };
+const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], otherNeeds: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [] };
 
 type Result = { ok: true } | { ok: false; error: string };
 const ok: Result = { ok: true };
@@ -38,7 +39,8 @@ interface Store extends Data {
   requestPlanDateChange: (plan: Plan, requestedDate: string) => Promise<Result>;
   reviewPlanDateRequest: (request: PlanDateRequest, decision: 'accepted' | 'rejected') => Promise<Result>;
   setDates: (items: { line: PoLine; date: string; planId?: string; quantity: number }[]) => Promise<{ saved: number; failed: number }>;
-  createShipment: (input: { planIds: string[]; invoiceNumber: string; etd: string; invoice?: File | null; packing?: File | null }) => Promise<Result>;
+  /** `newLines` are articles with no ready date yet: a batch is created for them using the shipping date. */
+  createShipment: (input: { planIds: string[]; newLines?: { line: PoLine; quantity: number }[]; invoiceNumber: string; etd: string; invoice?: File | null; packing?: File | null }) => Promise<Result>;
   uploadDoc: (shipment: Shipment, type: DocType, file: File) => Promise<Result>;
   uploadConfirmation: (poNumber: number, file: File) => Promise<Result>;
   uploadPoDocument: (poNumber: number, file: File) => Promise<Result>;
@@ -68,7 +70,7 @@ const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
 
 async function loadAll(profile: Profile): Promise<Data> {
   const internal = profile.role === 'internal';
-  const [po, plans, ships, prices, catalog, sales, needs, confs, poDocs, changes, dateRequests] = await Promise.all([
+  const [po, plans, ships, prices, catalog, sales, needs, otherNeeds, confs, poDocs, changes, dateRequests] = await Promise.all([
     internal
       ? supabase.from('sap_purchase_supply').select(PO_FIELDS).order('due_date', { ascending: true }).limit(5000)
       : supabase.from('sap_purchase_supply').select(PO_FIELDS).eq('supplier_code', JIULONG_SAP_CODE).order('due_date', { ascending: true }).limit(2000),
@@ -90,6 +92,9 @@ async function loadAll(profile: Profile): Promise<Data> {
     internal
       ? supabase.from('purchase_needs').select('item_code,sales_demand,on_hand,all_open_po,first_required_date,suggested_purchase_quantity').limit(2000)
       : Promise.resolve({ data: [] as Need[] }),
+    internal
+      ? supabase.from('purchase_needs_other').select('item_code,description,sales_demand,on_hand,all_open_po,first_required_date,customers,suppliers,suggested_purchase_quantity').order('first_required_date').limit(500)
+      : Promise.resolve({ data: [] as OtherNeed[] }),
     supabase.from('po_confirmations').select('id,supplier_id,sap_po_number,file_name,storage_path,created_at'),
     supabase.from('po_documents').select('id,supplier_id,sap_po_number,file_name,storage_path,created_at'),
     supabase.from('production_plan_changes').select('id,plan_id,supplier_id,sap_po_number,item_code,old_ready_date,new_ready_date,old_quantity,new_quantity,changed_by,changed_by_name,is_delay,changed_at').order('changed_at', { ascending: false }).limit(1000),
@@ -113,6 +118,7 @@ async function loadAll(profile: Profile): Promise<Data> {
     confirmations: (confs.data as PoConfirmation[] | null) ?? [],
     orderDocuments: (poDocs.data as PoDocument[] | null) ?? [],
     needs: num<Need>(needs.data as Need[] | null, ['sales_demand', 'on_hand', 'all_open_po', 'suggested_purchase_quantity']),
+    otherNeeds: num<OtherNeed>(otherNeeds.data as OtherNeed[] | null, ['sales_demand', 'on_hand', 'all_open_po', 'suggested_purchase_quantity']),
   };
 }
 
@@ -304,10 +310,25 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
-    const createShipment: Store['createShipment'] = async ({ planIds, invoiceNumber, etd, invoice, packing }) => {
+    const createShipment: Store['createShipment'] = async ({ planIds, newLines = [], invoiceNumber, etd, invoice, packing }) => {
       const b = blocked();
       if (b) return b;
       if (!p.supplier_id) return fail('This account is not linked to a supplier.');
+      // Articles without a ready date: create the batch now, dated as the shipping date
+      let extra: { id: string; planned_quantity: number }[] = [];
+      if (newLines.length) {
+        const { data: made, error: planErr } = await supabase
+          .from('production_plan_lines')
+          .insert(newLines.map(({ line, quantity }) => ({
+            supplier_id: p.supplier_id, sap_doc_entry: line.doc_entry, sap_line_num: line.line_num, sap_po_number: line.doc_num,
+            item_code: line.item_code, ordered_open_quantity: line.open_quantity, planned_quantity: quantity,
+            // 'selected' from the start: the goods are already leaving, so this needs no date approval
+            planned_ready_date: etd, status: 'selected', created_by: userId,
+          })))
+          .select('id,planned_quantity');
+        if (planErr || !made) return fail('The ready date of the new articles could not be saved.');
+        extra = made.map((x) => ({ id: x.id as string, planned_quantity: Number(x.planned_quantity) }));
+      }
       const number = `SHP-${etd.replaceAll('-', '')}-${Date.now().toString().slice(-4)}`;
       const { data: s, error } = await supabase
         .from('shipments')
@@ -315,10 +336,10 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
         .select('id,supplier_id')
         .single();
       if (error || !s) return fail('The shipment could not be created.');
-      const chosen = data.plans.filter((x) => planIds.includes(x.id));
+      const chosen = [...data.plans.filter((x) => planIds.includes(x.id)).map((x) => ({ id: x.id, planned_quantity: x.planned_quantity })), ...extra];
       const { error: lineErr } = await supabase.from('shipment_lines').insert(chosen.map((x) => ({ shipment_id: s.id, plan_line_id: x.id, shipped_quantity: x.planned_quantity })));
       if (lineErr) return fail('The shipment was created but its goods could not be linked. Please contact TECASA.');
-      await supabase.from('production_plan_lines').update({ status: 'selected' }).in('id', planIds);
+      await supabase.from('production_plan_lines').update({ status: 'selected' }).in('id', chosen.map((x) => x.id));
       let missed = 0;
       for (const [file, type] of [[invoice, 'commercial_invoice'], [packing, 'packing_list']] as const) {
         if (!file) continue;

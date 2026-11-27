@@ -2,72 +2,104 @@ import { useMemo, useState } from 'react';
 import { Field } from '../App';
 import { lineStates } from '../calc';
 import { useStore } from '../store';
-import type { Plan } from '../types';
+import type { Plan, PoLine } from '../types';
 import { ActionButton, FileSlot, Modal, useToast } from '../ui';
-import { checkFile, fmt, fmtDate, today } from '../utils';
+import { checkFile, fmt, fmtDate, lineKey, today } from '../utils';
 
 /** Step 1 of creating a shipment: tick the goods that are leaving the factory. */
-export function ShipmentPicker({ onClose, onDone, preselect = [] }: { onClose: () => void; onDone: () => void; preselect?: string[] }) {
+export function ShipmentPicker({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const store = useStore();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
-  const items = states
+  // Articles with a ready date already confirmed
+  const dated = states
     .flatMap((state) => state.batches
       .filter((plan) => plan.status === 'planned' || plan.status === 'ready')
       .filter((plan) => !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'))
-      .map((plan) => ({ plan, line: state.line })))
-    .sort((a, b) => a.plan.planned_ready_date.localeCompare(b.plan.planned_ready_date) || String(a.plan.sap_po_number).localeCompare(String(b.plan.sap_po_number)));
-  const [picked, setPicked] = useState<Set<string>>(new Set(preselect));
-  const [next, setNext] = useState(false);
-  const chosen = items.filter((i) => picked.has(i.plan.id)).map((i) => i.plan);
-  const toggle = (id: string, on: boolean) => setPicked((c) => { const n = new Set(c); on ? n.add(id) : n.delete(id); return n; });
-  const allOn = items.length > 0 && items.every((i) => picked.has(i.plan.id));
+      .map((plan) => ({ key: plan.id, plan, line: state.line, quantity: plan.planned_quantity })))
+    .sort((a, b) => a.plan.planned_ready_date.localeCompare(b.plan.planned_ready_date));
+  // Articles with no ready date: they can ship too, the shipping date becomes their date
+  const undated = states
+    .filter((state) => state.remaining > 0)
+    .map((state) => ({ key: lineKey(state.line.doc_entry, state.line.line_num), line: state.line, quantity: state.remaining }))
+    .sort((a, b) => String(a.line.due_date).localeCompare(String(b.line.due_date)));
 
-  if (next && chosen.length) return <CreateShipmentModal plans={chosen} onClose={() => setNext(false)} onDone={onDone} />;
+  // Propose what should already be ready: ready date reached, or TECASA's date reached when there is none
+  const proposed = useMemo(() => new Set([
+    ...dated.filter((d) => d.plan.planned_ready_date <= today()).map((d) => d.key),
+    ...undated.filter((u) => u.line.due_date && u.line.due_date <= today()).map((u) => u.key),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ]), [store.plans, store.poLines]);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(proposed));
+  const [next, setNext] = useState(false);
+  const chosenPlans = dated.filter((d) => picked.has(d.key)).map((d) => d.plan);
+  const chosenNew = undated.filter((u) => picked.has(u.key)).map((u) => ({ line: u.line, quantity: u.quantity }));
+  const count = chosenPlans.length + chosenNew.length;
+  const units = chosenPlans.reduce((s, p) => s + p.planned_quantity, 0) + chosenNew.reduce((s, n) => s + n.quantity, 0);
+  const toggle = (id: string, on: boolean) => setPicked((c) => { const n = new Set(c); on ? n.add(id) : n.delete(id); return n; });
+  const allKeys = [...dated, ...undated].map((x) => x.key);
+  const allOn = allKeys.length > 0 && allKeys.every((k) => picked.has(k));
+
+  if (next && count) {
+    return <CreateShipmentModal plans={chosenPlans} newLines={chosenNew} onClose={() => setNext(false)} onDone={onDone} />;
+  }
+
+  const row = (x: { key: string; line: PoLine; quantity: number; plan?: Plan }) => {
+    const ready = x.plan?.planned_ready_date ?? null;
+    const late = Boolean(ready && ready < today());
+    return (
+      <label className={'picker-row ' + (picked.has(x.key) ? 'selected' : '') + (late ? ' late' : '')} key={x.key}>
+        <input type="checkbox" checked={picked.has(x.key)} onChange={(e) => toggle(x.key, e.target.checked)} />
+        <span className="picker-ref"><b>{x.line.item_code}</b><small>Order {x.plan?.sap_po_number ?? x.line.doc_num}</small></span>
+        <span className="num"><b>{fmt(x.quantity)}</b><small>units</small></span>
+        <span>{ready
+          ? <><small>Ready</small><b className={late ? 'st-bad' : ''}>{fmtDate(ready)}</b></>
+          : <><small>TECASA asked for</small><b className={x.line.due_date && x.line.due_date < today() ? 'st-bad' : ''}>{fmtDate(x.line.due_date)}</b></>}</span>
+        <span className="picker-flag">{proposed.has(x.key) ? <span className="badge warn">Should be ready</span> : ''}</span>
+      </label>
+    );
+  };
 
   return (
     <Modal title="What is leaving the factory?" eyebrow="STEP 1 OF 2" onClose={onClose} wide>
       <div className="stack">
-        {items.length === 0 ? (
-          <p className="muted pad">Nothing is ready to ship yet. Give your articles a ready date in Orders first.</p>
+        {dated.length + undated.length === 0 ? (
+          <p className="muted pad">There is nothing left to ship: every open article is already in a shipment.</p>
         ) : (
           <>
+            {proposed.size > 0 && (
+              <p className="picker-note">{`We already ticked ${proposed.size} ${proposed.size === 1 ? 'article' : 'articles'} that should be ready by now. Untick anything that is not leaving, and tick anything else that is.`}</p>
+            )}
             <div className="picker-bar">
-              <b>{chosen.length ? `${chosen.length} ticked · ${fmt(chosen.reduce((s, p) => s + p.planned_quantity, 0))} units` : 'Tick everything that goes in this shipment'}</b>
-              <button className="btn" onClick={() => setPicked(allOn ? new Set() : new Set(items.map((i) => i.plan.id)))}>{allOn ? 'Clear' : `Select all (${items.length})`}</button>
+              <b>{count ? `${count} ticked · ${fmt(units)} units` : 'Tick everything that goes in this shipment'}</b>
+              <button className="btn" onClick={() => setPicked(allOn ? new Set() : new Set(allKeys))}>{allOn ? 'Clear' : `Select all (${allKeys.length})`}</button>
             </div>
             <div className="picker-list">
-              {items.map(({ plan, line }) => {
-                const late = plan.planned_ready_date < today();
-                return (
-                  <label className={'picker-row ' + (picked.has(plan.id) ? 'selected' : '') + (late ? ' late' : '')} key={plan.id}>
-                    <input type="checkbox" checked={picked.has(plan.id)} onChange={(e) => toggle(plan.id, e.target.checked)} />
-                    <span className="picker-ref"><b>{line.item_code}</b><small>Order {plan.sap_po_number ?? line.doc_num}</small></span>
-                    <span className="num"><b>{fmt(plan.planned_quantity)}</b><small>units</small></span>
-                    <span><small>Ready</small><b className={late ? 'st-bad' : ''}>{fmtDate(plan.planned_ready_date)}</b></span>
-                  </label>
-                );
-              })}
+              {dated.length > 0 && <div className="picker-section">With a ready date<b>{dated.length}</b></div>}
+              {dated.map(row)}
+              {undated.length > 0 && <div className="picker-section plain">No ready date yet · ticking one sets its date to the shipping date<b>{undated.length}</b></div>}
+              {undated.map(row)}
             </div>
-            <p className="muted small">Articles from different orders can travel in the same shipment. Anything without a ready date does not appear here.</p>
+            <p className="muted small">Articles from different orders can travel in the same shipment.</p>
           </>
         )}
         <div className="modal-actions">
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={!chosen.length} onClick={() => setNext(true)}>Next: invoice and documents →</button>
+          <button className="btn primary" disabled={!count} onClick={() => setNext(true)}>Next: invoice and documents →</button>
         </div>
       </div>
     </Modal>
   );
 }
 
-export function CreateShipmentModal({ plans, onClose, onDone }: { plans: Plan[]; onClose: () => void; onDone: () => void }) {
+export function CreateShipmentModal({ plans, newLines = [], onClose, onDone }: { plans: Plan[]; newLines?: { line: PoLine; quantity: number }[]; onClose: () => void; onDone: () => void }) {
   const store = useStore();
   const toast = useToast();
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [etd, setEtd] = useState(today());
   const [invoice, setInvoice] = useState<File | null>(null);
   const [packing, setPacking] = useState<File | null>(null);
-  const units = plans.reduce((s, p) => s + p.planned_quantity, 0);
+  const units = plans.reduce((s, p) => s + p.planned_quantity, 0) + newLines.reduce((s, n) => s + n.quantity, 0);
+  const count = plans.length + newLines.length;
 
   const pick = (set: (f: File) => void) => (f: File) => {
     const err = checkFile(f);
@@ -78,7 +110,7 @@ export function CreateShipmentModal({ plans, onClose, onDone }: { plans: Plan[];
   const submit = async () => {
     if (!invoiceNumber.trim()) return toast('Enter the invoice number.', 'error');
     if (!etd) return toast('Choose the shipping date.', 'error');
-    const r = await store.createShipment({ planIds: plans.map((p) => p.id), invoiceNumber: invoiceNumber.trim(), etd, invoice, packing });
+    const r = await store.createShipment({ planIds: plans.map((p) => p.id), newLines, invoiceNumber: invoiceNumber.trim(), etd, invoice, packing });
     if (!r.ok) {
       toast(r.error, 'error');
       if (!r.error.startsWith('Shipment created')) return;
@@ -87,7 +119,7 @@ export function CreateShipmentModal({ plans, onClose, onDone }: { plans: Plan[];
   };
 
   return (
-    <Modal title="Create shipment" eyebrow={`${plans.length} ${plans.length === 1 ? 'BATCH' : 'BATCHES'} · ${fmt(units)} UNITS`} onClose={onClose} wide>
+    <Modal title="Create shipment" eyebrow={`${count} ${count === 1 ? 'ARTICLE' : 'ARTICLES'} · ${fmt(units)} UNITS`} onClose={onClose} wide>
       <div className="stack">
         <details className="summary-list">
           <summary>See the goods in this shipment</summary>
@@ -96,6 +128,9 @@ export function CreateShipmentModal({ plans, onClose, onDone }: { plans: Plan[];
             <tbody>
               {plans.map((p) => (
                 <tr key={p.id}><td><b>{p.item_code}</b></td><td>{p.sap_po_number}</td><td className="num">{fmt(p.planned_quantity)}</td></tr>
+              ))}
+              {newLines.map((n) => (
+                <tr key={`${n.line.doc_entry}-${n.line.line_num}`}><td><b>{n.line.item_code}</b></td><td>{n.line.doc_num}</td><td className="num">{fmt(n.quantity)}</td></tr>
               ))}
             </tbody>
           </table>
