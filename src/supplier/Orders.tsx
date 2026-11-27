@@ -93,7 +93,7 @@ export function Orders() {
 
       <p className="flow-hint">
         {view === 'plan' && 'Confirm the whole order with one date, or change single articles on their line. Up to 7 days after TECASA’s date is accepted automatically; later dates need TECASA’s approval.'}
-        {view === 'ship' && 'When goods leave the factory: tick them and create the shipment. Not ready on the date? Use “Change date” and TECASA will approve it.'}
+        {view === 'ship' && 'These articles have a confirmed date and have not shipped yet. When the goods leave the factory — on the date or earlier — tick them and create the shipment. If they will not be ready, use “Change date”.'}
         {view === 'all' && 'Overview of every open article: its dates, what is still to confirm and what is already shipped. Nothing to do here.'}
       </p>
 
@@ -112,16 +112,17 @@ export function Orders() {
             <div className="ship-table">
               <div className="ship-row ship-head"><span /><span>{shipSort.by('order', 'Order')}</span><span>{shipSort.by('ref', 'Reference')}</span><span className="num">{shipSort.by('units', 'Units')}</span><span>{shipSort.by('date', 'Ready date')}</span><span>{shipSort.by('status', 'Status')}</span><span /></div>
               {(() => {
+                const row = (item: ShipItem) => <ShipRow key={item.plan.id} item={item} checked={selected.has(item.plan.id)} onToggle={(on) => toggle([item.plan.id], on)} />;
                 const soonLimit = addDaysIso(today(), SOON_DAYS);
                 const soon = shipShown.filter(({ plan }) => plan.planned_ready_date <= soonLimit);
                 const later = shipShown.filter(({ plan }) => plan.planned_ready_date > soonLimit);
-                if (!sectioned) return shipShown.map((item) => <ShipRow key={item.plan.id} item={item} checked={selected.has(item.plan.id)} onToggle={(on) => toggle([item.plan.id], on)} />);
-                const row = (item: ShipItem) => <ShipRow key={item.plan.id} item={item} checked={selected.has(item.plan.id)} onToggle={(on) => toggle([item.plan.id], on)} />;
+                // Split into two groups only when both have rows; otherwise one plain list
+                if (!sectioned || !soon.length || !later.length) return shipShown.map(row);
                 return (
                   <>
-                    <div className="ship-section">{`Due now · ready date in the next ${SOON_DAYS} days or already passed`}<b>{soon.length}</b></div>
-                    {soon.length ? soon.map(row) : <div className="ship-section-empty">{`Nothing due in the next ${SOON_DAYS} days.`}</div>}
-                    {later.length > 0 && <div className="ship-section later">{'Later · ready ahead of time? You can ship it early too'}<b>{later.length}</b></div>}
+                    <div className="ship-section">{`Ready in the next ${SOON_DAYS} days or earlier`}<b>{soon.length}</b></div>
+                    {soon.map(row)}
+                    <div className="ship-section later">{'Ready later'}<b>{later.length}</b></div>
                     {later.map(row)}
                   </>
                 );
