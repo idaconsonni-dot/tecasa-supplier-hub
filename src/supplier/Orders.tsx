@@ -6,7 +6,7 @@ import type { Plan, PoLine } from '../types';
 import { ActionButton, Search, useToast } from '../ui';
 import { AUTO_ACCEPT_DAYS, daysBetween, fmt, fmtDate, lineKey, matches, needsApproval, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
-import { CreateShipmentModal } from './PrepareShipment';
+import { ShipmentPicker } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
@@ -29,7 +29,6 @@ export function Orders() {
   });
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState<number | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [shipOpen, setShipOpen] = useState(false);
 
   const shown = states.filter((state) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
@@ -47,14 +46,7 @@ export function Orders() {
   }, { key: 'orderDate', dir: -1 });
   const groups = groupSort.sorted;
 
-  // Selection for the shipment can span several orders
-  const allPlans = states.flatMap(shippable);
-  const chosen = allPlans.filter((plan) => selected.has(plan.id));
-  const toggle = (ids: string[], on: boolean) => setSelected((current) => {
-    const next = new Set(current);
-    ids.forEach((id) => on ? next.add(id) : next.delete(id));
-    return next;
-  });
+  const readyToShip = states.flatMap(shippable).filter((plan) => !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'));
 
   const todoOrders = groupByPo(states).filter((g) => !isOld(g) && (needsDate(g) > 0 || readyCount(g) > 0)).length;
   const allOrders = groupByPo(states).length;
@@ -74,6 +66,9 @@ export function Orders() {
           <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>All orders <b>{allOrders}</b></button>
         </div>
         <div className="row-actions">
+          {readyToShip.length > 0 && !store.readOnly && (
+            <button className="btn primary" onClick={() => setShipOpen(true)}>{`Create shipment · ${readyToShip.length} ready →`}</button>
+          )}
           <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['orderDate', 'Order date'], ['due', 'TECASA requested date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />
           <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
         </div>
@@ -91,7 +86,6 @@ export function Orders() {
             const open = openOrder === group.doc_num || Boolean(query) || groups.length === 1 || (openOrder === null && index === 0);
             const missing = needsDate(group);
             const ready = readyCount(group);
-            const chosenHere = group.lines.flatMap(shippable).filter((plan) => selected.has(plan.id)).length;
             return (
               <section className={'production-order ' + (open ? 'open' : '')} key={group.doc_num}>
                 <button className="production-order-head" onClick={() => setOpenOrder(open ? -1 : group.doc_num)}>
@@ -101,7 +95,7 @@ export function Orders() {
                   <span className="order-date"><small>TECASA requested date</small><b className={group.pastDue ? 'st-bad' : ''}>{fmtDate(group.first)}</b></span>
                   <span className={'order-conf ' + (hasConf(group.doc_num) ? 'ok' : isOld(group) ? 'muted' : 'warn')}>{hasConf(group.doc_num) ? '✓ Confirmation uploaded' : 'Confirmation missing'}</span>
                   <span className={'order-status ' + (missing ? 'warn' : ready ? 'info' : 'ok')}>
-                    {missing ? `${missing} ${missing === 1 ? 'article needs' : 'articles need'} a date` : ready ? `${ready} ready to ship${chosenHere ? ` · ${chosenHere} ticked` : ''}` : '✓ Nothing to do'}
+                    {missing ? `${missing} ${missing === 1 ? 'article needs' : 'articles need'} a date` : ready ? `${ready} ready to ship` : '✓ Nothing to do'}
                   </span>
                 </button>
                 {open && (
@@ -120,12 +114,7 @@ export function Orders() {
                       <span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span>{'Your ready date'}</span><span />
                     </div>
                     {group.lines.map((state) => (
-                      <ArticleRow
-                        key={lineKey(state.line.doc_entry, state.line.line_num)}
-                        state={state}
-                        selected={selected}
-                        onToggle={(id, on) => toggle([id], on)}
-                      />
+                      <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />
                     ))}
                   </div>
                 )}
@@ -139,17 +128,7 @@ export function Orders() {
         <p className="old-order-hint">{`${oldHidden} older ${oldHidden === 1 ? 'order' : 'orders'} (placed more than ${OLD_MONTHS} months ago) are not shown here. TECASA is checking whether they were already received.`} <button className="mini-link" onClick={() => setFilter('all')}>Show all orders</button></p>
       )}
 
-      {chosen.length > 0 && (
-        <div className="ship-bar">
-          <div><b>{`${chosen.length} ${chosen.length === 1 ? 'article' : 'articles'} ticked · ${fmt(chosen.reduce((sum, plan) => sum + plan.planned_quantity, 0))} units`}</b><small>Articles from different orders can go in the same shipment.</small></div>
-          <div className="row-actions">
-            <button className="btn" onClick={() => setSelected(new Set())}>Clear</button>
-            <button className="btn primary" disabled={store.readOnly} onClick={() => setShipOpen(true)}>Create shipment →</button>
-          </div>
-        </div>
-      )}
-
-      {shipOpen && <CreateShipmentModal plans={chosen} onClose={() => setShipOpen(false)} onDone={() => { setSelected(new Set()); setShipOpen(false); window.location.hash = '/shipments'; }} />}
+      {shipOpen && <ShipmentPicker onClose={() => setShipOpen(false)} onDone={() => { setShipOpen(false); window.location.hash = '/shipments'; }} />}
     </div>
   );
 }
@@ -188,7 +167,7 @@ function OrderConfirm({ states }: { states: LineState[] }) {
 }
 
 /** One article of the order: the date it still owes, then one line per confirmed batch. */
-function ArticleRow({ state, selected, onToggle }: { state: LineState; selected: Set<string>; onToggle: (id: string, on: boolean) => void }) {
+function ArticleRow({ state }: { state: LineState }) {
   const store = useStore();
   const toast = useToast();
   const overdue = Boolean(state.line.due_date && state.line.due_date < today());
@@ -243,14 +222,14 @@ function ArticleRow({ state, selected, onToggle }: { state: LineState; selected:
         )}
       </div>
       {state.batches.map((plan) => (
-        <BatchLine key={plan.id} state={state} plan={plan} checked={selected.has(plan.id)} onToggle={(on) => onToggle(plan.id, on)} />
+        <BatchLine key={plan.id} state={state} plan={plan} />
       ))}
     </div>
   );
 }
 
 /** A confirmed batch: tick it when the goods leave the factory. */
-function BatchLine({ state, plan, checked, onToggle }: { state: LineState; plan: Plan; checked: boolean; onToggle: (on: boolean) => void }) {
+function BatchLine({ state, plan }: { state: LineState; plan: Plan }) {
   const store = useStore();
   const toast = useToast();
   const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
@@ -260,7 +239,7 @@ function BatchLine({ state, plan, checked, onToggle }: { state: LineState; plan:
   const inShipment = plan.status !== 'planned' && plan.status !== 'ready';
   const late = plan.planned_ready_date < today();
   const days = daysBetween(today(), plan.planned_ready_date);
-  const canTick = !inShipment && !pending && !store.readOnly;
+  const canEdit = !inShipment && !pending && !store.readOnly;
 
   const changeDate = async () => {
     const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
@@ -282,31 +261,24 @@ function BatchLine({ state, plan, checked, onToggle }: { state: LineState; plan:
     : late ? <span className="badge bad">Date passed</span>
     : <span className="badge ok">{days === 0 ? 'Ready today' : `Ready in ${days} ${days === 1 ? 'day' : 'days'}`}</span>;
 
-  const body = (
-    <>
-      {canTick
-        ? <input type="checkbox" checked={checked} onChange={(e) => onToggle(e.target.checked)} aria-label={`Ship ${fmt(plan.planned_quantity)} units`} />
-        : <span className="ar-tick-placeholder">{inShipment ? '✓' : '·'}</span>}
+  return (
+    <div className={'ar-batch ' + (inShipment ? 'shipped' : '') + (late && !inShipment ? ' late' : '')}>
+      <span className="ar-tick-placeholder">{inShipment ? '✓' : '·'}</span>
       <span className="ar-batch-text">
         <b>{`${fmt(plan.planned_quantity)} units ready`}</b> <b className={late && !inShipment ? 'st-bad' : ''}>{fmtDate(plan.planned_ready_date)}</b>
         {changes.length > 0 && <span className="pl-hist" title={changes.map((c) => `${fmtDate(c.old_ready_date)} → ${fmtDate(c.new_ready_date)} (${c.changed_by_name || 'System'})`).join('\n')}>↻{changes.length}</span>}
       </span>
       {status}
       <span className="ar-batch-actions">
-        {canTick && <>
-          <button className={'mini-link' + (late ? ' strong' : '')} onClick={(e) => { e.preventDefault(); changeDate(); }}>{late ? 'Not ready? New date' : 'Change date'}</button>
-          <button className="mini-link" onClick={(e) => { e.preventDefault(); remove(); }}>Remove</button>
+        {canEdit && <>
+          <button className={'mini-link' + (late ? ' strong' : '')} onClick={changeDate}>{late ? 'Not ready? New date' : 'Change date'}</button>
+          <button className="mini-link quiet" onClick={remove}>Remove</button>
         </>}
       </span>
-      {canTick && <span className="ar-tick-hint">{checked ? 'Shipping now' : 'Tick when it leaves'}</span>}
-    </>
+      <span className="ar-tick-hint">{inShipment ? 'Shipped' : canEdit ? 'Ready to ship' : ''}</span>
+    </div>
   );
-
-  return canTick
-    ? <label className={'ar-batch ' + (checked ? 'selected' : '') + (late ? ' late' : '')}>{body}</label>
-    : <div className={'ar-batch ' + (inShipment ? 'shipped' : '')}>{body}</div>;
 }
-
 /** Unit price for the article: SAP order price if set, otherwise the price list.
  *  Saving goes to the price list with the same approval flow as the Prices tab. */
 function PriceCell({ line }: { line: PoLine }) {

@@ -19,14 +19,24 @@ export function JiulongOrders() {
   const [f, setF] = useState<F>(store.dateRequests.some((r) => r.status === 'pending') ? 'requests' : 'all');
   const [open, setOpen] = useState<number | null>(null);
   const groups = groupByPo(states.filter((s) => matches(q, s.line.doc_num, s.line.item_code, s.line.description)));
-  const changedDate = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => line.line.due_date && batch.planned_ready_date !== line.line.due_date));
   const noDate = (g: (typeof groups)[number]) => g.lines.some((l) => l.batches.length === 0);
   const hasConf = (g: (typeof groups)[number]) => store.confirmations.some((c) => c.sap_po_number === g.doc_num);
   const hasPendingRequest = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.dateRequests.some((request) => request.plan_id === batch.id && request.status === 'pending')));
   const hasChanges = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.planChanges.some((change) => change.plan_id === batch.id)));
   const list = groups.filter((g) => f === 'all' || (f === 'requests' ? hasPendingRequest(g) : f === 'changes' ? hasChanges(g) : f === 'late' ? g.late || g.pastDue : f === 'noconf' ? !hasConf(g) : noDate(g)));
 
-  const statusRank = (g: (typeof groups)[number]) => (g.pastDue ? 0 : g.late ? 1 : noDate(g) ? 2 : changedDate(g) ? 3 : 4);
+  const counts: [F, string, number][] = [
+    ['requests', 'Fechas por aprobar', groups.filter(hasPendingRequest).length],
+    ['all', 'Todos', groups.length],
+    ['nodate', 'Sin fecha de Jiulong', groups.filter(noDate).length],
+    ['late', 'Con retraso', groups.filter((g) => g.late || g.pastDue).length],
+    ['noconf', 'Sin confirmación', groups.filter((g) => !hasConf(g)).length],
+    ['changes', 'Fechas cambiadas', groups.filter(hasChanges).length],
+  ];
+  // An empty filter is noise: keep it only if it is the one in use
+  const filters = counts.filter(([key, , n]) => n > 0 || key === 'all' || key === f);
+
+  const statusRank = (g: (typeof groups)[number]) => (hasPendingRequest(g) ? 0 : noDate(g) ? 1 : g.pastDue ? 2 : g.late ? 3 : 4);
   const { sorted, by } = useSort(list, {
     order: (g) => g.doc_num, date: (g) => g.lines[0]?.line.order_date, refs: (g) => g.refs.length, units: (g) => g.quantity,
     planned: (g) => (g.quantity ? g.planned / g.quantity : 0), due: (g) => g.first, status: statusRank,
@@ -35,7 +45,7 @@ export function JiulongOrders() {
     <div className="stack">
       <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar pedido o referencia" />
-        <Chips<F> value={f} onChange={setF} options={[['requests', 'Solicitudes de fecha', groups.filter(hasPendingRequest).length], ['all', 'Todos', groups.length], ['changes', 'Cambios de fecha', groups.filter(hasChanges).length], ['late', 'Con retraso', groups.filter((g) => g.late || g.pastDue).length], ['nodate', 'Sin fecha Jiulong', groups.filter(noDate).length], ['noconf', 'Sin confirmación', groups.filter((g) => !hasConf(g)).length]]} />
+        <Chips<F> value={f} onChange={setF} options={filters} />
       </div>
       <section className="card">
         {list.length === 0 ? (
@@ -52,10 +62,18 @@ export function JiulongOrders() {
                       <td>{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, 'es-ES') : <small className="muted">Pendiente de SAP</small>}</td>
                       <td><small>{g.refs.slice(0, 4).join(', ')}{g.refs.length > 4 ? '…' : ''}</small></td>
                       <td className="num">{fmt(g.quantity)}</td>
-                      <td style={{ minWidth: 160 }}><small>{fmt(g.planned)} de {fmt(g.quantity)}</small><Progress value={g.planned} max={g.quantity} /></td>
-                      <td>{fmtDate(g.first, 'es-ES')}{g.last !== g.first && <small className="block muted">a {fmtDate(g.last, 'es-ES')}</small>}</td>
-                      <td>{g.pastDue ? <Badge tone="bad">Fecha solicitada vencida</Badge> : g.late ? <Badge tone="warn">Jiulong propone más tarde</Badge> : noDate(g) ? <Badge tone="muted">Pendiente de confirmar</Badge> : changedDate(g) ? <Badge tone="info">Fecha cambiada</Badge> : <Badge tone="ok">Fecha aceptada</Badge>}</td>
-                      <td><OrderDocs poNumber={g.doc_num} es canUpload={false} canUploadPo /></td>
+                      <td style={{ minWidth: 140 }}>
+                        {g.planned >= g.quantity
+                          ? <small className="ok-text">✓ Todo con fecha</small>
+                          : <><small>{fmt(g.planned)} de {fmt(g.quantity)}</small><Progress value={g.planned} max={g.quantity} /></>}
+                      </td>
+                      <td className={g.pastDue ? 'bad-text' : ''}>{fmtDate(g.first, 'es-ES')}{g.last !== g.first && <small className="block muted">a {fmtDate(g.last, 'es-ES')}</small>}</td>
+                      <td>{hasPendingRequest(g)
+                        ? <Badge tone="bad">Fecha por aprobar</Badge>
+                        : noDate(g)
+                          ? <Badge tone="warn">{g.planned > 0 ? 'Falta fecha en parte' : 'Sin fecha de Jiulong'}</Badge>
+                          : g.late ? <Badge tone="info">Fecha más tarde de la pedida</Badge> : <Badge tone="ok">Fecha aceptada</Badge>}</td>
+                      <td><OrderDocs poNumber={g.doc_num} es canUpload={false} canUploadPo compact /></td>
                     </tr>
                     {(open === g.doc_num || f === 'requests') && (
                       <tr className="detail-row">

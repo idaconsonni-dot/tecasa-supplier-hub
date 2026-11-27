@@ -785,3 +785,18 @@ label.ar-batch:hover { border-color: var(--brand); }
 .mini-link.quiet { color: var(--muted); font-weight: 600; }
 .mini-link.quiet:hover { color: var(--brand); }
 .order-past-note { margin: 0; padding: 9px 20px; background: var(--warn-l); color: var(--warn); font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.order-docs.compact { display: inline-flex; align-items: center; gap: 5px; flex-wrap: nowrap; white-space: nowrap; }
+.order-docs.compact .od-btn { padding: 3px 7px; font-size: 11.5px; }
+.ok-text { color: var(--ok); font-weight: 700; }
+
+/* Step 1 of a shipment: pick the goods */
+.picker-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--ok-l); border: 1px solid #b7dcc8; border-radius: 10px; padding: 10px 14px; }
+.picker-list { display: grid; gap: 6px; max-height: 46vh; overflow: auto; }
+.picker-row { display: grid; grid-template-columns: 22px minmax(150px, 1fr) 100px 150px; gap: 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 13px; }
+.picker-row:hover { border-color: var(--brand); }
+.picker-row.selected { background: var(--brand-l); border-color: var(--brand); }
+.picker-row.late:not(.selected) { background: #fff8f7; }
+.picker-row small { display: block; color: var(--muted); font-size: 11px; }
+.picker-row .num { text-align: right; }
+@media (max-width: 700px) { .picker-row { grid-template-columns: 22px 1fr; } }
+.btn.big { padding: 11px 18px; font-size: 14.5px; }

@@ -7,6 +7,8 @@ import type { DocType, Shipment, ShipmentStatus } from '../types';
 import { ActionButton, Modal, useToast } from '../ui';
 import { checkFile, fmt, fmtDate } from '../utils';
 import { SortSelect, useSort } from '../sort';
+import { ShipmentPicker } from './PrepareShipment';
+import { lineStates } from '../calc';
 
 export const shipmentStatusEn = (status: ShipmentStatus) =>
   ({ draft: 'In preparation', submitted: 'Sent to TECASA', booked: 'Transport booked', shipped: 'In transit', arrived: 'Arrived', closed: 'Received by TECASA', cancelled: 'Cancelled' })[status] ?? status;
@@ -17,6 +19,7 @@ export function Shipments() {
   const [filter, setFilter] = useState<'open' | 'history'>('open');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [edit, setEdit] = useState<Shipment | null>(null);
+  const [newShipment, setNewShipment] = useState(false);
   const history = store.shipments.filter((shipment) => !isOpenShipment(shipment) && shipment.status !== 'cancelled');
   const { sorted: list, sort, setSort } = useSort(filter === 'open' ? open : history, {
     etd: (s) => s.estimated_departure_date,
@@ -26,11 +29,18 @@ export function Shipments() {
     docs: (s) => (supplierDocsDone(s) ? 1 : 0),
   }, { key: 'etd', dir: -1 });
 
+  const readyCount = lineStates(store.poLines, store.plans)
+    .flatMap((state) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready'))
+    .filter((plan) => !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending')).length;
+
   return (
     <div className="shipment-page">
       <section className="shipment-intro">
         <div><span className="eyebrow">SHIPMENTS</span><h2>Send TECASA the essential information</h2><p>Enter the departure date and invoice number, then attach the Invoice and Packing List. TECASA completes the transport details.</p></div>
-        <a className="btn" href="#/orders">← Back to production</a>
+        <div className="row-actions">
+          {!store.readOnly && <button className="btn primary big" onClick={() => setNewShipment(true)}>{readyCount > 0 ? `+ New shipment · ${readyCount} ready` : '+ New shipment'}</button>}
+          <a className="btn" href="#/orders">← Orders</a>
+        </div>
       </section>
       <div className="production-toolbar">
         <div className="seg">
@@ -83,6 +93,7 @@ export function Shipments() {
           })}
         </div>
       )}
+      {newShipment && <ShipmentPicker onClose={() => setNewShipment(false)} onDone={() => setNewShipment(false)} />}
       {edit && <EditShipment shipment={edit} onClose={() => setEdit(null)} />}
     </div>
   );

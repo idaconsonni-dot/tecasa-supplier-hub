@@ -5,7 +5,7 @@ import { useToast } from './ui';
 import { checkFile, fmtDate } from './utils';
 
 /** Stored TECASA order PDF + supplier order confirmation for one SAP purchase order. */
-export function OrderDocs({ poNumber, es, canUpload = true, canUploadPo = false }: { poNumber: number; es?: boolean; canUpload?: boolean; canUploadPo?: boolean }) {
+export function OrderDocs({ poNumber, es, canUpload = true, canUploadPo = false, compact = false }: { poNumber: number; es?: boolean; canUpload?: boolean; canUploadPo?: boolean; compact?: boolean }) {
   const store = useStore();
   const toast = useToast();
   const confirmationInput = useRef<HTMLInputElement>(null);
@@ -46,6 +46,25 @@ export function OrderDocs({ poNumber, es, canUpload = true, canUploadPo = false 
     setBusy(null);
     toast(r.ok ? 'Pedido PDF guardado.' : r.error, r.ok ? 'ok' : 'error');
   };
+
+  // One short line for dense tables: the PDF plus a confirmation tick
+  if (compact) {
+    return (
+      <span className="order-docs compact" onClick={(e) => e.stopPropagation()}>
+        <button className={`od-btn ${poDoc ? 'ok' : ''}`} onClick={pdf} disabled={busy === 'pdf'} title={poDoc ? `${poDoc.file_name} · ${fmtDate(poDoc.created_at)}` : (es ? 'Generar pedido desde SAP' : 'Generate order from SAP')}>
+          {busy === 'pdf' ? '…' : poDoc ? '✓' : '⬇'} PDF
+        </button>
+        {busy === 'up' || busy === 'po' ? <span className="od-btn muted">…</span> : conf ? (
+          <button className="od-btn ok" onClick={() => store.openDoc(conf.storage_path)} title={`${es ? 'Confirmación de Jiulong' : 'Order confirmation'}: ${conf.file_name} · ${fmtDate(conf.created_at)}`}>✓ {es ? 'Conf.' : 'Conf.'}</button>
+        ) : (
+          <span className="od-btn none" title={es ? 'Jiulong no ha subido su confirmación de pedido' : 'No order confirmation yet'}>— {es ? 'Conf.' : 'Conf.'}</span>
+        )}
+        {uploadPo && <button className="mini-link quiet" onClick={() => poInput.current?.click()} title={poDoc ? 'Cambiar el PDF del pedido' : 'Subir el PDF del pedido'}>{poDoc ? '↻' : '↑'}</button>}
+        <input ref={poInput} type="file" hidden accept=".pdf" onChange={(e) => { takePo(e.target.files?.[0]); e.target.value = ''; }} />
+        <input ref={confirmationInput} type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => { takeConfirmation(e.target.files?.[0]); e.target.value = ''; }} />
+      </span>
+    );
+  }
 
   return (
     <span className="order-docs" onClick={(e) => e.stopPropagation()}>
