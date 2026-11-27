@@ -14,6 +14,10 @@ import { SortSelect, useSort } from '../sort';
 
 /** A confirmed batch that is not in a shipment yet. */
 const shippable = (state: LineState) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready');
+/** Orders placed long ago: TECASA is still checking whether they were already received. */
+const OLD_MONTHS = 3;
+const oldCutoff = () => { const d = new Date(); d.setMonth(d.getMonth() - OLD_MONTHS); return d.toISOString().slice(0, 10); };
+const isOld = (g: { lines: LineState[] }) => { const d = g.lines[0]?.line.order_date; return Boolean(d && d < oldCutoff()); };
 
 export function Orders() {
   const store = useStore();
@@ -33,14 +37,14 @@ export function Orders() {
   const needsDate = (g: { lines: LineState[] }) => g.lines.filter((state) => state.remaining > 0).length;
   const readyCount = (g: { lines: LineState[] }) => g.lines.reduce((n, state) => n + shippable(state).length, 0);
 
-  const grouped = groupByPo(shown).filter((g) => filter === 'all' || needsDate(g) > 0 || readyCount(g) > 0);
+  const grouped = groupByPo(shown).filter((g) => filter === 'all' || (!isOld(g) && (needsDate(g) > 0 || readyCount(g) > 0)));
   const groupSort = useSort(grouped, {
     due: (g) => g.first,
     orderDate: (g) => g.lines[0]?.line.order_date,
     order: (g) => g.doc_num,
     missing: (g) => -needsDate(g),
     conf: (g) => (hasConf(g.doc_num) ? 1 : 0),
-  }, { key: 'due', dir: 1 });
+  }, { key: 'orderDate', dir: -1 });
   const groups = groupSort.sorted;
 
   // Selection for the shipment can span several orders
@@ -52,8 +56,9 @@ export function Orders() {
     return next;
   });
 
-  const todoOrders = groupByPo(states).filter((g) => needsDate(g) > 0 || readyCount(g) > 0).length;
+  const todoOrders = groupByPo(states).filter((g) => !isOld(g) && (needsDate(g) > 0 || readyCount(g) > 0)).length;
   const allOrders = groupByPo(states).length;
+  const oldHidden = groupByPo(states).filter((g) => isOld(g) && (needsDate(g) > 0 || readyCount(g) > 0)).length;
 
   return (
     <div className="production-page">
@@ -69,7 +74,7 @@ export function Orders() {
           <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>All orders <b>{allOrders}</b></button>
         </div>
         <div className="row-actions">
-          <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['due', 'TECASA requested date'], ['orderDate', 'Order date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />
+          <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['orderDate', 'Order date'], ['due', 'TECASA requested date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />
           <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
         </div>
       </div>
@@ -94,13 +99,16 @@ export function Orders() {
                   <span className="order-main"><b>Order {group.doc_num}</b><small>{group.lines.length} {group.lines.length === 1 ? 'article' : 'articles'} · {fmt(group.quantity)} units</small></span>
                   <span className="order-date"><small>Order date</small><b>{group.lines[0]?.line.order_date ? fmtDate(group.lines[0].line.order_date) : 'Pending SAP sync'}</b></span>
                   <span className="order-date"><small>TECASA requested date</small><b className={group.pastDue ? 'st-bad' : ''}>{fmtDate(group.first)}</b></span>
-                  <span className={'order-conf ' + (hasConf(group.doc_num) ? 'ok' : 'warn')}>{hasConf(group.doc_num) ? '✓ Confirmation uploaded' : 'Confirmation missing'}</span>
+                  <span className={'order-conf ' + (hasConf(group.doc_num) ? 'ok' : isOld(group) ? 'muted' : 'warn')}>{hasConf(group.doc_num) ? '✓ Confirmation uploaded' : 'Confirmation missing'}</span>
                   <span className={'order-status ' + (missing ? 'warn' : ready ? 'info' : 'ok')}>
                     {missing ? `${missing} ${missing === 1 ? 'article needs' : 'articles need'} a date` : ready ? `${ready} ready to ship${chosenHere ? ` · ${chosenHere} ticked` : ''}` : '✓ Nothing to do'}
                   </span>
                 </button>
                 {open && (
                   <div className="production-order-body">
+                    {isOld(group) && (
+                      <p className="old-order-note">This order was placed more than {OLD_MONTHS} months ago. TECASA is checking whether the goods were already received — please ask before entering dates.</p>
+                    )}
                     <div className="order-secondary">
                       <OrderConfirm key={group.doc_num + ':' + missing} states={group.lines} />
                       <OrderDocs poNumber={group.doc_num} />
@@ -122,6 +130,10 @@ export function Orders() {
             );
           })}
         </div>
+      )}
+
+      {filter === 'todo' && oldHidden > 0 && (
+        <p className="old-order-hint">{`${oldHidden} older ${oldHidden === 1 ? 'order' : 'orders'} (placed more than ${OLD_MONTHS} months ago) are not shown here. TECASA is checking whether they were already received.`} <button className="mini-link" onClick={() => setFilter('all')}>Show all orders</button></p>
       )}
 
       {chosen.length > 0 && (

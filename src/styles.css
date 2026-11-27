@@ -777,3 +777,6 @@ label.ar-batch:hover { border-color: var(--brand); }
   .ar-tick-hint { text-align: left; }
   .ship-bar, .ship-bar .row-actions { align-items: stretch; }
 }
+.order-conf.muted { color: var(--muted); font-weight: 600; }
+.old-order-note { margin: 0; padding: 9px 20px; background: #fff8e9; color: #8a5a00; font-size: 12.5px; border-bottom: 1px solid var(--line); }
+.old-order-hint { margin: 14px 2px 0; color: var(--muted); font-size: 13px; }
