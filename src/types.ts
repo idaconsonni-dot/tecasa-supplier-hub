@@ -121,6 +121,10 @@ export interface Shipment {
   estimated_departure_date: string | null;
   estimated_arrival_date: string | null;
   created_at: string;
+  /** Date of the last SAP goods receipt, set by the SAP sync */
+  received_at: string | null;
+  /** SAP goods receipt numbers for this shipment, set by the SAP sync */
+  sap_receipt_numbers: string | null;
   shipment_lines: ShipmentLine[];
   shipment_documents: ShipmentDoc[];
 }

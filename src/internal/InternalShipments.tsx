@@ -58,11 +58,15 @@ export function InternalShipments() {
                       <td><DocCell s={s} type="commercial_invoice" readOnly es /></td>
                       <td><DocCell s={s} type="packing_list" readOnly es /></td>
                       <td><DocCell s={s} type="bill_of_lading" es /></td>
-                      <td className={old ? 'st-warn' : ''} title={old ? 'La ETA ya pasó: ¿cerrar el envío?' : ''}>{statusEs[s.status]}{old ? ' · ¿llegó?' : ''}</td>
+                      <td className={old ? 'st-warn' : ''} title={s.sap_receipt_numbers ? 'Entradas de mercancía en SAP: ' + s.sap_receipt_numbers : old ? 'La ETA ya pasó: ¿cerrar el envío?' : ''}>
+                        {statusEs[s.status]}{old && !s.received_at ? ' · ¿llegó?' : ''}
+                        {s.received_at && <small className="receipt-note">Recibido en SAP {fmtDate(s.received_at, 'es-ES')}</small>}
+                        {!s.received_at && s.sap_receipt_numbers && <small className="receipt-note partial">Recibido en parte en SAP</small>}
+                      </td>
                       <td className="c-act">
                         {isOpenShipment(s) && (
                           <div className="row-actions">
-                            <ActionButton
+                            {!s.received_at && <ActionButton
                               className="btn sm primary"
                               busyText="Guardando…"
                               onClick={async () => {
@@ -72,7 +76,7 @@ export function InternalShipments() {
                               }}
                             >
                               Marcar recibido
-                            </ActionButton>
+                            </ActionButton>}
                             <button className="btn sm" onClick={() => setEdit(s)}>Editar</button>
                           </div>
                         )}
@@ -81,6 +85,9 @@ export function InternalShipments() {
                     {expanded === s.id && (
                       <tr className="sheet-detail">
                         <td colSpan={10}>
+                          {s.sap_receipt_numbers && (
+                            <p className="receipt-line">Entradas de mercancía en SAP: <b>{s.sap_receipt_numbers}</b>{s.received_at ? ` · última el ${fmtDate(s.received_at, 'es-ES')}` : ' · todavía falta material por recibir'}</p>
+                          )}
                           <table className="sheet inner">
                             <thead><tr><th>Referencia</th><th>Pedido SAP</th><th className="num">Uds</th></tr></thead>
                             <tbody>

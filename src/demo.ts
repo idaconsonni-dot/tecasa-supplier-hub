@@ -46,6 +46,7 @@ export function demoData(): Data {
       {
         id: 's1', supplier_id: 'demo', shipment_number: 'SHP-DEMO-01', booking_reference: 'JL-2026-1007', invoice_number: 'JL-2026-1007', vessel_name: null,
         status: 'draft', estimated_departure_date: addDays(3), estimated_arrival_date: addDays(35), created_at: now,
+        received_at: null, sap_receipt_numbers: null,
         shipment_lines: [{ shipped_quantity: 4320, plan_line_id: 'p1', production_plan_lines: { sap_po_number: 2620031, item_code: 'NT252AR/2', planned_quantity: 4320 } }],
         shipment_documents: [{ id: 'd1', document_type: 'commercial_invoice', file_name: 'Invoice JL-2026-1007.pdf', storage_path: '' }],
       },

@@ -739,3 +739,6 @@ body { background: #f6f8fa; }
 .todo-item.warn .todo-dot { background: #f2a93b; }
 .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 900px) { .home-grid { grid-template-columns: 1fr; } }
+.receipt-note { display: block; color: var(--ok); font-size: 11px; font-weight: 700; }
+.receipt-note.partial { color: var(--muted); }
+.receipt-line { margin: 0 0 8px; font-size: 13px; color: var(--muted); }

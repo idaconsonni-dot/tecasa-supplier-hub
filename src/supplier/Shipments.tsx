@@ -9,7 +9,7 @@ import { checkFile, fmt, fmtDate } from '../utils';
 import { SortSelect, useSort } from '../sort';
 
 export const shipmentStatusEn = (status: ShipmentStatus) =>
-  ({ draft: 'In preparation', submitted: 'Sent to TECASA', booked: 'Transport booked', shipped: 'In transit', arrived: 'Arrived', closed: 'Completed', cancelled: 'Cancelled' })[status] ?? status;
+  ({ draft: 'In preparation', submitted: 'Sent to TECASA', booked: 'Transport booked', shipped: 'In transit', arrived: 'Arrived', closed: 'Received by TECASA', cancelled: 'Cancelled' })[status] ?? status;
 
 export function Shipments() {
   const store = useStore();
