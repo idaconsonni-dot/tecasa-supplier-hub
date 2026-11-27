@@ -742,3 +742,38 @@ body { background: #f6f8fa; }
 .receipt-note { display: block; color: var(--ok); font-size: 11px; font-weight: 700; }
 .receipt-note.partial { color: var(--muted); }
 .receipt-line { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+
+/* Supplier order card: one article per block, confirmed batches underneath */
+.ar-head, .ar-main { display: grid; grid-template-columns: minmax(200px, 1fr) 80px 120px 190px 180px 125px; gap: 14px; align-items: center; padding: 0 20px; }
+.ar-head { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); background: #fafcfd; }
+.ar-row { border-bottom: 1px solid #eef2f5; padding: 10px 0; }
+.ar-row:hover { background: #fafcfd; }
+.ar-row.late { box-shadow: inset 3px 0 0 var(--bad); }
+.ar-row.done { background: #fbfdfc; }
+.ar-head .num, .ar-main .num { text-align: right; }
+.ar-main .btn { width: 100%; padding: 8px 10px; }
+.ar-date { display: grid; gap: 3px; }
+.ar-date .mini-link { justify-self: start; }
+.ar-done { grid-column: 5 / -1; color: var(--ok); font-weight: 600; font-size: 13px; }
+.ar-batch { display: grid; grid-template-columns: 22px minmax(180px, 1fr) auto auto 130px; gap: 10px; align-items: center; margin: 7px 20px 0 36px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 13px; }
+label.ar-batch { cursor: pointer; }
+label.ar-batch:hover { border-color: var(--brand); }
+.ar-batch.selected { background: var(--brand-l); border-color: var(--brand); }
+.ar-batch.late:not(.selected) { background: #fff8f7; }
+.ar-batch.shipped { background: #fafcfd; }
+.ar-tick-placeholder { color: var(--muted); text-align: center; }
+.ar-batch-actions { display: flex; gap: 8px; }
+.ar-tick-hint { color: var(--muted); font-size: 12px; text-align: right; }
+.ar-batch.selected .ar-tick-hint { color: var(--brand-d); font-weight: 700; }
+/* Sticky bar to create the shipment from anywhere in the list */
+.ship-bar { position: sticky; bottom: 12px; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 14px; background: var(--ok-l); border: 1px solid #b7dcc8; padding: 14px 16px; border-radius: 12px; box-shadow: 0 6px 18px rgba(16,40,60,.12); }
+.ship-bar small { display: block; color: #4b6f5c; }
+@media (max-width: 900px) {
+  .ar-head { display: none; }
+  .ar-main { grid-template-columns: 1fr 1fr; padding: 2px 14px; gap: 8px 12px; }
+  .ar-main .num { text-align: left; }
+  .ar-done { grid-column: 1 / -1; }
+  .ar-batch { grid-template-columns: 22px 1fr; margin-left: 14px; margin-right: 14px; }
+  .ar-tick-hint { text-align: left; }
+  .ship-bar, .ship-bar .row-actions { align-items: stretch; }
+}

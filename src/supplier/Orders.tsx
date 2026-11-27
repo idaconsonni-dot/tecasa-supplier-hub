@@ -12,132 +12,81 @@ import { DrawingEdition } from '../DrawingEdition';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
 import { SortSelect, useSort } from '../sort';
 
-type View = 'plan' | 'ship' | 'all';
-const SOON_DAYS = 14;
-const addDaysIso = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-interface ShipItem { state: LineState; plan: Plan }
+/** A confirmed batch that is not in a shipment yet. */
+const shippable = (state: LineState) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready');
 
 export function Orders() {
   const store = useStore();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
-  const incomplete = states.filter((s) => s.remaining > 0);
-  // Step 2: every confirmed batch that is not in a shipment yet, earliest date first
-  const toShip: ShipItem[] = states
-    .flatMap((state) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready').map((plan) => ({ state, plan })))
-    .sort((a, b) => a.plan.planned_ready_date.localeCompare(b.plan.planned_ready_date) || a.state.line.item_code.localeCompare(b.state.line.item_code));
-  const [view, setView] = useState<View>(() => {
-    // The Home page can open a specific list
-    const wanted = sessionStorage.getItem('orders-view') as View | null;
+  const [filter, setFilter] = useState<'todo' | 'all'>(() => {
+    const wanted = sessionStorage.getItem('orders-view');
     sessionStorage.removeItem('orders-view');
-    if (wanted === 'plan' || wanted === 'ship' || wanted === 'all') return wanted;
-    return incomplete.length ? 'plan' : toShip.length ? 'ship' : 'all';
+    return wanted === 'all' ? 'all' : 'todo';
   });
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [shipOpen, setShipOpen] = useState(false);
 
-  const shown = states.filter((state) => {
-    if (!matches(query, state.line.doc_num, state.line.item_code, state.line.description)) return false;
-    if (view === 'plan') return state.remaining > 0;
-    return true;
-  });
+  const shown = states.filter((state) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
   const hasConf = (doc: number) => store.confirmations.some((c) => c.sap_po_number === doc);
-  const grouped = groupByPo(shown);
+  const needsDate = (g: { lines: LineState[] }) => g.lines.filter((state) => state.remaining > 0).length;
+  const readyCount = (g: { lines: LineState[] }) => g.lines.reduce((n, state) => n + shippable(state).length, 0);
+
+  const grouped = groupByPo(shown).filter((g) => filter === 'all' || needsDate(g) > 0 || readyCount(g) > 0);
   const groupSort = useSort(grouped, {
     due: (g) => g.first,
     orderDate: (g) => g.lines[0]?.line.order_date,
     order: (g) => g.doc_num,
-    missing: (g) => -g.lines.filter((state) => state.remaining > 0).length,
+    missing: (g) => -needsDate(g),
     conf: (g) => (hasConf(g.doc_num) ? 1 : 0),
   }, { key: 'due', dir: 1 });
   const groups = groupSort.sorted;
-  const shipFiltered = toShip.filter(({ state }) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
-  const shipSort = useSort(shipFiltered, {
-    order: (x) => x.plan.sap_po_number ?? x.state.line.doc_num,
-    ref: (x) => x.state.line.item_code,
-    units: (x) => x.plan.planned_quantity,
-    date: (x) => x.plan.planned_ready_date,
-    status: (x) => (store.dateRequests.some((r) => r.plan_id === x.plan.id && r.status === 'pending') ? 1 : x.plan.planned_ready_date < today() ? 0 : 2),
-  }, { key: 'date', dir: 1 });
-  const shipShown = shipSort.sorted;
-  const sectioned = shipSort.sort?.key === 'date' && shipSort.sort.dir === 1;
-  const chosen = toShip.filter(({ plan }) => selected.has(plan.id)).map(({ plan }) => plan);
-  const shipIds = shipShown.map(({ plan }) => plan.id);
-  const allSelected = shipIds.length > 0 && shipIds.every((id) => selected.has(id));
+
+  // Selection for the shipment can span several orders
+  const allPlans = states.flatMap(shippable);
+  const chosen = allPlans.filter((plan) => selected.has(plan.id));
   const toggle = (ids: string[], on: boolean) => setSelected((current) => {
     const next = new Set(current);
     ids.forEach((id) => on ? next.add(id) : next.delete(id));
     return next;
   });
 
+  const todoOrders = groupByPo(states).filter((g) => needsDate(g) > 0 || readyCount(g) > 0).length;
+  const allOrders = groupByPo(states).length;
+
   return (
     <div className="production-page">
-
       {store.prices.filter(isRejected).length > 0 && (
         <a className="rejected-banner" href="#/prices">
           ✕ TECASA did not accept {store.prices.filter(isRejected).length} of your prices. Please check them and propose a new price →
         </a>
       )}
+
       <div className="production-toolbar">
         <div className="seg production-tabs">
-          <button className={view === 'plan' ? 'active' : ''} onClick={() => setView('plan')}>1 · Confirm dates <b>{incomplete.length}</b></button>
-          <button className={view === 'ship' ? 'active' : ''} onClick={() => setView('ship')}>2 · Ship goods <b>{toShip.length}</b></button>
-          <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}>Overview <b>{states.length}</b></button>
+          <button className={filter === 'todo' ? 'active' : ''} onClick={() => setFilter('todo')}>Orders to work on <b>{todoOrders}</b></button>
+          <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>All orders <b>{allOrders}</b></button>
         </div>
         <div className="row-actions">
-          {view !== 'ship' && <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['due', 'TECASA requested date'], ['orderDate', 'Order date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />}
+          <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['due', 'TECASA requested date'], ['orderDate', 'Order date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />
           <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
         </div>
       </div>
 
       <p className="flow-hint">
-        {view === 'plan' && 'Confirm the whole order with one date, or change single articles on their line. Up to 7 days after TECASA’s date is accepted automatically; later dates need TECASA’s approval.'}
-        {view === 'ship' && 'These articles have a confirmed date and have not shipped yet. When the goods leave the factory — on the date or earlier — tick them and create the shipment. If they will not be ready, use “Change date”.'}
-        {view === 'all' && 'Overview of every open article: its dates, what is still to confirm and what is already shipped. Nothing to do here.'}
+        {'Open an order and you see everything about it. For each article: first give it a ready date, then tick it when the goods leave the factory.'}
       </p>
 
-      {view === 'ship' ? (
-        shipShown.length === 0 ? (
-          <div className="production-empty"><span>✓</span><b>{toShip.length ? 'Nothing found.' : 'Nothing waiting to ship. Confirm dates first in “1 · Confirm dates”.'}</b></div>
-        ) : (
-          <>
-            <div className="ready-actions">
-              <div><b>{chosen.length ? chosen.length + ' selected · ' + fmt(chosen.reduce((sum, plan) => sum + plan.planned_quantity, 0)) + ' units' : 'Tick the goods leaving in this shipment'}</b><small>Different orders can go in the same shipment.</small></div>
-              <div className="row-actions">
-                <button className="btn" onClick={() => toggle(shipIds, !allSelected)}>{allSelected ? 'Clear selection' : 'Select all (' + shipIds.length + ')'}</button>
-                <button className="btn primary" disabled={!chosen.length || store.readOnly} onClick={() => setShipOpen(true)}>Create shipment ({chosen.length}) →</button>
-              </div>
-            </div>
-            <div className="ship-table">
-              <div className="ship-row ship-head"><span /><span>{shipSort.by('order', 'Order')}</span><span>{shipSort.by('ref', 'Reference')}</span><span className="num">{shipSort.by('units', 'Units')}</span><span>{shipSort.by('date', 'Ready date')}</span><span>{shipSort.by('status', 'Status')}</span><span /></div>
-              {(() => {
-                const row = (item: ShipItem) => <ShipRow key={item.plan.id} item={item} checked={selected.has(item.plan.id)} onToggle={(on) => toggle([item.plan.id], on)} />;
-                const soonLimit = addDaysIso(today(), SOON_DAYS);
-                const soon = shipShown.filter(({ plan }) => plan.planned_ready_date <= soonLimit);
-                const later = shipShown.filter(({ plan }) => plan.planned_ready_date > soonLimit);
-                // Split into two groups only when both have rows; otherwise one plain list
-                if (!sectioned || !soon.length || !later.length) return shipShown.map(row);
-                return (
-                  <>
-                    <div className="ship-section">{`Ready in the next ${SOON_DAYS} days or earlier`}<b>{soon.length}</b></div>
-                    {soon.map(row)}
-                    <div className="ship-section later">{'Ready later'}<b>{later.length}</b></div>
-                    {later.map(row)}
-                  </>
-                );
-              })()}
-            </div>
-          </>
-        )
-      ) : groups.length === 0 ? (
-        <div className="production-empty"><span>✓</span><b>{view === 'plan' ? 'Every article has a date. Go to “2 · Ship goods” when goods are ready.' : 'Nothing found.'}</b></div>
+      {groups.length === 0 ? (
+        <div className="production-empty"><span>✓</span><b>{query ? 'Nothing found.' : 'Nothing to do. Every article has a date and nothing is waiting to ship.'}</b></div>
       ) : (
         <div className="order-card-list">
           {groups.map((group, index) => {
             const open = openOrder === group.doc_num || Boolean(query) || groups.length === 1 || (openOrder === null && index === 0);
-            const missing = group.lines.filter((state) => state.remaining > 0).length;
-            const partial = group.lines.filter((state) => state.remaining > 0 && state.planned > 0).length;
+            const missing = needsDate(group);
+            const ready = readyCount(group);
+            const chosenHere = group.lines.flatMap(shippable).filter((plan) => selected.has(plan.id)).length;
             return (
               <section className={'production-order ' + (open ? 'open' : '')} key={group.doc_num}>
                 <button className="production-order-head" onClick={() => setOpenOrder(open ? -1 : group.doc_num)}>
@@ -146,16 +95,27 @@ export function Orders() {
                   <span className="order-date"><small>Order date</small><b>{group.lines[0]?.line.order_date ? fmtDate(group.lines[0].line.order_date) : 'Pending SAP sync'}</b></span>
                   <span className="order-date"><small>TECASA requested date</small><b className={group.pastDue ? 'st-bad' : ''}>{fmtDate(group.first)}</b></span>
                   <span className={'order-conf ' + (hasConf(group.doc_num) ? 'ok' : 'warn')}>{hasConf(group.doc_num) ? '✓ Confirmation uploaded' : 'Confirmation missing'}</span>
-                  <span className={'order-status ' + (missing ? 'warn' : 'ok')}>{missing ? missing + ' awaiting confirmation' + (partial ? ' · ' + partial + ' partial' : '') : '✓ Fully planned'}</span>
+                  <span className={'order-status ' + (missing ? 'warn' : ready ? 'info' : 'ok')}>
+                    {missing ? `${missing} ${missing === 1 ? 'article needs' : 'articles need'} a date` : ready ? `${ready} ready to ship${chosenHere ? ` · ${chosenHere} ticked` : ''}` : '✓ Nothing to do'}
+                  </span>
                 </button>
                 {open && (
                   <div className="production-order-body">
                     <div className="order-secondary">
-                      <OrderConfirm key={group.doc_num + ':' + group.lines.filter((state) => state.remaining > 0).length} states={group.lines} />
+                      <OrderConfirm key={group.doc_num + ':' + missing} states={group.lines} />
                       <OrderDocs poNumber={group.doc_num} />
                     </div>
-                    {view === 'plan' && <div className="pl-head"><span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span className="num">To confirm</span><span>Ready date</span><span /></div>}
-                    {group.lines.map((state) => <PlanLine key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />)}
+                    <div className="ar-head">
+                      <span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span>{'Your ready date'}</span><span />
+                    </div>
+                    {group.lines.map((state) => (
+                      <ArticleRow
+                        key={lineKey(state.line.doc_entry, state.line.line_num)}
+                        state={state}
+                        selected={selected}
+                        onToggle={(id, on) => toggle([id], on)}
+                      />
+                    ))}
                   </div>
                 )}
               </section>
@@ -163,38 +123,19 @@ export function Orders() {
           })}
         </div>
       )}
+
+      {chosen.length > 0 && (
+        <div className="ship-bar">
+          <div><b>{`${chosen.length} ${chosen.length === 1 ? 'article' : 'articles'} ticked · ${fmt(chosen.reduce((sum, plan) => sum + plan.planned_quantity, 0))} units`}</b><small>Articles from different orders can go in the same shipment.</small></div>
+          <div className="row-actions">
+            <button className="btn" onClick={() => setSelected(new Set())}>Clear</button>
+            <button className="btn primary" disabled={store.readOnly} onClick={() => setShipOpen(true)}>Create shipment →</button>
+          </div>
+        </div>
+      )}
+
       {shipOpen && <CreateShipmentModal plans={chosen} onClose={() => setShipOpen(false)} onDone={() => { setSelected(new Set()); setShipOpen(false); window.location.hash = '/shipments'; }} />}
     </div>
-  );
-}
-
-/** One confirmed batch waiting to ship. Late batches can get a new date. */
-function ShipRow({ item, checked, onToggle }: { item: ShipItem; checked: boolean; onToggle: (on: boolean) => void }) {
-  const store = useStore();
-  const toast = useToast();
-  const { state, plan } = item;
-  const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
-  const late = plan.planned_ready_date < today();
-  const days = daysBetween(today(), plan.planned_ready_date);
-  const changeDate = async () => {
-    const next = prompt('Enter the new ready date (YYYY-MM-DD):', today());
-    if (!next || next === plan.planned_ready_date) return;
-    if (next < today()) return toast('Choose today or a future date.', 'error');
-    const result = await store.requestPlanDateChange(plan, next);
-    toast(result.ok ? (needsApproval(state.line.due_date, next) ? 'New date sent. TECASA will approve or reject it.' : 'Date changed.') : result.error, result.ok ? 'ok' : 'error');
-  };
-  return (
-    <label className={'ship-row ' + (checked ? 'selected' : '') + (late ? ' late' : '')}>
-      <input type="checkbox" checked={checked} disabled={store.readOnly} onChange={(e) => onToggle(e.target.checked)} />
-      <span>{plan.sap_po_number ?? state.line.doc_num}</span>
-      <span className="ship-ref"><b title={state.line.description ?? ''}><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b><DrawingEdition value={state.line.drawing_edition} /></span>
-      <span className="num"><b>{fmt(plan.planned_quantity)}</b></span>
-      <span><b className={late ? 'st-bad' : ''}>{fmtDate(plan.planned_ready_date)}</b></span>
-      <span>{pending
-        ? <span className="badge warn">{pending.kind === 'initial' ? 'Waiting for TECASA' : 'New date requested: ' + fmtDate(pending.requested_date)}</span>
-        : late ? <span className="badge bad">Date passed</span> : <span className={'badge ' + (days <= SOON_DAYS ? 'warn' : 'ok')}>{days === 0 ? 'Due today' : `In ${days} ${days === 1 ? 'day' : 'days'}`}</span>}</span>
-      <span>{!store.readOnly && !pending && <button className={'mini-link' + (late ? ' strong' : '')} onClick={(e) => { e.preventDefault(); changeDate(); }}>{late ? 'Not ready? New date' : 'Change date'}</button>}</span>
-    </label>
   );
 }
 
@@ -231,12 +172,14 @@ function OrderConfirm({ states }: { states: LineState[] }) {
   );
 }
 
-function PlanLine({ state }: { state: LineState }) {
+/** One article of the order: the date it still owes, then one line per confirmed batch. */
+function ArticleRow({ state, selected, onToggle }: { state: LineState; selected: Set<string>; onToggle: (id: string, on: boolean) => void }) {
   const store = useStore();
   const toast = useToast();
-  const [quantity, setQuantity] = useState(String(state.remaining));
   const overdue = Boolean(state.line.due_date && state.line.due_date < today());
   const [date, setDate] = useState(overdue ? '' : state.line.due_date ?? '');
+  const [splitting, setSplitting] = useState(false);
+  const [quantity, setQuantity] = useState(String(state.remaining));
   const done = state.remaining === 0;
   const accepting = !overdue && date === state.line.due_date;
   const lastRejected = store.dateRequests
@@ -244,7 +187,7 @@ function PlanLine({ state }: { state: LineState }) {
     .sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''))[0];
 
   const save = async () => {
-    const qty = Number(quantity);
+    const qty = splitting ? Number(quantity) : state.remaining;
     if (!(qty > 0 && qty <= state.remaining)) return toast('Enter a quantity between 1 and ' + fmt(state.remaining) + '.', 'error');
     if (!date) return toast('Choose the ready date.', 'error');
     if (date < today()) return toast('The ready date cannot be in the past.', 'error');
@@ -252,69 +195,102 @@ function PlanLine({ state }: { state: LineState }) {
     if (!result.ok) return toast(result.error, 'error');
     toast(needsApproval(state.line.due_date, date) ? `More than ${AUTO_ACCEPT_DAYS} days after TECASA's date: sent to TECASA for approval.` : 'Date confirmed.', 'ok');
     setDate(overdue ? '' : state.line.due_date ?? '');
+    setSplitting(false);
   };
-  const changeDate = async (plan: Plan) => {
+
+  return (
+    <div className={'ar-row ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
+      <div className="ar-main">
+        <div className="pl-ref">
+          <b title={state.line.description ?? ''}><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
+          <DrawingEdition value={state.line.drawing_edition} />
+          {!done && lastRejected && <span className="rejected-note compact">✕ TECASA did not accept {fmtDate(lastRejected.requested_date)} — please enter a new date</span>}
+          {!done && overdue && !lastRejected && <span className="overdue-note">Requested date has passed — please enter the real ready date</span>}
+        </div>
+        <div className="num"><b>{fmt(state.line.open_quantity)}</b></div>
+        <div><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></div>
+        <PriceCell line={state.line} />
+        {done ? (
+          <div className="ar-done">{`✓ Date given for all ${fmt(state.line.open_quantity)} units`}</div>
+        ) : (
+          <>
+            <div className="ar-date">
+              <input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" />
+              {splitting
+                ? <input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity for this date" />
+                : state.remaining > 1 && !store.readOnly && <button className="mini-link" onClick={() => setSplitting(true)}>Only part of it?</button>}
+            </div>
+            <div>
+              <ActionButton className={'btn ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
+                {accepting ? 'Accept' : needsApproval(state.line.due_date, date) ? 'Propose date' : 'Confirm'}
+              </ActionButton>
+            </div>
+          </>
+        )}
+      </div>
+      {state.batches.map((plan) => (
+        <BatchLine key={plan.id} state={state} plan={plan} checked={selected.has(plan.id)} onToggle={(on) => onToggle(plan.id, on)} />
+      ))}
+    </div>
+  );
+}
+
+/** A confirmed batch: tick it when the goods leave the factory. */
+function BatchLine({ state, plan, checked, onToggle }: { state: LineState; plan: Plan; checked: boolean; onToggle: (on: boolean) => void }) {
+  const store = useStore();
+  const toast = useToast();
+  const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
+  const lastRequest = store.dateRequests.filter((request) => request.plan_id === plan.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const rejected = lastRequest?.status === 'rejected' ? lastRequest : null;
+  const changes = store.planChanges.filter((change) => change.plan_id === plan.id);
+  const inShipment = plan.status !== 'planned' && plan.status !== 'ready';
+  const late = plan.planned_ready_date < today();
+  const days = daysBetween(today(), plan.planned_ready_date);
+  const canTick = !inShipment && !pending && !store.readOnly;
+
+  const changeDate = async () => {
     const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
     if (!next || next === plan.planned_ready_date) return;
     if (next < today()) return toast('Choose today or a future date.', 'error');
     const result = await store.requestPlanDateChange(plan, next);
-    toast(result.ok ? (needsApproval(state.line.due_date, next) ? 'Date change sent. TECASA will approve or reject it.' : 'Date changed.') : result.error, result.ok ? 'ok' : 'error');
+    toast(result.ok ? (needsApproval(state.line.due_date, next) ? 'New date sent. TECASA will approve or reject it.' : 'Date changed.') : result.error, result.ok ? 'ok' : 'error');
   };
-  const remove = async (plan: Plan) => {
-    if (!confirm('Remove this production date?')) return;
+  const remove = async () => {
+    if (!confirm('Remove this ready date?')) return;
     const result = await store.deletePlan(plan.id);
     toast(result.ok ? 'Date removed.' : result.error, result.ok ? 'ok' : 'error');
   };
 
-  return (
-    <div className={'pl-row ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
-      <div className="pl-ref">
-        <b title={state.line.description ?? ''}><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
-        <DrawingEdition value={state.line.drawing_edition} />
-        {!done && lastRejected && <span className="rejected-note compact">✕ TECASA did not accept {fmtDate(lastRejected.requested_date)} — please enter a new date</span>}
-        {!done && overdue && !lastRejected && <span className="overdue-note">Requested date has passed — please enter the real ready date</span>}
-      </div>
-      <div className="num"><b>{fmt(state.line.open_quantity)}</b></div>
-      <div><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></div>
-      <PriceCell line={state.line} />
-      {done ? (
-        <div className="pl-done">✓ All {fmt(state.line.open_quantity)} units have a date</div>
-      ) : (
-        <>
-          <div className="num"><input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity to confirm" /></div>
-          <div><input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" /></div>
-          <div>
-            <ActionButton className={'btn ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
-              {accepting ? 'Accept' : needsApproval(state.line.due_date, date) ? 'Propose date' : 'Confirm'}
-            </ActionButton>
-          </div>
-        </>
-      )}
-      {state.batches.length > 0 && (
-        <div className="pl-batches">
-          {state.batches.map((plan) => {
-            const pendingRequest = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
-            const changes = store.planChanges.filter((change) => change.plan_id === plan.id);
-            const lastRequest = store.dateRequests.filter((request) => request.plan_id === plan.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-            const rejected = lastRequest?.status === 'rejected' ? lastRequest : null;
-            const label = pendingRequest ? (pendingRequest.kind === 'initial' ? 'waiting for TECASA approval' : `change requested → ${fmtDate(pendingRequest.requested_date)}`) : rejected ? `TECASA did not accept ${fmtDate(rejected.requested_date)}` : plan.status === 'planned' || plan.status === 'ready' ? (plan.planned_ready_date < today() ? 'date passed · not shipped' : 'confirmed') : 'in shipment';
-            return (
-              <span className={'pl-chip ' + (pendingRequest ? 'warn' : rejected ? 'bad' : plan.status === 'planned' ? 'ok' : 'info')} key={plan.id}>
-                <b>{fmt(plan.planned_quantity)}</b> · {fmtDate(plan.planned_ready_date)} <em>{label}</em>
-                {changes.length > 0 && <span className="pl-hist" title={changes.map((c) => `${fmtDate(c.old_ready_date)} → ${fmtDate(c.new_ready_date)} (${c.changed_by_name || 'System'})`).join('\n')}>↻{changes.length}</span>}
-                {plan.status === 'planned' && !store.readOnly && !pendingRequest && (
-                  <>
-                    <button className="mini-link" onClick={() => changeDate(plan)}>change</button>
-                    <button className="mini-link" onClick={() => remove(plan)}>✕</button>
-                  </>
-                )}
-              </span>
-            );
-          })}
-        </div>
-      )}
-    </div>
+  const status = pending
+    ? <span className="badge warn">{pending.kind === 'initial' ? 'Waiting for TECASA' : `New date asked: ${fmtDate(pending.requested_date)}`}</span>
+    : rejected ? <span className="badge bad">TECASA did not accept {fmtDate(rejected.requested_date)}</span>
+    : inShipment ? <span className="badge info">In a shipment</span>
+    : late ? <span className="badge bad">Date passed</span>
+    : <span className="badge ok">{days === 0 ? 'Ready today' : `Ready in ${days} ${days === 1 ? 'day' : 'days'}`}</span>;
+
+  const body = (
+    <>
+      {canTick
+        ? <input type="checkbox" checked={checked} onChange={(e) => onToggle(e.target.checked)} aria-label={`Ship ${fmt(plan.planned_quantity)} units`} />
+        : <span className="ar-tick-placeholder">{inShipment ? '✓' : '·'}</span>}
+      <span className="ar-batch-text">
+        <b>{`${fmt(plan.planned_quantity)} units ready`}</b> <b className={late && !inShipment ? 'st-bad' : ''}>{fmtDate(plan.planned_ready_date)}</b>
+        {changes.length > 0 && <span className="pl-hist" title={changes.map((c) => `${fmtDate(c.old_ready_date)} → ${fmtDate(c.new_ready_date)} (${c.changed_by_name || 'System'})`).join('\n')}>↻{changes.length}</span>}
+      </span>
+      {status}
+      <span className="ar-batch-actions">
+        {canTick && <>
+          <button className={'mini-link' + (late ? ' strong' : '')} onClick={(e) => { e.preventDefault(); changeDate(); }}>{late ? 'Not ready? New date' : 'Change date'}</button>
+          <button className="mini-link" onClick={(e) => { e.preventDefault(); remove(); }}>Remove</button>
+        </>}
+      </span>
+      {canTick && <span className="ar-tick-hint">{checked ? 'Shipping now' : 'Tick when it leaves'}</span>}
+    </>
   );
+
+  return canTick
+    ? <label className={'ar-batch ' + (checked ? 'selected' : '') + (late ? ' late' : '')}>{body}</label>
+    : <div className={'ar-batch ' + (inShipment ? 'shipped' : '')}>{body}</div>;
 }
 
 /** Unit price for the article: SAP order price if set, otherwise the price list.

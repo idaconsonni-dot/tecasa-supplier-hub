@@ -31,10 +31,10 @@ export function Home({ go }: { go: (r: string) => void }) {
   const waitingPrices = store.prices.filter((p) => p.change_status === 'pending').length;
 
   const cards: Card[] = [
-    { key: 'rd', label: 'Dates not accepted by TECASA', n: rejectedDates.length, text: 'Enter a new ready date for these articles', tone: 'bad', go: openOrders('plan') },
+    { key: 'rd', label: 'Dates not accepted by TECASA', n: rejectedDates.length, text: 'Enter a new ready date for these articles', tone: 'bad', go: openOrders('todo') },
     { key: 'rp', label: 'Prices not accepted by TECASA', n: rejectedPrices.length, text: 'Propose a new price', tone: 'bad', go: () => go('prices') },
-    { key: 'late', label: 'Late', n: overdueNoDate.length + shouldBeReady.length, text: [overdueNoDate.length ? `${fmt(overdueNoDate.length)} past the requested date without a ready date` : '', shouldBeReady.length ? `${fmt(shouldBeReady.length)} past the ready date, not shipped` : ''].filter(Boolean).join(' · '), tone: 'bad', go: openOrders(shouldBeReady.length && !overdueNoDate.length ? 'ship' : 'plan') },
-    { key: 'tc', label: 'Articles to confirm', n: toConfirm.length, text: 'Accept the requested date or propose another', tone: 'warn', go: openOrders('plan') },
+    { key: 'late', label: 'Late', n: overdueNoDate.length + shouldBeReady.length, text: [overdueNoDate.length ? `${fmt(overdueNoDate.length)} past the requested date without a ready date` : '', shouldBeReady.length ? `${fmt(shouldBeReady.length)} past the ready date, not shipped` : ''].filter(Boolean).join(' · '), tone: 'bad', go: openOrders('todo') },
+    { key: 'tc', label: 'Articles to confirm', n: toConfirm.length, text: 'Accept the requested date or propose another', tone: 'warn', go: openOrders('todo') },
     { key: 'nc', label: 'Order confirmations missing', n: noConfirmation.length, text: 'Upload your order confirmation / proforma invoice', tone: 'warn', go: openOrders('all') },
     { key: 'sd', label: 'Shipments missing documents', n: docsMissing.length, text: 'Upload the Commercial Invoice and Packing List', tone: 'warn', go: () => go('shipments') },
   ];
@@ -80,7 +80,7 @@ export function Home({ go }: { go: (r: string) => void }) {
                     <td><b>{s.line.item_code}</b></td>
                     <td className="num">{fmt(s.remaining)}</td>
                     <td className="st-bad">{fmtDate(s.line.due_date)}</td>
-                    <td className="c-act"><button className="mini-link" onClick={openOrders('plan')}>Enter date →</button></td>
+                    <td className="c-act"><button className="mini-link" onClick={openOrders('todo')}>Enter date →</button></td>
                   </tr>
                 ))}
               </tbody>
