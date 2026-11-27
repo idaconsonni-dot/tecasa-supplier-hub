@@ -106,6 +106,9 @@ export function Orders() {
                 </button>
                 {open && (
                   <div className="production-order-body">
+                    {!isOld(group) && group.lines.filter((state) => state.remaining > 0 && state.pastDue).length > 0 && (
+                      <p className="order-past-note">{`${group.lines.filter((state) => state.remaining > 0 && state.pastDue).length} of these articles are past the date TECASA asked for — please enter the real ready date.`}</p>
+                    )}
                     {isOld(group) && (
                       <p className="old-order-note">This order was placed more than {OLD_MONTHS} months ago. TECASA is checking whether the goods were already received — please ask before entering dates.</p>
                     )}
@@ -217,20 +220,19 @@ function ArticleRow({ state, selected, onToggle }: { state: LineState; selected:
           <b title={state.line.description ?? ''}><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
           <DrawingEdition value={state.line.drawing_edition} />
           {!done && lastRejected && <span className="rejected-note compact">✕ TECASA did not accept {fmtDate(lastRejected.requested_date)} — please enter a new date</span>}
-          {!done && overdue && !lastRejected && <span className="overdue-note">Requested date has passed — please enter the real ready date</span>}
         </div>
         <div className="num"><b>{fmt(state.line.open_quantity)}</b></div>
         <div><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></div>
         <PriceCell line={state.line} />
         {done ? (
-          <div className="ar-done">{`✓ Date given for all ${fmt(state.line.open_quantity)} units`}</div>
+          <div className="ar-done">{state.batches.length ? '' : `✓ Date given for all ${fmt(state.line.open_quantity)} units`}</div>
         ) : (
           <>
             <div className="ar-date">
               <input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" />
               {splitting
                 ? <input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity for this date" />
-                : state.remaining > 1 && !store.readOnly && <button className="mini-link" onClick={() => setSplitting(true)}>Only part of it?</button>}
+                : state.remaining > 1 && !store.readOnly && <button className="mini-link quiet" title="Give a date to only part of this quantity" onClick={() => setSplitting(true)}>Split</button>}
             </div>
             <div>
               <ActionButton className={'btn ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
@@ -319,26 +321,39 @@ function PriceCell({ line }: { line: PoLine }) {
   const [value, setValue] = useState(initial);
   const [cur, setCur] = useState<'EUR' | 'USD'>(shown?.currency ?? 'EUR');
   useEffect(() => { setValue(initial); setCur(shown?.currency ?? 'EUR'); }, [initial, shown?.currency]);
+  const [editing, setEditing] = useState(false);
   const dirty = value !== initial || cur !== (shown?.currency ?? 'EUR');
   const save = async () => {
     const n = Number(value);
     if (value === '' || !Number.isFinite(n) || n < 0) return toast('Enter a valid price.', 'error');
     const r = await store.savePrice(line.item_code, n, cur);
     toast(r.ok ? 'Price sent to TECASA for approval. It is also updated in your price list.' : r.error, r.ok ? 'ok' : 'error');
+    if (r.ok) setEditing(false);
   };
+  const source = pending ? 'Waiting for TECASA' : sap ? 'SAP order price' : listedValid ? 'Price list' : 'No price yet';
+  if (!editing) {
+    return (
+      <div className="pl-price">
+        <span className="pl-price-read">
+          {shown ? <b>{shown.value} {shown.currency}</b> : <b className="muted">—</b>}
+          {!store.readOnly && <button className="mini-link" onClick={() => setEditing(true)}>{shown ? 'Change' : 'Add price'}</button>}
+        </span>
+        {listed && isRejected(listed) && <RejectedNotice price={listed} compact />}
+        <small className={pending ? 'st-warn' : 'muted'}>{source}</small>
+      </div>
+    );
+  }
   return (
     <div className="pl-price">
       <div className="pl-price-edit">
-        <input type="number" min={0} step="0.0001" value={value} placeholder="—" onChange={(e) => setValue(e.target.value)} disabled={store.readOnly} aria-label="Unit price" />
-        <select value={cur} onChange={(e) => setCur(e.target.value as 'EUR' | 'USD')} disabled={store.readOnly}><option>EUR</option><option>USD</option></select>
-        {dirty && !store.readOnly && <ActionButton className="btn sm primary" busyText="…" onClick={save}>Save</ActionButton>}
+        <input type="number" min={0} step="0.0001" value={value} placeholder="—" autoFocus onChange={(e) => setValue(e.target.value)} aria-label="Unit price" />
+        <select value={cur} onChange={(e) => setCur(e.target.value as 'EUR' | 'USD')}><option>EUR</option><option>USD</option></select>
+        {dirty
+          ? <ActionButton className="btn sm primary" busyText="…" onClick={save}>Save</ActionButton>
+          : <button className="mini-link" onClick={() => setEditing(false)}>Cancel</button>}
       </div>
       {listed && isRejected(listed) && <RejectedNotice price={listed} compact />}
-      <small className={pending ? 'st-warn' : 'muted'}>
-        {pending
-          ? `Waiting for TECASA${listed!.previous_price !== null ? ` · approved ${listed!.previous_price}` : ''}`
-          : sap ? 'SAP order price' : listedValid ? 'Price list' : 'No price yet'}
-      </small>
+      <small className={pending ? 'st-warn' : 'muted'}>{source}</small>
     </div>
   );
 }

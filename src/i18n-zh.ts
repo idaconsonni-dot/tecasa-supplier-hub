@@ -77,6 +77,9 @@ export const ZH: Record<string, string> = {
   'Ready later': '之后完成',
   'Overview of every open article: its dates, what is still to confirm and what is already shipped. Nothing to do here.': '所有未完成物料的总览：日期、待确认和已发货情况。此处无需操作。',
   'Overview': '总览',
+  'Change': '修改',
+  'Add price': '添加价格',
+  'Split': '拆分',
   'Show all orders': '显示全部订单',
   'Your ready date': '您的完成日期',
   'Orders to work on': '需要处理的订单',
@@ -302,6 +305,8 @@ export const ZH: Record<string, string> = {
 
 const n = (s: string) => s; // numbers stay as they are
 export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^(\d+) of these articles are past the date TECASA asked for — please enter the real ready date\.$/, (m) => `其中 ${m[1]} 个物料已超过 TECASA 要求的日期 — 请填写实际完成日期。`],
+  [/^Give a date to only part of this quantity$/, () => '只为部分数量填写日期'],
   [/^This order was placed more than (\d+) months ago\. TECASA is checking whether the goods were already received — please ask before entering dates\.$/, (m) => `此订单下单已超过 ${m[1]} 个月。TECASA 正在核对货物是否已经收到 — 填写日期前请先询问。`],
   [/^(\d+) older orders? \(placed more than (\d+) months ago\) are not shown here\. TECASA is checking whether they were already received\.$/, (m) => `${m[1]} 个较早的订单（下单超过 ${m[2]} 个月）未显示在此。TECASA 正在核对是否已经收到。`],
   [/^([\d,]+) units ready$/, (m) => `${m[1]} 件 · 完成日期`],
