@@ -46,7 +46,8 @@ export function makeFlow(doc: jsPDF, lineHeight: number, family = 'times') {
         font(word.b);
         if (word.t) doc.text(word.t, x, y);
         const w = word.w + (/^\s+$/.test(word.t) ? extra : 0);
-        if (word.u) doc.setLineWidth(0.2).line(x, y + 1, x + word.w, y + 1);
+        // el subrayado cubre también los espacios, para que la línea salga continua
+        if (word.u) doc.setLineWidth(0.2).line(x, y + 1, x + w, y + 1);
         x += w;
       });
       y += lineHeight;

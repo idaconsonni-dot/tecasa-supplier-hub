@@ -7,9 +7,11 @@ import { ActionButton, Modal, useToast } from '../ui';
 import { today } from '../utils';
 import { CASES, downloadPlasticsPdf } from '../plasticsPdf';
 import { downloadGasesPdf } from '../gasesPdf';
+import { downloadMapaPdf } from '../mapaPdf';
+import { shipmentQty } from '../calc';
 import { shipmentRef } from './InternalShipments';
 
-interface Signer { id: string; full_name: string; dni: string }
+interface Signer { id: string; full_name: string; dni: string; role: string | null }
 
 /** Declaraciones que acompañan a una importación: plásticos (Ley 7/2022) y gases fluorados (UE 2024/573). */
 export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () => void }) {
@@ -29,14 +31,22 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
     nonRecycledKg: s?.plastic_non_recycled_kg != null ? String(s.plastic_non_recycled_kg) : '',
     place: 'Berango, Vizcaya',
     date: today(),
+    signerRole: '',
+    importer: 'TECNICAS DE CALENTAMIENTO, S.A',
+    customs: 'BILBAO',
+    nc: '',
+    quantity: s ? new Intl.NumberFormat('es-ES').format(shipmentQty(s)) : '',
+    container: '',
+    dua: '',
+    origin: 'CHINA',
   });
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((p) => ({ ...p, [k]: e.target.value }));
 
   useEffect(() => {
-    supabase.from('declaration_signers').select('id,full_name,dni').eq('active', true).order('full_name').then(({ data }) => {
+    supabase.from('declaration_signers').select('id,full_name,dni,role').eq('active', true).order('full_name').then(({ data }) => {
       const list = (data ?? []) as Signer[];
       setSigners(list);
-      if (list[0]) setV((p) => (p.signerName ? p : { ...p, signerName: list[0].full_name, signerDni: list[0].dni }));
+      if (list[0]) setV((p) => (p.signerName ? p : { ...p, signerName: list[0].full_name, signerDni: list[0].dni, signerRole: list[0].role ?? '' }));
       if (!list.length) setNewSigner(true);
     });
   }, []);
@@ -44,12 +54,12 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
   const pickSigner = (id: string) => {
     if (id === 'new') {
       setNewSigner(true);
-      return setV((p) => ({ ...p, signerName: '', signerDni: '' }));
+      return setV((p) => ({ ...p, signerName: '', signerDni: '', signerRole: '' }));
     }
     const found = signers.find((x) => x.id === id);
     if (found) {
       setNewSigner(false);
-      setV((p) => ({ ...p, signerName: found.full_name, signerDni: found.dni }));
+      setV((p) => ({ ...p, signerName: found.full_name, signerDni: found.dni, signerRole: found.role ?? '' }));
     }
   };
 
@@ -64,7 +74,7 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
       return false;
     }
     if (newSigner) {
-      const { data } = await supabase.from('declaration_signers').insert({ full_name: v.signerName.trim(), dni: v.signerDni.trim().toUpperCase() }).select('id,full_name,dni').single();
+      const { data } = await supabase.from('declaration_signers').insert({ full_name: v.signerName.trim(), dni: v.signerDni.trim().toUpperCase(), role: v.signerRole.trim() || null }).select('id,full_name,dni,role').single();
       if (data) {
         setSigners((p) => [...p, data as Signer]);
         setNewSigner(false);
@@ -114,12 +124,32 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
     toast('Certificado de gases fluorados descargado. Imprímelo, sella y firma.', 'ok');
   };
 
+  const mapa = async () => {
+    if (!v.signerName.trim()) return toast('Falta quién firma la declaración.', 'error');
+    if (!v.nc.trim()) return toast('Falta la naturaleza de la mercancía (código NC y descripción).', 'error');
+    await downloadMapaPdf({
+      importer: v.importer.trim(),
+      customs: v.customs.trim(),
+      nc: v.nc.trim(),
+      quantity: v.quantity.trim(),
+      exporter: v.supplierName.trim(),
+      container: v.container.trim(),
+      dua: v.dua.trim(),
+      origin: v.origin.trim(),
+      signerName: v.signerName.trim(),
+      signerRole: v.signerRole.trim(),
+      date: v.date,
+    });
+    toast('Declaración descargada. Imprímela, sella y firma.', 'ok');
+  };
+
   return (
     <Modal title="Declaraciones para aduana" eyebrow={s ? `ENVÍO ${s.invoice_number ?? ''}` : 'IMPORTACIÓN'} onClose={onClose} wide>
       <div className="stack">
         <div className="grid-2">
           <Field label="Factura comercial nº"><input value={v.invoiceNumber} onChange={set('invoiceNumber')} /></Field>
           <Field label="Fecha de la factura"><input type="date" value={v.invoiceDate} onChange={set('invoiceDate')} /></Field>
+          <Field label="Proveedor / exportador"><input value={v.supplierName} onChange={set('supplierName')} placeholder="Nombre del proveedor en la factura" /></Field>
           <Field label="Firma">
             {newSigner ? (
               <input value={v.signerName} onChange={set('signerName')} placeholder="Nombre y apellidos" autoFocus />
@@ -131,6 +161,7 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
             )}
           </Field>
           <Field label="DNI"><input value={v.signerDni} onChange={set('signerDni')} disabled={!newSigner} placeholder="00000000X" /></Field>
+          <Field label="Cargo" hint="Solo para la declaración del MAPA"><input value={v.signerRole} onChange={set('signerRole')} placeholder="p. ej. Ventas" /></Field>
           <Field label="Lugar"><input value={v.place} onChange={set('place')} /></Field>
           <Field label="Fecha"><input type="date" value={v.date} onChange={set('date')} /></Field>
         </div>
@@ -139,7 +170,6 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
           <h4>Plásticos · Ley 7/2022</h4>
           <div className="grid-2">
             <Field label="Referencia" hint="La del transitario, la que va arriba del impreso"><input value={v.reference} onChange={set('reference')} placeholder="p. ej. PBIO26203698" /></Field>
-            <Field label="Proveedor"><input value={v.supplierName} onChange={set('supplierName')} placeholder="Nombre del proveedor en la factura" /></Field>
             <Field label="Plástico NO reciclado (KG netos)"><input type="number" min="0" step="0.01" value={v.nonRecycledKg} onChange={set('nonRecycledKg')} placeholder="0" /></Field>
             <Field label="Plástico reciclado (KG netos)" hint="Solo si adjuntáis el certificado"><input type="number" min="0" step="0.01" value={v.recycledKg} onChange={set('recycledKg')} placeholder="0" /></Field>
           </div>
@@ -164,6 +194,20 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
           <h4>Gases fluorados · Reglamento UE 2024/573</h4>
           <p className="muted small">Certifica que la mercancía de esa factura no contiene gases fluorados de efecto invernadero. No necesita más datos.</p>
           <ActionButton className="btn primary" busyText="Generando…" onClick={gases}>Certificado de gases fluorados (PDF)</ActionButton>
+        </section>
+
+        <section className="decl">
+          <h4>Mercancías exentas de control en frontera · MAPA</h4>
+          <div className="grid-2">
+            <Field label="Importador" hint="Las otras dos salen siempre a nombre de Técnicas de Calentamiento"><input value={v.importer} onChange={set('importer')} /></Field>
+            <Field label="Aduana"><input value={v.customs} onChange={set('customs')} /></Field>
+            <Field label="Naturaleza (Código NC / Descripción)"><input value={v.nc} onChange={set('nc')} placeholder="7323990000 – CHROMIUM PLATED GRID" /></Field>
+            <Field label="Cantidad"><input value={v.quantity} onChange={set('quantity')} /></Field>
+            <Field label="Nº Contenedor / Matrícula"><input value={v.container} onChange={set('container')} /></Field>
+            <Field label="DUA / DSDT" hint="Déjalo vacío si aún no lo tienes"><input value={v.dua} onChange={set('dua')} /></Field>
+            <Field label="País de origen"><input value={v.origin} onChange={set('origin')} /></Field>
+          </div>
+          <ActionButton className="btn primary" busyText="Generando…" onClick={mapa}>Declaración de mercancías exentas (PDF)</ActionButton>
         </section>
 
         <div className="modal-actions">
