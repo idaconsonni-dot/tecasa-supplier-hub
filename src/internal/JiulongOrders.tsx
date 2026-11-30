@@ -73,7 +73,7 @@ export function JiulongOrders() {
                         : noDate(g)
                           ? <Badge tone="warn">{g.planned > 0 ? 'Falta fecha en parte' : 'Sin fecha de Jiulong'}</Badge>
                           : g.late ? <Badge tone="info">Fecha más tarde de la pedida</Badge> : <Badge tone="ok">Fecha aceptada</Badge>}</td>
-                      <td><OrderDocs poNumber={g.doc_num} es canUpload={false} canUploadPo compact /></td>
+                      <td><OrderDocs poNumber={g.doc_num} es canUploadPo compact /></td>
                     </tr>
                     {(open === g.doc_num || f === 'requests') && (
                       <tr className="detail-row">

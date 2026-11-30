@@ -272,13 +272,15 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
     const uploadConfirmation: Store['uploadConfirmation'] = async (poNumber, file) => {
       const b = blocked();
       if (b) return b;
-      if (!p.supplier_id) return fail('This account is not linked to a supplier.');
+      // TECASA accounts have no supplier of their own, so fall back to the order's supplier
+      const supplierId = p.supplier_id || data.catalog[0]?.supplier_id || data.confirmations[0]?.supplier_id || data.orderDocuments[0]?.supplier_id;
+      if (!supplierId) return fail('No supplier is linked to this order.');
       const ext = file.name.split('.').pop()?.toLowerCase() ?? 'pdf';
-      const path = `${p.supplier_id}/po-confirmations/${poNumber}-${crypto.randomUUID()}.${ext}`;
+      const path = `${supplierId}/po-confirmations/${poNumber}-${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await supabase.storage.from(DOCS_BUCKET).upload(path, file, { contentType: file.type || undefined });
       if (upErr) return fail('The file could not be uploaded.');
       const old = data.confirmations.find((c) => c.sap_po_number === poNumber);
-      const row = { supplier_id: p.supplier_id, sap_po_number: poNumber, file_name: file.name, storage_path: path, uploaded_by: userId, created_at: new Date().toISOString() };
+      const row = { supplier_id: supplierId, sap_po_number: poNumber, file_name: file.name, storage_path: path, uploaded_by: userId, created_at: new Date().toISOString() };
       const { error } = old ? await supabase.from('po_confirmations').update(row).eq('id', old.id) : await supabase.from('po_confirmations').insert(row);
       if (error) {
         await supabase.storage.from(DOCS_BUCKET).remove([path]);

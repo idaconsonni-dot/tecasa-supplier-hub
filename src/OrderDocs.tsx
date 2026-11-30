@@ -55,10 +55,11 @@ export function OrderDocs({ poNumber, es, canUpload = true, canUploadPo = false,
           {busy === 'pdf' ? '…' : poDoc ? '✓' : '⬇'} PDF
         </button>
         {busy === 'up' || busy === 'po' ? <span className="od-btn muted">…</span> : conf ? (
-          <button className="od-btn ok" onClick={() => store.openDoc(conf.storage_path)} title={`${es ? 'Confirmación de Jiulong' : 'Order confirmation'}: ${conf.file_name} · ${fmtDate(conf.created_at)}`}>✓ {es ? 'Conf.' : 'Conf.'}</button>
+          <button className="od-btn ok" onClick={() => store.openDoc(conf.storage_path)} title={`${es ? 'Confirmación de Jiulong' : 'Order confirmation'}: ${conf.file_name} · ${fmtDate(conf.created_at)}`}>✓ Conf.</button>
         ) : (
-          <span className="od-btn none" title={es ? 'Jiulong no ha subido su confirmación de pedido' : 'No order confirmation yet'}>— {es ? 'Conf.' : 'Conf.'}</span>
+          <span className="od-btn none" title={es ? 'Jiulong no ha subido su confirmación de pedido' : 'No order confirmation yet'}>— Conf.</span>
         )}
+        {uploadConfirmation && <button className="mini-link quiet" onClick={() => confirmationInput.current?.click()} title={es ? (conf ? 'Cambiar la confirmación' : 'Subir la confirmación que os mandó Jiulong') : (conf ? 'Replace the confirmation' : 'Upload the order confirmation')}>{conf ? '↻' : '↑'} Conf.</button>}
         {uploadPo && <button className="mini-link quiet" onClick={() => poInput.current?.click()} title={poDoc ? 'Cambiar el PDF del pedido' : 'Subir el PDF del pedido'}>{poDoc ? '↻' : '↑'}</button>}
         <input ref={poInput} type="file" hidden accept=".pdf" onChange={(e) => { takePo(e.target.files?.[0]); e.target.value = ''; }} />
         <input ref={confirmationInput} type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => { takeConfirmation(e.target.files?.[0]); e.target.value = ''; }} />
