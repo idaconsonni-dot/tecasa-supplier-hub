@@ -805,3 +805,11 @@ label.ar-batch:hover { border-color: var(--brand); }
 .picker-note { margin: 0; color: var(--muted); font-size: 13px; }
 .picker-flag { text-align: right; }
 .btn.big { padding: 11px 18px; font-size: 14.5px; }
+
+/* Declaración de plásticos */
+.muted.small { font-size: 12.5px; margin: -2px 0 0; }
+.cases { border: 1px solid var(--line, #e2e8ed); border-radius: 8px; padding: 8px 12px; }
+.cases summary { cursor: pointer; font-size: 13px; color: #46505a; }
+.case-list { list-style: none; margin: 10px 0 2px; padding: 0; display: grid; gap: 10px; }
+.case-list label { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; line-height: 1.45; cursor: pointer; }
+.case-list input { margin-top: 2px; flex: none; }

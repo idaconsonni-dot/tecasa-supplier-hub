@@ -7,6 +7,7 @@ import { ActionButton, Modal, useToast } from '../ui';
 import { fmt, fmtDate, today } from '../utils';
 import { useSort } from '../sort';
 import { DocCell } from '../supplier/Shipments';
+import { PlasticsDeclaration } from './PlasticsDeclaration';
 
 export const statusEs: Record<ShipmentStatus, string> = {
   draft: 'En preparación', submitted: 'Enviado a TECASA', booked: 'Transporte reservado', shipped: 'En tránsito', arrived: 'Recibido', closed: 'Completado', cancelled: 'Cancelado',
@@ -23,6 +24,7 @@ export function InternalShipments() {
   const [f, setF] = useState<'open' | 'history'>('open');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [edit, setEdit] = useState<Shipment | null>(null);
+  const [plastics, setPlastics] = useState<{ s: Shipment | null } | null>(null);
   const list = store.shipments.filter((s) => f === 'open' ? isOpenShipment(s) : !isOpenShipment(s) && s.status !== 'cancelled');
   const t = today();
   const statusOrder: ShipmentStatus[] = ['draft', 'submitted', 'booked', 'shipped', 'arrived', 'closed', 'cancelled'];
@@ -39,6 +41,7 @@ export function InternalShipments() {
             <button key={k} className={f === k ? 'active' : ''} onClick={() => setF(k)}>{l} <b>{n}</b></button>
           ))}
         </div>
+        <button className="btn ghost sm" onClick={() => setPlastics({ s: null })} title="Para cualquier importación, también de otros proveedores">Declaración de plásticos</button>
       </div>
       {list.length === 0 ? (
         <div className="sheet-empty">No hay envíos.</div>
@@ -68,8 +71,9 @@ export function InternalShipments() {
                         {!s.received_at && s.sap_receipt_numbers && <small className="receipt-note partial">Recibido en parte en SAP</small>}
                       </td>
                       <td className="c-act">
-                        {isOpenShipment(s) && (
-                          <div className="row-actions">
+                        <div className="row-actions">
+                          {isOpenShipment(s) && (
+                            <>
                             {!s.received_at && <ActionButton
                               className="btn sm primary"
                               busyText="Guardando…"
@@ -82,8 +86,10 @@ export function InternalShipments() {
                               Marcar recibido
                             </ActionButton>}
                             <button className="btn sm" onClick={() => setEdit(s)}>Editar</button>
-                          </div>
-                        )}
+                            </>
+                          )}
+                          <button className="btn sm ghost" onClick={() => setPlastics({ s })} title="Declaración de plásticos (Ley 7/2022)">Plásticos</button>
+                        </div>
                       </td>
                     </tr>
                     {expanded === s.id && (
@@ -111,6 +117,7 @@ export function InternalShipments() {
         </div>
       )}
       {edit && <EditDialog s={edit} onClose={() => setEdit(null)} />}
+      {plastics && <PlasticsDeclaration s={plastics.s} onClose={() => setPlastics(null)} />}
     </div>
   );
 }

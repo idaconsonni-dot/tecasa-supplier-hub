@@ -116,6 +116,10 @@ export interface Shipment {
   shipment_number: string;
   booking_reference: string | null;
   invoice_number: string | null;
+  /** Fecha de la factura comercial, para la declaración de plásticos */
+  invoice_date: string | null;
+  plastic_recycled_kg: number | null;
+  plastic_non_recycled_kg: number | null;
   vessel_name: string | null;
   status: ShipmentStatus;
   estimated_departure_date: string | null;
