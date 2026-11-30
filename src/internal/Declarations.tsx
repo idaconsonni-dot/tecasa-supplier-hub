@@ -34,7 +34,7 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
     signerRole: '',
     importer: 'TECNICAS DE CALENTAMIENTO, S.A',
     customs: 'BILBAO',
-    nc: '',
+    nc: '90321080 – TERMOSTATOS',
     quantity: s ? new Intl.NumberFormat('es-ES').format(shipmentQty(s)) : '',
     container: '',
     dua: '',
@@ -107,7 +107,7 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
       place: v.place.trim(),
       date: v.date,
     });
-    toast('Declaración de plásticos descargada. Imprímela, sella y firma.', 'ok');
+    toast('Declaración de plásticos descargada. Imprímela y fírmala.', 'ok');
   };
 
   const gases = async () => {
@@ -121,7 +121,7 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
       place: v.place.trim(),
       date: v.date,
     });
-    toast('Certificado de gases fluorados descargado. Imprímelo, sella y firma.', 'ok');
+    toast('Certificado de gases fluorados descargado. Imprímelo y fírmalo.', 'ok');
   };
 
   const mapa = async () => {
@@ -140,7 +140,7 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
       signerRole: v.signerRole.trim(),
       date: v.date,
     });
-    toast('Declaración descargada. Imprímela, sella y firma.', 'ok');
+    toast('Declaración descargada. Imprímela y fírmala.', 'ok');
   };
 
   return (

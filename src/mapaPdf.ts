@@ -1,4 +1,4 @@
-import { makeFlow } from './pdfText';
+import { makeFlow, stamp } from './pdfText';
 
 /** Declaración de mercancías exentas de controles oficiales en frontera (MAPA · SGASCF).
  *  Documento para la aduana, dos páginas, según el modelo oficial. */
@@ -161,7 +161,9 @@ export async function buildMapaPdf(v: MapaDeclaration) {
   centered(`En ${v.customs} a ${upperDate(v.date)}`, y, 10.5, false);
   y += 10;
   centered(`${v.signerName.toUpperCase()}${v.signerRole ? `, ${v.signerRole.toUpperCase()}` : ''}`, y, 12, false);
-  y += 12;
+  y += 6;
+  stamp(doc, W / 2 - 32, y);
+  y += 38;
 
   y = flow([{ t: 'NOTA:', b: true }, { t: ` ${NOTE}` }], L, y, width);
   y += 6;

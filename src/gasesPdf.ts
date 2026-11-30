@@ -1,4 +1,4 @@
-import { longDate, logoDataUrl, makeFlow, shortDate } from './pdfText';
+import { longDate, logoDataUrl, makeFlow, shortDate, stamp } from './pdfText';
 
 /** Certificado de que la mercancía importada no contiene gases fluorados de efecto invernadero
  *  (Reglamento UE 2024/573). Sigue el modelo que pasa el transitario. */
@@ -77,10 +77,9 @@ export async function buildGasesPdf(v: GasesDeclaration) {
   font(false);
   doc.text(`En ${v.place} a ${longDate(v.date)}`, L, y);
 
-  y += 14;
-  font(true);
-  doc.text(COMPANY, L, y);
-  y += 30;
+  y += 10;
+  stamp(doc, L, y);
+  y += 42;
   font(false);
   doc.setFontSize(11);
   doc.text(v.signerName, L, y);

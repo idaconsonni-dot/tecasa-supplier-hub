@@ -1,4 +1,4 @@
-import { longDate, makeFlow, shortDate } from './pdfText';
+import { longDate, makeFlow, shortDate, stamp } from './pdfText';
 
 /** Declaración del impuesto especial sobre envases de plástico no reutilizables (Ley 7/2022).
  *  Reproduce el modelo en papel que TECASA entrega al transitario, relleno con los datos del envío. */
@@ -34,7 +34,7 @@ export { longDate, shortDate } from './pdfText';
 
 export async function downloadPlasticsPdf(v: PlasticsDeclaration) {
   const doc = await buildPlasticsPdf(v);
-  return doc;
+  doc.save(`Declaracion_plasticos_${v.reference || v.invoiceNumber || 'TECASA'}.pdf`);
 }
 
 export async function buildPlasticsPdf(v: PlasticsDeclaration) {
@@ -143,6 +143,7 @@ export async function buildPlasticsPdf(v: PlasticsDeclaration) {
   doc.setFontSize(11.5);
   font(false);
   doc.text(`En ${v.place} a ${longDate(v.date)}`, L, y);
+  stamp(doc, R - 64, y - 7);
 
   return doc;
 }
