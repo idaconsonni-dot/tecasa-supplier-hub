@@ -77,6 +77,7 @@ export const ZH: Record<string, string> = {
   'Ready later': '之后完成',
   'Overview of every open article: its dates, what is still to confirm and what is already shipped. Nothing to do here.': '所有未完成物料的总览：日期、待确认和已发货情况。此处无需操作。',
   'Overview': '总览',
+  'It was ready': '已完成',
   'With a ready date': '已有完成日期',
   'No ready date yet · ticking one sets its date to the shipping date': '尚无完成日期 · 勾选后其日期将设为发货日期',
   'TECASA asked for': 'TECASA 要求',
@@ -317,6 +318,8 @@ export const ZH: Record<string, string> = {
 
 const n = (s: string) => s; // numbers stay as they are
 export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^Saved: it was ready on (.+)\.$/, (m) => `已保存：${m[1]} 完成。`],
+  [/^(\d+) articles? without a date · one date for all\. Different date for one article\? Change it on its line\. Already made\? Put the date it was ready, even if it has passed\.$/, (m) => `${m[1]} 个物料没有日期 · 全部使用同一日期。某个物料日期不同？请在该行修改。已经做好了？填写实际完成日期，即使已经过去也可以。`],
   [/^We already ticked (\d+) articles? that should be ready by now\. Untick anything that is not leaving, and tick anything else that is\.$/, (m) => `已为您勾选 ${m[1]} 个应已完成的物料。不发的请取消勾选，要发的请另行勾选。`],
   [/^(\d+) (?:ARTICLE|ARTICLES) · ([\d,]+) UNITS$/, (m) => `${m[1]} 个物料 · ${m[2]} 件`],
   [/^Create shipment · (\d+) ready →$/, (m) => `创建发货 · ${m[1]} 个可发货 →`],
@@ -337,7 +340,6 @@ export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^New date asked: (.+)$/, (m) => `已申请新日期：${m[1]}`],
   [/^TECASA did not accept (.+)$/, (m) => `TECASA 未接受 ${m[1]}`],
   [/^✓ Date given for all ([\d,]+) units$/, (m) => `✓ 全部 ${m[1]} 件都已填写日期`],
-  [/^(\d+) articles? without a date · one date for all\. Different date for one article\? Change it on its line\.$/, (m) => `${m[1]} 个物料没有日期 · 全部使用同一日期。某个物料日期不同？请在该行修改。`],
   [/^✓ Confirm (\d+) articles?$/, (m) => `✓ 确认 ${m[1]} 个物料`],
   [/^(\d+) more than (\d+) days after TECASA's date → TECASA must approve$/, (m) => `${m[1]} 个比 TECASA 日期晚 ${m[2]} 天以上 → 需 TECASA 批准`],
   [/^(\d+) (?:article|articles) confirmed\.$/, (m) => `${m[1]} 个物料已确认。`],

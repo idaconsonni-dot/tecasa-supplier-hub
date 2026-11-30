@@ -152,10 +152,9 @@ function OrderConfirm({ states }: { states: LineState[] }) {
   };
   return (
     <div className="order-confirm">
-      <span className="order-confirm-label"><b>Confirm the whole order</b><small>{`${todo.length} ${todo.length === 1 ? 'article' : 'articles'} without a date · one date for all. Different date for one article? Change it on its line.`}</small></span>
-      <input type="date" className="pl-date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date for the whole order" />
+      <span className="order-confirm-label"><b>Confirm the whole order</b><small>{`${todo.length} ${todo.length === 1 ? 'article' : 'articles'} without a date · one date for all. Different date for one article? Change it on its line. Already made? Put the date it was ready, even if it has passed.`}</small></span>
+      <input type="date" className="pl-date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date for the whole order" />
       <ActionButton className="btn primary" busyText="Saving…" disabled={!date} onClick={async () => {
-        if (date < today()) return toast('The ready date cannot be in the past.', 'error');
         await confirmAll(todo.map((state) => ({ line: state.line, date, quantity: state.remaining })));
       }}>{`✓ Confirm ${todo.length} ${todo.length === 1 ? 'article' : 'articles'}`}</ActionButton>
       {!sameDue && dues.every((due) => due >= today()) && (
@@ -184,10 +183,9 @@ function ArticleRow({ state }: { state: LineState }) {
     const qty = splitting ? Number(quantity) : state.remaining;
     if (!(qty > 0 && qty <= state.remaining)) return toast('Enter a quantity between 1 and ' + fmt(state.remaining) + '.', 'error');
     if (!date) return toast('Choose the ready date.', 'error');
-    if (date < today()) return toast('The ready date cannot be in the past.', 'error');
     const result = await store.savePlan(state.line, qty, date);
     if (!result.ok) return toast(result.error, 'error');
-    toast(needsApproval(state.line.due_date, date) ? `More than ${AUTO_ACCEPT_DAYS} days after TECASA's date: sent to TECASA for approval.` : 'Date confirmed.', 'ok');
+    toast(needsApproval(state.line.due_date, date) ? `More than ${AUTO_ACCEPT_DAYS} days after TECASA's date: sent to TECASA for approval.` : date < today() ? 'Saved: it was ready on ' + fmtDate(date) + '.' : 'Date confirmed.', 'ok');
     setDate(overdue ? '' : state.line.due_date ?? '');
     setSplitting(false);
   };
@@ -208,14 +206,14 @@ function ArticleRow({ state }: { state: LineState }) {
         ) : (
           <>
             <div className="ar-date">
-              <input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" />
+              <input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" />
               {splitting
                 ? <input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity for this date" />
                 : state.remaining > 1 && !store.readOnly && <button className="mini-link quiet" title="Give a date to only part of this quantity" onClick={() => setSplitting(true)}>Split</button>}
             </div>
             <div>
               <ActionButton className={'btn ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
-                {accepting ? 'Accept' : needsApproval(state.line.due_date, date) ? 'Propose date' : 'Confirm'}
+                {accepting ? 'Accept' : needsApproval(state.line.due_date, date) ? 'Propose date' : date && date < today() ? 'It was ready' : 'Confirm'}
               </ActionButton>
             </div>
           </>
@@ -244,7 +242,6 @@ function BatchLine({ state, plan }: { state: LineState; plan: Plan }) {
   const changeDate = async () => {
     const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
     if (!next || next === plan.planned_ready_date) return;
-    if (next < today()) return toast('Choose today or a future date.', 'error');
     const result = await store.requestPlanDateChange(plan, next);
     toast(result.ok ? (needsApproval(state.line.due_date, next) ? 'New date sent. TECASA will approve or reject it.' : 'Date changed.') : result.error, result.ok ? 'ok' : 'error');
   };

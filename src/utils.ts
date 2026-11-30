@@ -43,5 +43,7 @@ export function checkFile(file: File): string | null {
 /** Ready dates up to this many days after TECASA's requested date are accepted without review. */
 export const AUTO_ACCEPT_DAYS = 7;
 export const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-/** True when a ready date needs TECASA's approval (more than AUTO_ACCEPT_DAYS after the requested date). */
-export const needsApproval = (due: string | null | undefined, date: string) => Boolean(due && date > addDays(due, AUTO_ACCEPT_DAYS));
+/** True when a ready date needs TECASA's approval: more than AUTO_ACCEPT_DAYS after the
+ *  requested date. A date in the past needs none — it states what happened, it promises nothing. */
+export const needsApproval = (due: string | null | undefined, date: string) =>
+  Boolean(due && date > today() && date > addDays(due, AUTO_ACCEPT_DAYS));
