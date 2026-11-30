@@ -28,7 +28,7 @@ export function InternalShipments() {
   const statusOrder: ShipmentStatus[] = ['draft', 'submitted', 'booked', 'shipped', 'arrived', 'closed', 'cancelled'];
   const { sorted, by } = useSort(list, {
     inv: (s) => s.invoice_number || s.booking_reference || s.shipment_number, units: (s) => shipmentQty(s),
-    ref: (s) => shipmentRef(s), etd: (s) => s.estimated_departure_date, eta: (s) => s.estimated_arrival_date, vessel: (s) => s.vessel_name,
+    ref: (s) => shipmentRef(s), etd: (s) => s.estimated_departure_date, eta: (s) => s.estimated_arrival_date,
     status: (s) => statusOrder.indexOf(s.status),
   });
   return (
@@ -46,7 +46,7 @@ export function InternalShipments() {
         <div className="sheet-wrap">
           <table className="sheet">
             <thead>
-              <tr><th>{by('inv', 'Factura')}</th><th className="num">{by('units', 'Uds')}</th><th>{by('ref', 'Referencia')}</th><th>{by('etd', 'Salida')}</th><th>{by('eta', 'Llegada')}</th><th>{by('vessel', 'Buque')}</th><th>Factura</th><th>Packing list</th><th>BL</th><th>{by('status', 'Estado')}</th><th className="c-act" /></tr>
+              <tr><th>{by('inv', 'Factura')}</th><th className="num">{by('units', 'Uds')}</th><th>{by('ref', 'Referencia')}</th><th>{by('etd', 'Salida')}</th><th>{by('eta', 'Llegada')}</th><th>Factura</th><th>Packing list</th><th>BL</th><th>{by('status', 'Estado')}</th><th className="c-act" /></tr>
             </thead>
             <tbody>
               {sorted.map((s) => {
@@ -59,7 +59,6 @@ export function InternalShipments() {
                       <td>{shipmentRef(s) || <button className="mini-link quiet" onClick={() => setEdit(s)} title="Añadir la referencia del envío">+ Referencia</button>}</td>
                       <td>{fmtDate(s.estimated_departure_date, 'es-ES')}</td>
                       <td className={!s.estimated_arrival_date ? 'st-bad' : ''}>{s.estimated_arrival_date ? fmtDate(s.estimated_arrival_date, 'es-ES') : 'Sin ETA'}</td>
-                      <td>{s.vessel_name || <span className="muted">—</span>}</td>
                       <td><DocCell s={s} type="commercial_invoice" readOnly es /></td>
                       <td><DocCell s={s} type="packing_list" readOnly es /></td>
                       <td><DocCell s={s} type="bill_of_lading" es /></td>
@@ -89,7 +88,7 @@ export function InternalShipments() {
                     </tr>
                     {expanded === s.id && (
                       <tr className="sheet-detail">
-                        <td colSpan={11}>
+                        <td colSpan={10}>
                           {s.sap_receipt_numbers && (
                             <p className="receipt-line">Entradas de mercancía en SAP: <b>{s.sap_receipt_numbers}</b>{s.received_at ? ` · última el ${fmtDate(s.received_at, 'es-ES')}` : ' · todavía falta material por recibir'}</p>
                           )}
@@ -124,7 +123,6 @@ function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
     booking_reference: shipmentRef(s),
     estimated_departure_date: s.estimated_departure_date ?? '',
     estimated_arrival_date: s.estimated_arrival_date ?? '',
-    vessel_name: s.vessel_name ?? '',
     status: s.status,
   });
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
@@ -135,7 +133,6 @@ function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
       booking_reference: v.booking_reference.trim() || null,
       estimated_departure_date: v.estimated_departure_date,
       estimated_arrival_date: v.estimated_arrival_date || null,
-      vessel_name: v.vessel_name.trim() || null,
       status: v.status as ShipmentStatus,
     });
     toast(r.ok ? 'Envío actualizado. Jiulong ya lo ve.' : r.error, r.ok ? 'ok' : 'error');
@@ -154,10 +151,7 @@ function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
           <Field label="Salida (ETD)"><input type="date" value={v.estimated_departure_date} onChange={set('estimated_departure_date')} /></Field>
           <Field label="Llegada estimada (ETA)"><input type="date" value={v.estimated_arrival_date} onChange={set('estimated_arrival_date')} /></Field>
         </div>
-        <div className="grid-2">
-          <Field label="Referencia del envío" hint="La vuestra o la del transitario: expedición, booking, nº de contenedor…"><input value={v.booking_reference} onChange={set('booking_reference')} placeholder="p. ej. EXP-2026/1184" /></Field>
-          <Field label="Buque / transporte"><input value={v.vessel_name} onChange={set('vessel_name')} placeholder="p. ej. MSC Anna / contenedor" /></Field>
-        </div>
+        <Field label="Referencia del envío" hint="La vuestra o la del transitario: expedición, booking, AWB, nº de contenedor…"><input value={v.booking_reference} onChange={set('booking_reference')} placeholder="p. ej. EXP-2026/1184" /></Field>
         <div className="modal-actions spread">
           <ActionButton
             className="btn danger-ghost"

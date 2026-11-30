@@ -5,7 +5,7 @@ import { ActionButton, Badge, useToast } from '../ui';
 import { fmt, fmtDate, money, plural, today } from '../utils';
 import { PurchasePlan } from './PurchasePlan';
 import { JiulongOrders } from './JiulongOrders';
-import { InternalShipments } from './InternalShipments';
+import { InternalShipments, shipmentRef } from './InternalShipments';
 import { PriceReview } from './PriceReview';
 
 export const internalRoutes: RouteDef[] = [
@@ -132,7 +132,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
             <ul className="rows">
               {arriving.map((s) => (
                 <li key={s.id} className="row" onClick={() => go('envios')}>
-                  <div className="grow"><b>Factura {s.invoice_number || s.booking_reference}</b><small>{fmt(shipmentQty(s))} uds{s.vessel_name ? ' · ' + s.vessel_name : ''}</small></div>
+                  <div className="grow"><b>Factura {s.invoice_number || s.booking_reference}</b><small>{fmt(shipmentQty(s))} uds{shipmentRef(s) ? ' · ' + shipmentRef(s) : ''}</small></div>
                   <Badge tone={s.estimated_arrival_date! < t ? 'warn' : 'info'}>{s.estimated_arrival_date! < t ? 'ETA pasada ' : 'ETA '}{fmtDate(s.estimated_arrival_date, 'es-ES')}</Badge>
                 </li>
               ))}
