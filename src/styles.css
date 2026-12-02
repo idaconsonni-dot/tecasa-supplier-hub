@@ -816,3 +816,7 @@ label.ar-batch:hover { border-color: var(--brand); }
 .decl { border: 1px solid var(--line, #e2e8ed); border-radius: 10px; padding: 14px 16px; display: grid; gap: 12px; }
 .decl h4 { margin: 0; font-size: 14px; }
 .decl .btn.primary { justify-self: start; }
+
+/* Aviso de plazo en Compras */
+.lead-note { margin: 0 16px 12px; padding: 10px 14px; border-radius: 8px; background: #f1f5f9; color: #46505a; font-size: 13px; line-height: 1.5; }
+.lead-note.urgent { background: #fdeceb; color: #8a2a21; }

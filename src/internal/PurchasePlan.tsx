@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { weeklyNeeds } from '../calc';
+import { FACTORY_DAYS, LEAD_DAYS, TRANSIT_DAYS, weeklyNeeds } from '../calc';
 import { useStore } from '../store';
 import { PriceEdit } from './PriceReview';
 import { Badge, Chips, Empty, useToast } from '../ui';
-import { fmt, fmtDate } from '../utils';
+import { addDays, fmt, fmtDate, plural, today } from '../utils';
 import { useSort } from '../sort';
 
 export function PurchasePlan() {
@@ -25,12 +25,18 @@ export function PurchasePlan() {
   const { sorted: toBuySorted, by } = useSort(toBuy, {
     ref: (x) => x.code, cust: (x) => x.customers[0], demand: (x) => x.demand, stock: (x) => x.fromStock,
     po: (x) => x.openPo, buy: (x) => Number(q(x.code, x.suggested)) || 0, price: (x) => priceBy.get(x.code)?.current_price,
-  });
+    need: (x) => x.firstNeed, order: (x) => x.orderBy,
+  }, { key: 'order', dir: 1 });
+  const nowDue = toBuy.filter((x) => x.orderBy && x.orderBy <= today());
 
   const copy = async () => {
-    const lines = chosen.map((x) => `${x.code}\t${Number(q(x.code, x.suggested)) || 0}\t${(() => { const pr = priceBy.get(x.code); return pr ? (pr.change_status === 'pending' ? pr.previous_price ?? '' : pr.current_price ?? '') : ''; })()}`);
+    const lines = chosen.map((x) => {
+      const pr = priceBy.get(x.code);
+      const price = pr ? (pr.change_status === 'pending' ? pr.previous_price ?? '' : pr.current_price ?? '') : '';
+      return `${x.code}\t${Number(q(x.code, x.suggested)) || 0}\t${price}\t${x.readyBy ? fmtDate(x.readyBy, 'es-ES') : ''}`;
+    });
     await navigator.clipboard.writeText(lines.join('\n'));
-    toast(`${chosen.length} referencias copiadas (referencia · cantidad · precio). Pégalas en SAP.`);
+    toast(`${chosen.length} referencias copiadas: referencia · cantidad · precio · fecha en que tiene que estar listo. Pégalas en SAP.`);
   };
 
   return (
@@ -43,14 +49,20 @@ export function PurchasePlan() {
         <section className="card">
           <div className="card-head">
             <div>
-              <h3>Crear pedido en SAP</h3>
-              <small className="muted">Solo lo que falta después de descontar stock y pedidos abiertos. Ajusta cantidades y copia.</small>
+              <h3>Qué hay que pedir</h3>
+              <small className="muted">Solo lo que falta después de descontar el stock y lo ya pedido. Lo más urgente, arriba.</small>
             </div>
             <div className="row-actions">
               <span className="total"><b>{fmt(total)}</b> uds · {chosen.length} ref.</span>
               <button className="btn primary" disabled={!chosen.length} onClick={copy}>Copiar para SAP</button>
             </div>
           </div>
+          {toBuy.length > 0 && (
+            <div className={'lead-note' + (nowDue.length ? ' urgent' : '')}>
+              {nowDue.length > 0 && <b>{plural(nowDue.length, 'referencia')} hay que pedirla{nowDue.length === 1 ? '' : 's'} ya. </b>}
+              {`Jiulong tarda unos ${LEAD_DAYS} días: ${FACTORY_DAYS} de fabricación y ${TRANSIT_DAYS} de barco. Por eso «pedir antes de» va ${LEAD_DAYS} días antes de la fecha del cliente.`}
+            </div>
+          )}
           {toBuy.length === 0 ? (
             <Empty title="No hace falta pedir nada">La demanda está cubierta por stock y pedidos abiertos.</Empty>
           ) : (
@@ -59,7 +71,7 @@ export function PurchasePlan() {
                 <thead>
                   <tr>
                     <th><input type="checkbox" checked={chosen.length === toBuy.length} onChange={(e) => setSel(Object.fromEntries(toBuy.map((x) => [x.code, e.target.checked])))} /></th>
-                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th className="num">{by('demand', 'Demanda')}</th><th className="num">{by('stock', 'Stock')}</th><th className="num">{by('po', 'Ya pedido')}</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>Necesidad</th>
+                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th className="num">{by('demand', 'Demanda')}</th><th className="num">{by('stock', 'Stock')}</th><th className="num">{by('po', 'Ya pedido')}</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>{by('need', 'Lo necesitan')}</th><th>{by('order', 'Pedir antes de')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -81,7 +93,13 @@ export function PurchasePlan() {
                             <PriceEdit key={`${x.code}-${p?.current_price}-${p?.currency}`} itemCode={x.code} current={p?.current_price ?? null} currency={p?.currency ?? 'EUR'} />
                           )}
                         </td>
-                        <td><Badge tone="warn">{fmtDate(x.firstNeed, 'es-ES')}</Badge></td>
+                        <td>{fmtDate(x.firstNeed, 'es-ES')}</td>
+                        <td>{(() => {
+                          if (!x.orderBy) return <small className="muted">Sin fecha de cliente</small>;
+                          if (x.orderBy <= today()) return <Badge tone="bad">Pedir ya</Badge>;
+                          if (x.orderBy <= addDays(today(), 30)) return <Badge tone="warn">Este mes · {fmtDate(x.orderBy, 'es-ES')}</Badge>;
+                          return <Badge tone="info">{fmtDate(x.orderBy, 'es-ES')}</Badge>;
+                        })()}</td>
                       </tr>
                     );
                   })}

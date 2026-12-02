@@ -1,6 +1,6 @@
 import type { Data } from './store';
 import type { Plan, PoLine, Shipment } from './types';
-import { lineKey, today } from './utils';
+import { addDays, lineKey, today } from './utils';
 
 export function plansByLine(plans: Plan[]) {
   const m = new Map<string, Plan[]>();
@@ -77,6 +77,14 @@ export function coverageRows(d: Data) {
     });
 }
 
+/** Plazos medidos con los datos de SAP de Jiulong:
+ *  del pedido a la fecha que da Jiulong, 65 días de mediana (47 líneas);
+ *  del pedido a la entrada en almacén, 92 días de mediana (16 líneas recibidas).
+ *  Se redondea a 60 de fabricación + 30 de barco. */
+export const FACTORY_DAYS = 60;
+export const TRANSIT_DAYS = 30;
+export const LEAD_DAYS = FACTORY_DAYS + TRANSIT_DAYS;
+
 export function weeklyNeeds(d: Data) {
   const coverage = coverageRows(d);
   const byNeed = new Map(d.needs.map((n) => [n.item_code, n]));
@@ -98,6 +106,9 @@ export function weeklyNeeds(d: Data) {
         suggested: Math.max(0, demand - onHand - openPo),
         firstNeed,
         orders: new Set(sales.map((x) => x.doc_num)).size,
+        // cuándo hay que lanzar el pedido y para cuándo tiene que estar listo en fábrica
+        orderBy: firstNeed ? addDays(firstNeed, -LEAD_DAYS) : null,
+        readyBy: firstNeed ? addDays(firstNeed, -TRANSIT_DAYS) : null,
         customers: [...new Set(sales.map((x) => x.customer_name).filter(Boolean))] as string[],
         latePos: pos.filter((p) => !p.due_date || (firstNeed && p.due_date > firstNeed)),
       };
