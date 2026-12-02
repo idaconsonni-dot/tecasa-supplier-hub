@@ -885,3 +885,8 @@ label.ar-batch:hover { border-color: var(--brand); }
 .price-read { display: inline-flex; align-items: baseline; gap: 8px; justify-content: flex-end; }
 .price-read .mini-link { font-size: 12px; }
 .detail-docs { padding: 10px 2px 2px; }
+
+/* Compras: menos columnas, el porqué en una sola */
+.why small { color: var(--muted, #6b7682); white-space: nowrap; }
+.when { white-space: nowrap; }
+.when small { display: block; margin-top: 2px; font-size: 11.5px; }

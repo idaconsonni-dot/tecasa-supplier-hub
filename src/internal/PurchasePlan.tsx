@@ -103,7 +103,7 @@ export function PurchasePlan() {
                 <thead>
                   <tr>
                     <th><input type="checkbox" checked={chosen.length === toBuy.length} onChange={(e) => setSel(Object.fromEntries(toBuy.map((x) => [x.code, e.target.checked])))} /></th>
-                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th className="num">{by('demand', 'Demanda')}</th><th className="num">{by('stock', 'Stock')}</th><th className="num">{by('po', 'Ya pedido')}</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>{by('need', 'Lo necesitan')}</th><th>{by('order', 'Pedir antes de')}</th><th />
+                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th>Stock y demanda</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>{by('order', 'Cuándo pedir')}</th><th />
                   </tr>
                 </thead>
                 <tbody>
@@ -112,11 +112,9 @@ export function PurchasePlan() {
                     return (
                       <tr key={x.code} className={isOn(x.code) ? '' : 'dim'}>
                         <td><input type="checkbox" checked={isOn(x.code)} onChange={(e) => setSel({ ...sel, [x.code]: e.target.checked })} /></td>
-                        <td><b>{x.code}</b><small className="block muted truncate">{x.description}</small></td>
+                        <td title={x.description}><b>{x.code}</b></td>
                         <td className="clientes" title={x.customers.join(', ')}><small>{x.orders} ped. · {x.customers.join(', ')}</small></td>
-                        <td className="num">{fmt(x.demand)}</td>
-                        <td className="num">{fmt(x.fromStock)}</td>
-                        <td className="num">{x.openPo ? fmt(x.openPo) : '—'}</td>
+                        <td className="why"><small>{`${fmt(x.demand)} pedidas · ${fmt(x.fromStock)} en stock${x.openPo ? ` · ${fmt(x.openPo)} ya pedidas` : ''}`}</small></td>
                         <td className="num"><input className="qty" type="number" min={0} value={q(x.code, x.suggested)} onChange={(e) => setQty({ ...qty, [x.code]: e.target.value })} /></td>
                         <td className="num">
                           {p?.change_status === 'pending' ? (
@@ -125,13 +123,15 @@ export function PurchasePlan() {
                             <PriceEdit key={`${x.code}-${p?.current_price}-${p?.currency}`} itemCode={x.code} current={p?.current_price ?? null} currency={p?.currency ?? 'EUR'} compact />
                           )}
                         </td>
-                        <td>{fmtDate(x.firstNeed, 'es-ES')}</td>
-                        <td>{(() => {
-                          if (!x.orderBy) return <small className="muted">Sin fecha de cliente</small>;
-                          if (x.orderBy <= today()) return <Badge tone="bad">Pedir ya</Badge>;
-                          if (x.orderBy <= addDays(today(), 30)) return <Badge tone="warn">Este mes · {fmtDate(x.orderBy, 'es-ES')}</Badge>;
-                          return <Badge tone="info">{fmtDate(x.orderBy, 'es-ES')}</Badge>;
-                        })()}</td>
+                        <td className="when">
+                          {(() => {
+                            if (!x.orderBy) return <small className="muted">Sin fecha de cliente</small>;
+                            if (x.orderBy <= today()) return <Badge tone="bad">Pedir ya</Badge>;
+                            if (x.orderBy <= addDays(today(), 30)) return <Badge tone="warn">Este mes</Badge>;
+                            return <Badge tone="info">{fmtDate(x.orderBy, 'es-ES')}</Badge>;
+                          })()}
+                          <small className="muted">{x.firstNeed ? `lo necesitan el ${fmtDate(x.firstNeed, 'es-ES')}` : ''}</small>
+                        </td>
                         <td className="c-act"><DismissButton code={x.code} need={x.suggested} /></td>
                       </tr>
                     );
