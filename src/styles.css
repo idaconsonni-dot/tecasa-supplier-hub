@@ -884,3 +884,4 @@ label.ar-batch:hover { border-color: var(--brand); }
 .table td .stack-xs, .price-read { white-space: nowrap; }
 .price-read { display: inline-flex; align-items: baseline; gap: 8px; justify-content: flex-end; }
 .price-read .mini-link { font-size: 12px; }
+.detail-docs { padding: 10px 2px 2px; }

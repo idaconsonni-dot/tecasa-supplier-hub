@@ -61,7 +61,9 @@ export function JiulongOrders() {
                     <tr className="clickable" onClick={() => setOpen(open === g.doc_num ? null : g.doc_num)}>
                       <td><b>{open === g.doc_num ? '▾' : '▸'} {g.doc_num}</b></td>
                       <td>{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, 'es-ES') : <small className="muted">Pendiente de SAP</small>}</td>
-                      <td><small>{g.refs.slice(0, 4).join(', ')}{g.refs.length > 4 ? '…' : ''}</small></td>
+                      <td className="clientes" title={g.refs.join(', ')}>
+                        <small>{g.refs[0]}{g.refs.length > 1 ? ` +${g.refs.length - 1}` : ''}</small>
+                      </td>
                       <td className="num">{fmt(g.quantity)}</td>
                       <td style={{ minWidth: 140 }}>
                         {g.planned >= g.quantity
@@ -74,7 +76,7 @@ export function JiulongOrders() {
                         : noDate(g)
                           ? <Badge tone="warn">{g.planned > 0 ? 'Falta fecha en parte' : 'Sin fecha de Jiulong'}</Badge>
                           : g.late ? <Badge tone="info">Fecha más tarde de la pedida</Badge> : <Badge tone="ok">Fecha aceptada</Badge>}</td>
-                      <td><OrderDocs poNumber={g.doc_num} es canUploadPo compact /></td>
+                      <td><OrderDocs poNumber={g.doc_num} es compact /></td>
                     </tr>
                     {(open === g.doc_num || f === 'requests') && (
                       <tr className="detail-row">
@@ -124,6 +126,7 @@ export function JiulongOrders() {
                             </tbody>
                           </table>
                         
+                          <div className="detail-docs"><OrderDocs poNumber={g.doc_num} es canUploadPo /></div>
                           <OrderNotes poNumber={g.doc_num} es />
                         </td>
                       </tr>
