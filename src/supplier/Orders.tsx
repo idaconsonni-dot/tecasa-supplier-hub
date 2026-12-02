@@ -97,8 +97,9 @@ export function Orders() {
         <div className="production-empty"><span>✓</span><b>{query ? 'Nothing found.' : filter === 'done' ? 'No finished orders yet.' : 'No open orders. Everything has shipped.'}</b></div>
       ) : (
         <div className="order-card-list">
-          {groups.map((group, index) => {
-            const open = openOrder === group.doc_num || Boolean(query) || groups.length === 1 || (openOrder === null && index === 0);
+          {groups.map((group) => {
+            // Todos plegados salvo el que se abra a propósito, o el que llegue pedido desde Inicio
+            const open = openOrder === group.doc_num;
             const missing = needsDate(group);
             const ready = readyCount(group);
             const making = makingCount(group);
