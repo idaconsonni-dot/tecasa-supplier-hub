@@ -52,6 +52,9 @@ export function InternalApp({ route, go }: { route: string; go: (r: string) => v
 const DAY = 86400000;
 const daysFrom = (from: string, to: string) => Math.round((new Date(to + 'T12:00:00Z').getTime() - new Date(from + 'T12:00:00Z').getTime()) / DAY);
 
+/** "a", "a y b", "a, b y c" */
+const lista = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
+
 interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; title: string; text: string; actions?: React.ReactNode; go?: string }
 
 function Inicio({ go }: { go: (r: string) => void }) {
@@ -87,12 +90,28 @@ function Inicio({ go }: { go: (r: string) => void }) {
       </>,
     });
   });
+  // Un aviso por envío, no uno por cosa que le falte
   open.forEach((s) => {
     const name = `Envío ${s.invoice_number || s.booking_reference || s.shipment_number || ''}`.trim();
     const departed = Boolean(s.estimated_departure_date && s.estimated_departure_date < t);
-    if (departed && (s.status === 'draft' || s.status === 'submitted')) todos.push({ key: 'sx' + s.id, tone: 'warn', title: `${name} · ¿ya salió?`, text: `Salida prevista ${fmtDate(s.estimated_departure_date, 'es-ES')}. Confirma la reserva o actualiza el estado.`, go: 'envios' });
-    if (!s.estimated_arrival_date) todos.push({ key: 'se' + s.id, tone: 'warn', title: `${name} · falta la ETA`, text: 'Pon la fecha prevista de llegada.', go: 'envios' });
-    if (departed && !hasDoc(s, 'bill_of_lading')) todos.push({ key: 'sb' + s.id, tone: 'warn', title: `${name} · falta el BL`, text: 'Ya debería haber salido: sube el BL.', go: 'envios' });
+    const falta: string[] = [];
+    const porque: string[] = [];
+    if (departed && (s.status === 'draft' || s.status === 'submitted')) {
+      falta.push('confirmar la salida');
+      porque.push(`Salida prevista ${fmtDate(s.estimated_departure_date, 'es-ES')}: confirma la reserva o actualiza el estado.`);
+    }
+    if (!s.estimated_arrival_date) falta.push('la ETA');
+    if (departed && !hasDoc(s, 'bill_of_lading')) falta.push('el BL');
+    if (!falta.length) return;
+    const pendiente = falta.filter((x) => x !== 'confirmar la salida');
+    if (pendiente.length) porque.push(`Pon ${lista(pendiente)}.`);
+    todos.push({
+      key: 's' + s.id,
+      tone: 'warn',
+      title: `${name} · ${falta.length > 1 ? 'faltan' : 'falta'} ${lista(falta)}`,
+      text: porque.join(' '),
+      go: 'envios',
+    });
   });
   if (c.toBuy) todos.push({ key: 'buy', tone: 'info', title: `Comprar · ${plural(c.toBuy, 'referencia')}`, text: 'Hay demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
   if (c.otherNeeds) todos.push({ key: 'other', tone: 'info', title: `Otras referencias con necesidad · ${plural(c.otherNeeds, 'referencia')}`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
