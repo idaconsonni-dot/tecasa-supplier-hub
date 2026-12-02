@@ -188,6 +188,16 @@ export interface Dismissal {
   dismissed_at: string;
 }
 
+/** Nota de un pedido. La escriben TECASA o Jiulong y la ven los dos. */
+export interface OrderNote {
+  id: string;
+  sap_po_number: number;
+  body: string;
+  author_side: 'tecasa' | 'supplier';
+  author_name: string | null;
+  created_at: string;
+}
+
 export interface PoDocument {
   id: string;
   supplier_id: string;

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOCS_BUCKET, JIULONG_SAP_CODE, supabase } from './supabase';
-import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed, Dismissal } from './types';
+import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed, Dismissal, OrderNote } from './types';
 import { demoData } from './demo';
 
 export interface Data {
@@ -10,6 +10,7 @@ export interface Data {
   needs: Need[];
   otherNeeds: OtherNeed[];
   dismissals: Dismissal[];
+  notes: OrderNote[];
   plans: Plan[];
   planChanges: PlanChange[];
   dateRequests: PlanDateRequest[];
@@ -20,7 +21,7 @@ export interface Data {
   orderDocuments: PoDocument[];
 }
 
-const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], otherNeeds: [], dismissals: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [] };
+const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], otherNeeds: [], dismissals: [], notes: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [] };
 
 type Result = { ok: true } | { ok: false; error: string };
 const ok: Result = { ok: true };
@@ -50,6 +51,7 @@ interface Store extends Data {
   cancelShipment: (shipment: Shipment) => Promise<Result>;
   savePrice: (itemCode: string, price: number, currency: 'EUR' | 'USD') => Promise<Result>;
   reviewPrice: (price: Price, decision: 'accepted' | 'rejected') => Promise<Result>;
+  addOrderNote: (poNumber: number, body: string) => Promise<Result>;
   dismissPurchase: (itemCode: string, quantity: number) => Promise<Result>;
   undismissPurchase: (itemCode: string) => Promise<Result>;
   updateName: (name: string) => Promise<Result>;
@@ -73,7 +75,7 @@ const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
 
 async function loadAll(profile: Profile): Promise<Data> {
   const internal = profile.role === 'internal';
-  const [po, plans, ships, prices, catalog, sales, needs, otherNeeds, confs, poDocs, changes, dateRequests, dismissals] = await Promise.all([
+  const [po, plans, ships, prices, catalog, sales, needs, otherNeeds, confs, poDocs, changes, dateRequests, dismissals, notes] = await Promise.all([
     internal
       ? supabase.from('sap_purchase_supply').select(PO_FIELDS).order('due_date', { ascending: true }).limit(5000)
       : supabase.from('sap_purchase_supply').select(PO_FIELDS).eq('supplier_code', JIULONG_SAP_CODE).order('due_date', { ascending: true }).limit(2000),
@@ -105,6 +107,7 @@ async function loadAll(profile: Profile): Promise<Data> {
     internal
       ? supabase.from('purchase_dismissals').select('item_code,dismissed_quantity,note,dismissed_at').limit(2000)
       : Promise.resolve({ data: [] as Dismissal[] }),
+    supabase.from('order_notes').select('id,sap_po_number,body,author_side,author_name,created_at').order('created_at', { ascending: true }).limit(2000),
   ]);
   const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'unit_price', 'doc_entry', 'line_num']);
   return {
@@ -126,6 +129,7 @@ async function loadAll(profile: Profile): Promise<Data> {
     needs: num<Need>(needs.data as Need[] | null, ['sales_demand', 'on_hand', 'all_open_po', 'suggested_purchase_quantity']),
     otherNeeds: num<OtherNeed>(otherNeeds.data as OtherNeed[] | null, ['sales_demand', 'on_hand', 'all_open_po', 'suggested_purchase_quantity']),
     dismissals: num<Dismissal>(dismissals.data as Dismissal[] | null, ['dismissed_quantity']),
+    notes: num<OrderNote>(notes.data as OrderNote[] | null, ['sap_po_number']),
   };
 }
 
@@ -426,6 +430,22 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
+    const addOrderNote: Store['addOrderNote'] = async (poNumber, body) => {
+      const b = blocked();
+      if (b) return b;
+      const p = profileRef.current;
+      const supplierId = p.supplier_id || data.catalog[0]?.supplier_id;
+      if (!supplierId) return fail('No supplier is linked to this order.');
+      const { error } = await supabase.from('order_notes').insert({
+        sap_po_number: poNumber, supplier_id: supplierId, body: body.trim(),
+        author_side: p.role === 'internal' ? 'tecasa' : 'supplier',
+        author_name: p.full_name, created_by: p.user_id,
+      });
+      if (error) return fail('No se pudo guardar la nota.');
+      await reload();
+      return ok;
+    };
+
     const dismissPurchase: Store['dismissPurchase'] = async (itemCode, quantity) => {
       const b = blocked();
       if (b) return b;
@@ -459,7 +479,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, dismissPurchase, undismissPurchase, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, addOrderNote, dismissPurchase, undismissPurchase, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 

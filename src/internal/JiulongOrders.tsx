@@ -6,6 +6,7 @@ import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { fmt, fmtDate, matches } from '../utils';
 import { OrderDocs } from '../OrderDocs';
+import { OrderNotes } from '../OrderNotes';
 import { useSort } from '../sort';
 
 type F = 'all' | 'requests' | 'changes' | 'late' | 'nodate' | 'noconf';
@@ -122,6 +123,8 @@ export function JiulongOrders() {
                               ))}
                             </tbody>
                           </table>
+                        
+                          <OrderNotes poNumber={g.doc_num} es />
                         </td>
                       </tr>
                     )}

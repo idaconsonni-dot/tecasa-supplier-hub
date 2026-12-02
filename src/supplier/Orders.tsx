@@ -6,6 +6,7 @@ import type { Plan, PoLine } from '../types';
 import { ActionButton, Search, useToast } from '../ui';
 import { AUTO_ACCEPT_DAYS, daysBetween, fmt, fmtDate, lineKey, matches, needsApproval, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
+import { OrderNotes } from '../OrderNotes';
 import { ShipmentPicker } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
@@ -139,6 +140,7 @@ export function Orders() {
                         </>
                       );
                     })()}
+                    <OrderNotes poNumber={group.doc_num} />
                   </div>
                 )}
               </section>
@@ -193,14 +195,21 @@ function ArticleRow({ state }: { state: LineState }) {
   const store = useStore();
   const toast = useToast();
   const overdue = Boolean(state.line.due_date && state.line.due_date < today());
-  const [date, setDate] = useState(overdue ? '' : state.line.due_date ?? '');
+  // La casilla nace vacía: una fecha prerrellenada con la nuestra parece confirmada y no lo está.
+  const [date, setDate] = useState('');
+  const [other, setOther] = useState(false);
   const [splitting, setSplitting] = useState(false);
   const [quantity, setQuantity] = useState(String(state.remaining));
   const done = state.remaining === 0;
-  const accepting = !overdue && date === state.line.due_date;
   const lastRejected = store.dateRequests
     .filter((request) => request.kind === 'initial' && request.status === 'rejected' && request.sap_doc_entry === state.line.doc_entry && request.sap_line_num === state.line.line_num)
     .sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''))[0];
+
+  /** Guarda la fecha que pidió TECASA de un solo clic. */
+  const saveOn = async (when: string) => {
+    const result = await store.savePlan(state.line, state.remaining, when);
+    toast(result.ok ? 'Date confirmed.' : result.error, result.ok ? 'ok' : 'error');
+  };
 
   const save = async () => {
     const qty = splitting ? Number(quantity) : state.remaining;
@@ -209,8 +218,9 @@ function ArticleRow({ state }: { state: LineState }) {
     const result = await store.savePlan(state.line, qty, date);
     if (!result.ok) return toast(result.error, 'error');
     toast(needsApproval(state.line.due_date, date) ? `More than ${AUTO_ACCEPT_DAYS} days after TECASA's date: sent to TECASA for approval.` : date < today() ? 'Saved: it was ready on ' + fmtDate(date) + '.' : 'Date confirmed.', 'ok');
-    setDate(overdue ? '' : state.line.due_date ?? '');
+    setDate('');
     setSplitting(false);
+    setOther(false);
   };
 
   return (
@@ -229,15 +239,36 @@ function ArticleRow({ state }: { state: LineState }) {
         ) : (
           <>
             <div className="ar-date">
-              <input className={'pl-date ' + (accepting ? '' : 'changed')} type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date" />
-              {splitting
-                ? <input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity for this date" />
-                : state.remaining > 1 && !store.readOnly && <button className="mini-link quiet" title="Give a date to only part of this quantity" onClick={() => setSplitting(true)}>Split</button>}
+              {other ? (
+                <>
+                  <input className="pl-date changed" type="date" value={date} autoFocus onChange={(e) => setDate(e.target.value)} aria-label="Ready date" />
+                  {splitting
+                    ? <input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity for this date" />
+                    : state.remaining > 1 && !store.readOnly && <button className="mini-link quiet" title="Give a date to only part of this quantity" onClick={() => setSplitting(true)}>Only part of this quantity</button>}
+                </>
+              ) : (
+                // la fecha pedida ya está en su columna; aquí solo hace falta cuando no hay ninguna
+                !state.line.due_date && <span className="ar-asked">No date asked for</span>
+              )}
             </div>
-            <div>
-              <ActionButton className={'btn ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
-                {accepting ? 'Accept' : needsApproval(state.line.due_date, date) ? 'Propose date' : date && date < today() ? 'It was ready' : 'Confirm'}
-              </ActionButton>
+            <div className="ar-choice">
+              {other ? (
+                <>
+                  <ActionButton className={'btn sm ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
+                    {needsApproval(state.line.due_date, date) ? 'Propose date' : date && date < today() ? 'It was ready' : 'Confirm'}
+                  </ActionButton>
+                  <button className="mini-link quiet" onClick={() => { setOther(false); setDate(''); setSplitting(false); }}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  {state.line.due_date && !overdue && (
+                    <ActionButton className="btn sm" busyText="…" disabled={store.readOnly} onClick={() => { setDate(state.line.due_date!); return saveOn(state.line.due_date!); }}>
+                      {`Yes, ${fmtDate(state.line.due_date)}`}
+                    </ActionButton>
+                  )}
+                  <button className="mini-link" disabled={store.readOnly} onClick={() => setOther(true)}>Another date</button>
+                </>
+              )}
             </div>
           </>
         )}
@@ -327,11 +358,11 @@ function PriceCell({ line }: { line: PoLine }) {
     return (
       <div className="pl-price">
         <span className="pl-price-read">
-          {shown ? <b>{shown.value} {shown.currency}</b> : <b className="muted">—</b>}
-          {!store.readOnly && <button className="mini-link" onClick={() => setEditing(true)}>{shown ? 'Change' : 'Add price'}</button>}
+          {shown ? <b>{shown.value} {shown.currency}</b> : <b className="st-bad">—</b>}
+          {!store.readOnly && <button className={'mini-link' + (shown ? '' : ' needed')} onClick={() => setEditing(true)}>{shown ? 'Change' : 'Add price'}</button>}
         </span>
         {listed && isRejected(listed) && <RejectedNotice price={listed} compact />}
-        <small className={pending ? 'st-warn' : 'muted'}>{source}</small>
+        <small className={pending ? 'st-warn' : shown ? 'muted' : 'st-bad'}>{shown ? source : 'No price yet'}</small>
       </div>
     );
   }

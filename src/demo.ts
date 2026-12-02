@@ -72,6 +72,7 @@ export function demoData(): Data {
       { item_code: 'KT-172', sales_demand: 2000, on_hand: 200, all_open_po: 1200, first_required_date: addDays(20), suggested_purchase_quantity: 600 },
     ],
     dismissals: [],
+    notes: [],
     otherNeeds: [
       { item_code: 'SP 121 KU/2', description: 'TERMOSTATO; 145+/-5ºC; 1000 MM', sales_demand: 400, on_hand: 0, all_open_po: 0, first_required_date: addDays(40), customers: 'DEMO CLIENTE, S.A.', suppliers: null, suggested_purchase_quantity: 400 },
     ],
