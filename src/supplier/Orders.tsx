@@ -34,14 +34,24 @@ export function Orders() {
     sessionStorage.removeItem('orders-view');
     return wanted === 'done' ? 'done' : 'pending';
   });
-  // Si venimos de Inicio, se abre solo ese pedido
+  // Si venimos de Inicio, se abre solo ese pedido, o solo los de la tarjeta pulsada
   const asked = (() => {
     const v = sessionStorage.getItem('orders-open');
     sessionStorage.removeItem('orders-open');
     return v ? Number(v) : null;
   })();
+  const askedFocus = (() => {
+    const v = sessionStorage.getItem('orders-focus');
+    sessionStorage.removeItem('orders-focus');
+    if (!v) return null;
+    try {
+      const parsed = JSON.parse(v) as { label: string; orders: number[] };
+      return parsed.orders?.length ? parsed : null;
+    } catch { return null; }
+  })();
   const [query, setQuery] = useState(asked ? String(asked) : '');
-  const [openOrder, setOpenOrder] = useState<number | null>(asked);
+  const [openOrder, setOpenOrder] = useState<number | null>(asked ?? (askedFocus?.orders.length === 1 ? askedFocus.orders[0] : null));
+  const [focus, setFocus] = useState(askedFocus);
   const [shipOpen, setShipOpen] = useState(false);
 
   const shown = states.filter((state) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
@@ -52,7 +62,9 @@ export function Orders() {
 
   /** Finalizado: todos sus artículos tienen fecha y han salido en un envío. */
   const finished = (g: { lines: LineState[] }) => g.lines.length > 0 && g.lines.every(isSent);
-  const grouped = groupByPo(shown).filter((g) => (filter === 'done') === finished(g));
+  const grouped = groupByPo(shown)
+    .filter((g) => (filter === 'done') === finished(g))
+    .filter((g) => !focus || focus.orders.includes(g.doc_num));
   const groupSort = useSort(grouped, {
     due: (g) => g.first,
     orderDate: (g) => g.lines[0]?.line.order_date,
@@ -92,6 +104,14 @@ export function Orders() {
         </div>
       </div>
 
+
+      {focus && (
+        <div className="focus-bar">
+          <b>{focus.label}</b>
+          <span>{`${focus.orders.length} ${focus.orders.length === 1 ? 'order' : 'orders'}`}</span>
+          <button className="mini-link" onClick={() => setFocus(null)}>Show all orders</button>
+        </div>
+      )}
 
       {groups.length === 0 ? (
         <div className="production-empty"><span>✓</span><b>{query ? 'Nothing found.' : filter === 'done' ? 'No finished orders yet.' : 'No open orders. Everything has shipped.'}</b></div>

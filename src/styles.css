@@ -871,3 +871,9 @@ label.ar-batch:hover { border-color: var(--brand); }
 /* Cantidad editable al elegir la mercancía de un envío */
 .picker-qty { width: 92px; font: inherit; font-weight: 700; text-align: right; padding: 5px 8px; border: 1px solid var(--brand, #2f79a8); border-radius: 7px; background: #fff; }
 .picker-list + .search, .picker-bar + .search { margin-top: 0; }
+
+/* Aviso de que la lista viene filtrada desde Inicio */
+.focus-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #d8e3ec; background: #f2f7fb; border-radius: 9px; font-size: 13.5px; }
+.focus-bar b { color: #1d2939; }
+.focus-bar span { color: var(--muted, #6b7682); }
+.focus-bar .mini-link { margin-left: auto; }
