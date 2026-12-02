@@ -29,7 +29,8 @@ export function ShipmentPicker({ onClose, onDone }: { onClose: () => void; onDon
     ...undated.filter((u) => u.line.due_date && u.line.due_date <= today()).map((u) => u.key),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ]), [store.plans, store.poLines]);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(proposed));
+  // Nada marcado de entrada: la app señala lo que debería estar listo, pero elige Jiulong.
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [next, setNext] = useState(false);
   const chosenPlans = dated.filter((d) => picked.has(d.key)).map((d) => d.plan);
   const chosenNew = undated.filter((u) => picked.has(u.key)).map((u) => ({ line: u.line, quantity: u.quantity }));
@@ -67,7 +68,7 @@ export function ShipmentPicker({ onClose, onDone }: { onClose: () => void; onDon
         ) : (
           <>
             {proposed.size > 0 && (
-              <p className="picker-note">{`We already ticked ${proposed.size} ${proposed.size === 1 ? 'article' : 'articles'} that should be ready by now. Untick anything that is not leaving, and tick anything else that is.`}</p>
+              <p className="picker-note">{`${proposed.size} ${proposed.size === 1 ? 'article is' : 'articles are'} past the ready date and marked "Should be ready". Tick whatever is actually leaving the factory.`}</p>
             )}
             <div className="picker-bar">
               <b>{count ? `${count} ticked · ${fmt(units)} units` : 'Tick everything that goes in this shipment'}</b>

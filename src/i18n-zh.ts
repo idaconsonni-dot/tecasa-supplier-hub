@@ -330,7 +330,7 @@ const n = (s: string) => s; // numbers stay as they are
 export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Saved: it was ready on (.+)\.$/, (m) => `已保存：${m[1]} 完成。`],
   [/^(\d+) articles? without a date · one date for all\. Different date for one article\? Change it on its line\. Already made\? Put the date it was ready, even if it has passed\.$/, (m) => `${m[1]} 个物料没有日期 · 全部使用同一日期。某个物料日期不同？请在该行修改。已经做好了？填写实际完成日期，即使已经过去也可以。`],
-  [/^We already ticked (\d+) articles? that should be ready by now\. Untick anything that is not leaving, and tick anything else that is\.$/, (m) => `已为您勾选 ${m[1]} 个应已完成的物料。不发的请取消勾选，要发的请另行勾选。`],
+  [/^(\d+) articles? (?:is|are) past the ready date and marked "Should be ready"\. Tick whatever is actually leaving the factory\.$/, (m) => `${m[1]} 个物料已过完成日期，标记为「应已完成」。请勾选实际出厂的物料。`],
   [/^(\d+) (?:ARTICLE|ARTICLES) · ([\d,]+) UNITS$/, (m) => `${m[1]} 个物料 · ${m[2]} 件`],
   [/^✓ (\d+) articles? (?:is|are) already in a shipment · nothing to do$/, (m) => `✓ ${m[1]} 个物料已在发货中 · 无需处理`],
   [/^(\d+) being made$/, (m) => `${m[1]} 个在生产中`],
