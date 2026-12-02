@@ -4,6 +4,7 @@ import { longDate, makeFlow, shortDate, stamp } from './pdfText';
  *  Reproduce el modelo en papel que TECASA entrega al transitario, relleno con los datos del envío. */
 
 export interface PlasticsDeclaration {
+  company: { name: string; nif: string; address: string; phone?: string | null };
   reference: string;
   signerName: string;
   signerDni: string;
@@ -17,8 +18,6 @@ export interface PlasticsDeclaration {
   date: string;
 }
 
-const COMPANY = 'TECNICAS DE CALENTAMIENTO, S.A';
-const NIF = 'ESA48113823';
 
 export const CASES = [
   'Envases no reutilizables (y Productos plásticos semielaborados que se destinen obtener estos envases), que contengan plástico cuando se destinen a prestar (o prestando en el momento de entrada en territorio español) su función en medicamentos, productos sanitarios, alimentos para usos médicos especiales, preparados para lactantes de uso hospitalario o residuos peligrosos de origen sanitario.',
@@ -66,9 +65,9 @@ export async function buildPlasticsPdf(v: PlasticsDeclaration) {
     { t: ' con DNI ' },
     { t: v.signerDni, b: true },
     { t: ' en nombre y representación de la empresa ' },
-    { t: COMPANY, b: true },
+    { t: v.company.name, b: true },
     { t: ' con NIF ' },
-    { t: NIF, b: true },
+    { t: v.company.nif, b: true },
   ], L, y, width);
 
   y += 5;
@@ -143,7 +142,7 @@ export async function buildPlasticsPdf(v: PlasticsDeclaration) {
   doc.setFontSize(11.5);
   font(false);
   doc.text(`En ${v.place} a ${longDate(v.date)}`, L, y);
-  stamp(doc, R - 64, y - 7);
+  stamp(doc, R - 64, y - 7, v.company);
 
   return doc;
 }

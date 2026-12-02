@@ -4,6 +4,7 @@ import { longDate, logoDataUrl, makeFlow, shortDate, stamp } from './pdfText';
  *  (Reglamento UE 2024/573). Sigue el modelo que pasa el transitario. */
 
 export interface GasesDeclaration {
+  company: { name: string; nif: string; address: string; phone?: string | null };
   signerName: string;
   signerDni: string;
   invoiceNumber: string;
@@ -12,9 +13,6 @@ export interface GasesDeclaration {
   date: string;
 }
 
-const COMPANY = 'TECNICAS DE CALENTAMIENTO, S.A';
-const ADDRESS = 'Calle Sabino Arana, 62 Bis, 48640 Berango (Vizcaya)';
-const NIF = 'ESA48113823';
 const RULE = 'DO Serie L R/UE 2024/573 (20-02-2024)';
 
 export async function downloadGasesPdf(v: GasesDeclaration) {
@@ -37,10 +35,10 @@ export async function buildGasesPdf(v: GasesDeclaration) {
   if (logo) doc.addImage(logo, 'JPEG', L, y - 6, 42, 14);
   doc.setFontSize(9.5);
   font(true);
-  doc.text(COMPANY, R, y - 2, { align: 'right' });
+  doc.text(v.company.name, R, y - 2, { align: 'right' });
   font(false);
   doc.setFontSize(9);
-  doc.text([ADDRESS, `NIF ${NIF}`], R, y + 2.5, { align: 'right' });
+  doc.text([v.company.address, `NIF ${v.company.nif}`], R, y + 2.5, { align: 'right' });
   doc.setLineWidth(0.4).line(L, y + 12, R, y + 12);
   y += 30;
 
@@ -52,8 +50,8 @@ export async function buildGasesPdf(v: GasesDeclaration) {
     { t: ' con DNI nº ' },
     { t: v.signerDni, b: true },
     { t: ' en representación de la empresa ' },
-    { t: COMPANY, b: true },
-    { t: `, ${ADDRESS}, por la presente,` },
+    { t: v.company.name, b: true },
+    { t: `, ${v.company.address}, por la presente,` },
   ], L, y, width);
 
   y += 8;
@@ -78,7 +76,7 @@ export async function buildGasesPdf(v: GasesDeclaration) {
   doc.text(`En ${v.place} a ${longDate(v.date)}`, L, y);
 
   y += 10;
-  stamp(doc, L, y);
+  stamp(doc, L, y, v.company);
   y += 42;
   font(false);
   doc.setFontSize(11);

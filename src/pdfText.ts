@@ -87,8 +87,10 @@ export async function logoDataUrl(): Promise<string | null> {
 
 const STAMP_BLUE: [number, number, number] = [37, 53, 142];
 
-/** Sello de TÉCNICAS DE CALENTAMIENTO dibujado en el PDF, igual que el de tampón. */
-export function stamp(doc: jsPDF, x: number, y: number, w = 64) {
+export interface StampCompany { name: string; address: string; phone?: string | null }
+
+/** El sello de la empresa dibujado en el PDF, igual que el de tampón. */
+export function stamp(doc: jsPDF, x: number, y: number, company: StampCompany, w = 64) {
   const size = doc.getFontSize();
   const prev = doc.getFont();
   const h = w * 0.42;
@@ -98,12 +100,13 @@ export function stamp(doc: jsPDF, x: number, y: number, w = 64) {
   doc.setLineWidth(0.3).line(x + 1.5, y + h + 1.2, x + w - 1.5, y + h + 1.2);
   const cx = x + w / 2;
   doc.setFont('helvetica', 'bold').setFontSize(w * 0.108);
-  doc.text('TÉCNICAS DE CALENTAMIENTO, S.A.', cx, y + h * 0.24, { align: 'center' });
+  doc.text(company.name.toUpperCase(), cx, y + h * 0.24, { align: 'center' });
   doc.setFont('helvetica', 'normal').setFontSize(w * 0.094);
-  doc.text('C/. Sabino Arana, 62 Bis', cx, y + h * 0.41, { align: 'center' });
-  doc.text('48640 BERANGO (VIZCAYA) ESPAÑA', cx, y + h * 0.57, { align: 'center' });
-  doc.text('Teléfono  94 668 21 25', cx, y + h * 0.73, { align: 'center' });
-  doc.text('Fax          94 668 20 86', cx, y + h * 0.89, { align: 'center' });
+  const parts = company.address.split(',').map((t) => t.trim());
+  const street = parts.slice(0, 2).join(', ');
+  const town = parts.slice(2).join(', ').toUpperCase();
+  const lines = [street, `${town} ESPAÑA`.trim(), company.phone ?? ''].filter(Boolean);
+  lines.forEach((line, i) => doc.text(line, cx, y + h * (0.44 + i * 0.18), { align: 'center' }));
   doc.setTextColor(0, 0, 0).setDrawColor(0, 0, 0);
   doc.setFont(prev.fontName, prev.fontStyle).setFontSize(size);
 }

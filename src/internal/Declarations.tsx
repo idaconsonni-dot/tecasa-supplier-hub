@@ -12,12 +12,16 @@ import { shipmentQty } from '../calc';
 import { shipmentRef } from './InternalShipments';
 
 interface Signer { id: string; full_name: string; dni: string; role: string | null }
+interface Company { id: string; name: string; nif: string; address: string; phone?: string | null; is_default: boolean }
 
 /** Declaraciones que acompañan a una importación: plásticos (Ley 7/2022) y gases fluorados (UE 2024/573). */
 export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () => void }) {
   const store = useStore();
   const toast = useToast();
   const [signers, setSigners] = useState<Signer[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companyId, setCompanyId] = useState('');
+  const [newCompany, setNewCompany] = useState<{ name: string; nif: string; address: string } | null>(null);
   const [newSigner, setNewSigner] = useState(false);
   const [cases, setCases] = useState<boolean[]>(CASES.map(() => false));
   const [v, setV] = useState({
@@ -43,6 +47,14 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((p) => ({ ...p, [k]: e.target.value }));
 
   useEffect(() => {
+    supabase.from('declaration_companies').select('id,name,nif,address,phone,is_default').order('is_default', { ascending: false }).then(({ data }) => {
+      const list = (data ?? []) as Company[];
+      setCompanies(list);
+      if (list[0]) {
+        setCompanyId(list[0].id);
+        setV((p) => ({ ...p, importer: list[0].name }));
+      }
+    });
     supabase.from('declaration_signers').select('id,full_name,dni,role').eq('active', true).order('full_name').then(({ data }) => {
       const list = (data ?? []) as Signer[];
       setSigners(list);
@@ -63,6 +75,17 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
     }
   };
 
+  /** La empresa que declara: la elegida, o la nueva que se esté dando de alta. */
+  const company = newCompany ?? companies.find((c) => c.id === companyId) ?? { name: v.importer, nif: '', address: '' };
+
+  const pickCompany = async (id: string) => {
+    if (id === 'new') return setNewCompany({ name: '', nif: '', address: '' });
+    setNewCompany(null);
+    setCompanyId(id);
+    const found = companies.find((c) => c.id === id);
+    if (found) setV((p) => ({ ...p, importer: found.name }));
+  };
+
   /** Comprueba lo común a las dos declaraciones y guarda al firmante nuevo. */
   const prepare = async () => {
     if (!v.signerName.trim() || !v.signerDni.trim()) {
@@ -72,6 +95,20 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
     if (!v.invoiceNumber.trim()) {
       toast('Falta el número de factura comercial.', 'error');
       return false;
+    }
+    if (!company.name.trim() || !company.nif.trim() || !company.address.trim()) {
+      toast('Faltan los datos de la empresa que declara (nombre, NIF y dirección).', 'error');
+      return false;
+    }
+    if (newCompany) {
+      const { data } = await supabase.from('declaration_companies').insert({ name: newCompany.name.trim(), nif: newCompany.nif.trim(), address: newCompany.address.trim() }).select('id,name,nif,address,phone,is_default').single();
+      if (data) {
+        const saved = data as Company;
+        setCompanies((p) => [...p, saved]);
+        setCompanyId(saved.id);
+        setNewCompany(null);
+        setV((p) => ({ ...p, importer: saved.name }));
+      }
     }
     if (newSigner) {
       const { data } = await supabase.from('declaration_signers').insert({ full_name: v.signerName.trim(), dni: v.signerDni.trim().toUpperCase(), role: v.signerRole.trim() || null }).select('id,full_name,dni,role').single();
@@ -95,6 +132,7 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
       });
     }
     await downloadPlasticsPdf({
+      company,
       reference: v.reference.trim(),
       signerName: v.signerName.trim(),
       signerDni: v.signerDni.trim().toUpperCase(),
@@ -114,6 +152,7 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
     if (!(await prepare())) return;
     if (s && v.invoiceDate && v.invoiceDate !== s.invoice_date) await store.updateShipment(s.id, { invoice_date: v.invoiceDate });
     await downloadGasesPdf({
+      company,
       signerName: v.signerName.trim(),
       signerDni: v.signerDni.trim().toUpperCase(),
       invoiceNumber: v.invoiceNumber.trim(),
@@ -128,6 +167,7 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
     if (!v.signerName.trim()) return toast('Falta quién firma la declaración.', 'error');
     if (!v.nc.trim()) return toast('Falta la naturaleza de la mercancía (código NC y descripción).', 'error');
     await downloadMapaPdf({
+      company,
       importer: v.importer.trim(),
       customs: v.customs.trim(),
       nc: v.nc.trim(),
@@ -146,7 +186,26 @@ export function Declarations({ s, onClose }: { s: Shipment | null; onClose: () =
   return (
     <Modal title="Declaraciones para aduana" eyebrow={s ? `ENVÍO ${s.invoice_number ?? ''}` : 'IMPORTACIÓN'} onClose={onClose} wide>
       <div className="stack">
+        {!s && <p className="muted small">Para una importación que no está en la app: rellena la factura y el proveedor y listo. Vale para cualquier proveedor.</p>}
         <div className="grid-2">
+          <Field label="Empresa que declara" hint="Sale en los tres documentos y en el sello">
+            {newCompany ? (
+              <input value={newCompany.name} autoFocus placeholder="COMERCIAL TECASA, S.L." onChange={(e) => setNewCompany({ ...newCompany, name: e.target.value })} />
+            ) : (
+              <select value={companyId} onChange={(e) => pickCompany(e.target.value)}>
+                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                <option value="new">Otra empresa…</option>
+              </select>
+            )}
+          </Field>
+          {newCompany ? (
+            <Field label="NIF"><input value={newCompany.nif} placeholder="ESB48xxxxxx" onChange={(e) => setNewCompany({ ...newCompany, nif: e.target.value })} /></Field>
+          ) : (
+            <Field label="NIF"><input value={company.nif} disabled /></Field>
+          )}
+          {newCompany && (
+            <Field label="Dirección"><input value={newCompany.address} placeholder="Calle, nº, CP Población (Provincia)" onChange={(e) => setNewCompany({ ...newCompany, address: e.target.value })} /></Field>
+          )}
           <Field label="Factura comercial nº"><input value={v.invoiceNumber} onChange={set('invoiceNumber')} /></Field>
           <Field label="Fecha de la factura"><input type="date" value={v.invoiceDate} onChange={set('invoiceDate')} /></Field>
           <Field label="Proveedor / exportador"><input value={v.supplierName} onChange={set('supplierName')} placeholder="Nombre del proveedor en la factura" /></Field>

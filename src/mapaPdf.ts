@@ -4,6 +4,7 @@ import { makeFlow, stamp } from './pdfText';
  *  Documento para la aduana, dos páginas, según el modelo oficial. */
 
 export interface MapaDeclaration {
+  company: { name: string; nif: string; address: string; phone?: string | null };
   importer: string;
   customs: string;
   nc: string;
@@ -162,7 +163,7 @@ export async function buildMapaPdf(v: MapaDeclaration) {
   y += 10;
   centered(`${v.signerName.toUpperCase()}${v.signerRole ? `, ${v.signerRole.toUpperCase()}` : ''}`, y, 12, false);
   y += 6;
-  stamp(doc, W / 2 - 32, y);
+  stamp(doc, W / 2 - 32, y, v.company);
   y += 38;
 
   y = flow([{ t: 'NOTA:', b: true }, { t: ` ${NOTE}` }], L, y, width);
