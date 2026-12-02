@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Field } from '../App';
 import { lineStates } from '../calc';
+import { OLD_MONTHS, isOldOrder } from './Orders';
 import { useStore } from '../store';
 import type { Plan, PoLine } from '../types';
 import { ActionButton, FileSlot, Modal, useToast } from '../ui';
@@ -17,9 +18,11 @@ export function ShipmentPicker({ onClose, onDone }: { onClose: () => void; onDon
       .filter((plan) => !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'))
       .map((plan) => ({ key: plan.id, plan, line: state.line, quantity: plan.planned_quantity })))
     .sort((a, b) => a.plan.planned_ready_date.localeCompare(b.plan.planned_ready_date));
-  // Articles with no ready date: they can ship too, the shipping date becomes their date
+  // Articles with no ready date: they can ship too, the shipping date becomes their date.
+  // Los pedidos viejos quedan fuera: TECASA todavía está comprobando si esa mercancía ya llegó.
+  const oldLines = states.filter((state) => state.remaining > 0 && isOldOrder(state.line.order_date)).length;
   const undated = states
-    .filter((state) => state.remaining > 0)
+    .filter((state) => state.remaining > 0 && !isOldOrder(state.line.order_date))
     .map((state) => ({ key: lineKey(state.line.doc_entry, state.line.line_num), line: state.line, quantity: state.remaining }))
     .sort((a, b) => String(a.line.due_date).localeCompare(String(b.line.due_date)));
 
@@ -67,6 +70,9 @@ export function ShipmentPicker({ onClose, onDone }: { onClose: () => void; onDon
           <p className="muted pad">There is nothing left to ship: every open article is already in a shipment.</p>
         ) : (
           <>
+            {oldLines > 0 && (
+              <p className="picker-note quiet">{`${oldLines} ${oldLines === 1 ? 'article is' : 'articles are'} not listed: they belong to orders placed more than ${OLD_MONTHS} months ago and TECASA is still checking them.`}</p>
+            )}
             {proposed.size > 0 && (
               <p className="picker-note">{`${proposed.size} ${proposed.size === 1 ? 'article is' : 'articles are'} past the ready date and marked "Should be ready". Tick whatever is actually leaving the factory.`}</p>
             )}

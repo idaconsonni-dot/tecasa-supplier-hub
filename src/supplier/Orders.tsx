@@ -21,17 +21,18 @@ const dueToShip = (state: LineState) => shippable(state).filter((plan) => plan.s
 const isSent = (state: LineState) =>
   state.remaining === 0 && state.batches.length > 0 && state.batches.every((plan) => plan.status !== 'planned' && plan.status !== 'ready');
 /** Orders placed long ago: TECASA is still checking whether they were already received. */
-const OLD_MONTHS = 3;
+export const OLD_MONTHS = 3;
 const oldCutoff = () => { const d = new Date(); d.setMonth(d.getMonth() - OLD_MONTHS); return d.toISOString().slice(0, 10); };
-const isOld = (g: { lines: LineState[] }) => { const d = g.lines[0]?.line.order_date; return Boolean(d && d < oldCutoff()); };
+export const isOldOrder = (orderDate: string | null | undefined) => Boolean(orderDate && orderDate < oldCutoff());
+const isOld = (g: { lines: LineState[] }) => isOldOrder(g.lines[0]?.line.order_date);
 
 export function Orders() {
   const store = useStore();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
-  const [filter, setFilter] = useState<'todo' | 'all'>(() => {
+  const [filter, setFilter] = useState<'pending' | 'done'>(() => {
     const wanted = sessionStorage.getItem('orders-view');
     sessionStorage.removeItem('orders-view');
-    return wanted === 'all' ? 'all' : 'todo';
+    return wanted === 'done' ? 'done' : 'pending';
   });
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState<number | null>(null);
@@ -43,7 +44,9 @@ export function Orders() {
   const readyCount = (g: { lines: LineState[] }) => g.lines.reduce((n, state) => n + dueToShip(state).length, 0);
   const makingCount = (g: { lines: LineState[] }) => g.lines.reduce((n, state) => n + (shippable(state).length - dueToShip(state).length), 0);
 
-  const grouped = groupByPo(shown).filter((g) => filter === 'all' || (!isOld(g) && (needsDate(g) > 0 || readyCount(g) > 0)));
+  /** Finalizado: todos sus artículos tienen fecha y han salido en un envío. */
+  const finished = (g: { lines: LineState[] }) => g.lines.length > 0 && g.lines.every(isSent);
+  const grouped = groupByPo(shown).filter((g) => (filter === 'done') === finished(g));
   const groupSort = useSort(grouped, {
     due: (g) => g.first,
     orderDate: (g) => g.lines[0]?.line.order_date,
@@ -55,9 +58,9 @@ export function Orders() {
 
   const readyToShip = states.flatMap(dueToShip).filter((plan) => !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'));
 
-  const todoOrders = groupByPo(states).filter((g) => !isOld(g) && (needsDate(g) > 0 || readyCount(g) > 0)).length;
-  const allOrders = groupByPo(states).length;
-  const oldHidden = groupByPo(states).filter((g) => isOld(g) && (needsDate(g) > 0 || readyCount(g) > 0)).length;
+  const allGroups = groupByPo(states);
+  const doneOrders = allGroups.filter((g) => g.lines.length > 0 && g.lines.every(isSent)).length;
+  const pendingOrders = allGroups.length - doneOrders;
 
   return (
     <div className="production-page">
@@ -69,8 +72,8 @@ export function Orders() {
 
       <div className="production-toolbar">
         <div className="seg production-tabs">
-          <button className={filter === 'todo' ? 'active' : ''} onClick={() => setFilter('todo')}>Orders to work on <b>{todoOrders}</b></button>
-          <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>All orders <b>{allOrders}</b></button>
+          <button className={filter === 'pending' ? 'active' : ''} onClick={() => setFilter('pending')}>Open orders <b>{pendingOrders}</b></button>
+          <button className={filter === 'done' ? 'active' : ''} onClick={() => setFilter('done')}>Finished <b>{doneOrders}</b></button>
         </div>
         <div className="row-actions">
           {!store.readOnly && (
@@ -78,17 +81,14 @@ export function Orders() {
               {readyToShip.length > 0 ? `Create shipment · ${readyToShip.length} ready →` : '+ New shipment'}
             </button>
           )}
-          <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['orderDate', 'Order date'], ['due', 'TECASA requested date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />
           <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
+          <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['orderDate', 'Order date'], ['due', 'TECASA requested date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />
         </div>
       </div>
 
-      <p className="flow-hint">
-        {'Open an order and you see everything about it. For each article: first give it a ready date, then tick it when the goods leave the factory.'}
-      </p>
 
       {groups.length === 0 ? (
-        <div className="production-empty"><span>✓</span><b>{query ? 'Nothing found.' : 'Nothing to do. Every article has a date and nothing is waiting to ship.'}</b></div>
+        <div className="production-empty"><span>✓</span><b>{query ? 'Nothing found.' : filter === 'done' ? 'No finished orders yet.' : 'No open orders. Everything has shipped.'}</b></div>
       ) : (
         <div className="order-card-list">
           {groups.map((group, index) => {
@@ -159,9 +159,6 @@ export function Orders() {
         </div>
       )}
 
-      {filter === 'todo' && oldHidden > 0 && (
-        <p className="old-order-hint">{`${oldHidden} older ${oldHidden === 1 ? 'order' : 'orders'} (placed more than ${OLD_MONTHS} months ago) are not shown here. TECASA is checking whether they were already received.`} <button className="mini-link" onClick={() => setFilter('all')}>Show all orders</button></p>
-      )}
 
       {shipOpen && <ShipmentPicker onClose={() => setShipOpen(false)} onDone={() => { setShipOpen(false); window.location.hash = '/shipments'; }} />}
     </div>
