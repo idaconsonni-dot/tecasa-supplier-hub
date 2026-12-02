@@ -97,11 +97,12 @@ export function Chips<T extends string>({ value, onChange, options }: { value: T
 }
 
 /** Async button: disables itself while the action runs. */
-export function ActionButton({ onClick, children, className = 'btn', busyText, disabled, type = 'button' }: { onClick?: () => Promise<unknown> | void; children: ReactNode; className?: string; busyText?: string; disabled?: boolean; type?: 'button' | 'submit' }) {
+export function ActionButton({ onClick, children, className = 'btn', busyText, disabled, type = 'button', title }: { onClick?: () => Promise<unknown> | void; children: ReactNode; className?: string; busyText?: string; disabled?: boolean; type?: 'button' | 'submit'; title?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <button
       type={type}
+      title={title}
       className={className}
       disabled={disabled || busy}
       onClick={async () => {

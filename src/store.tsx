@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOCS_BUCKET, JIULONG_SAP_CODE, supabase } from './supabase';
-import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed } from './types';
+import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed, Dismissal } from './types';
 import { demoData } from './demo';
 
 export interface Data {
@@ -9,6 +9,7 @@ export interface Data {
   sales: SalesLine[];
   needs: Need[];
   otherNeeds: OtherNeed[];
+  dismissals: Dismissal[];
   plans: Plan[];
   planChanges: PlanChange[];
   dateRequests: PlanDateRequest[];
@@ -19,7 +20,7 @@ export interface Data {
   orderDocuments: PoDocument[];
 }
 
-const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], otherNeeds: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [] };
+const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], otherNeeds: [], dismissals: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [] };
 
 type Result = { ok: true } | { ok: false; error: string };
 const ok: Result = { ok: true };
@@ -49,6 +50,8 @@ interface Store extends Data {
   cancelShipment: (shipment: Shipment) => Promise<Result>;
   savePrice: (itemCode: string, price: number, currency: 'EUR' | 'USD') => Promise<Result>;
   reviewPrice: (price: Price, decision: 'accepted' | 'rejected') => Promise<Result>;
+  dismissPurchase: (itemCode: string, quantity: number) => Promise<Result>;
+  undismissPurchase: (itemCode: string) => Promise<Result>;
   updateName: (name: string) => Promise<Result>;
   changePassword: (password: string) => Promise<Result>;
 }
@@ -70,7 +73,7 @@ const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
 
 async function loadAll(profile: Profile): Promise<Data> {
   const internal = profile.role === 'internal';
-  const [po, plans, ships, prices, catalog, sales, needs, otherNeeds, confs, poDocs, changes, dateRequests] = await Promise.all([
+  const [po, plans, ships, prices, catalog, sales, needs, otherNeeds, confs, poDocs, changes, dateRequests, dismissals] = await Promise.all([
     internal
       ? supabase.from('sap_purchase_supply').select(PO_FIELDS).order('due_date', { ascending: true }).limit(5000)
       : supabase.from('sap_purchase_supply').select(PO_FIELDS).eq('supplier_code', JIULONG_SAP_CODE).order('due_date', { ascending: true }).limit(2000),
@@ -99,6 +102,9 @@ async function loadAll(profile: Profile): Promise<Data> {
     supabase.from('po_documents').select('id,supplier_id,sap_po_number,file_name,storage_path,created_at'),
     supabase.from('production_plan_changes').select('id,plan_id,supplier_id,sap_po_number,item_code,old_ready_date,new_ready_date,old_quantity,new_quantity,changed_by,changed_by_name,is_delay,changed_at').order('changed_at', { ascending: false }).limit(1000),
     supabase.from('plan_date_requests').select('id,plan_id,supplier_id,old_date,requested_date,status,requested_by,created_at,reviewed_by,reviewed_at,kind,sap_doc_entry,sap_line_num,auto_accepted').order('created_at', { ascending: false }).limit(1000),
+    internal
+      ? supabase.from('purchase_dismissals').select('item_code,dismissed_quantity,note,dismissed_at').limit(2000)
+      : Promise.resolve({ data: [] as Dismissal[] }),
   ]);
   const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'unit_price', 'doc_entry', 'line_num']);
   return {
@@ -119,6 +125,7 @@ async function loadAll(profile: Profile): Promise<Data> {
     orderDocuments: (poDocs.data as PoDocument[] | null) ?? [],
     needs: num<Need>(needs.data as Need[] | null, ['sales_demand', 'on_hand', 'all_open_po', 'suggested_purchase_quantity']),
     otherNeeds: num<OtherNeed>(otherNeeds.data as OtherNeed[] | null, ['sales_demand', 'on_hand', 'all_open_po', 'suggested_purchase_quantity']),
+    dismissals: num<Dismissal>(dismissals.data as Dismissal[] | null, ['dismissed_quantity']),
   };
 }
 
@@ -419,6 +426,25 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
+    const dismissPurchase: Store['dismissPurchase'] = async (itemCode, quantity) => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = await supabase.from('purchase_dismissals')
+        .upsert({ item_code: itemCode, dismissed_quantity: quantity, dismissed_by: profileRef.current.user_id }, { onConflict: 'item_code' });
+      if (error) return fail('No se pudo quitar la referencia.');
+      await reload();
+      return ok;
+    };
+
+    const undismissPurchase: Store['undismissPurchase'] = async (itemCode) => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = await supabase.from('purchase_dismissals').delete().eq('item_code', itemCode);
+      if (error) return fail('No se pudo recuperar la referencia.');
+      await reload();
+      return ok;
+    };
+
     const updateName: Store['updateName'] = async (name) => {
       if (demo) return fail('Changes are disabled in the demo.');
       const { error } = await supabase.from('profiles').update({ full_name: name }).eq('user_id', userId);
@@ -433,7 +459,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, dismissPurchase, undismissPurchase, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 

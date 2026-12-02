@@ -2,15 +2,47 @@ import { useMemo, useState } from 'react';
 import { FACTORY_DAYS, LEAD_DAYS, TRANSIT_DAYS, weeklyNeeds } from '../calc';
 import { useStore } from '../store';
 import { PriceEdit } from './PriceReview';
-import { Badge, Chips, Empty, useToast } from '../ui';
+import { ActionButton, Badge, Chips, Empty, useToast } from '../ui';
 import { addDays, fmt, fmtDate, plural, today } from '../utils';
 import { useSort } from '../sort';
+
+/** Una referencia quitada vuelve a aparecer solo si hay que pedir más que cuando se quitó. */
+export function useDismissed() {
+  const store = useStore();
+  const by = useMemo(() => new Map(store.dismissals.map((d) => [d.item_code, d.dismissed_quantity])), [store.dismissals]);
+  return {
+    hidden: (code: string, need: number) => by.has(code) && need <= (by.get(code) ?? 0),
+    quantity: (code: string) => by.get(code),
+  };
+}
+
+/** Botón de quitar / recuperar una referencia de Compras. */
+export function DismissButton({ code, need, dismissed }: { code: string; need: number; dismissed?: number }) {
+  const store = useStore();
+  const toast = useToast();
+  if (dismissed !== undefined)
+    return (
+      <ActionButton className="mini-link quiet" busyText="…" onClick={async () => {
+        const r = await store.undismissPurchase(code);
+        toast(r.ok ? `${code} vuelve a la lista.` : r.error, r.ok ? 'ok' : 'error');
+      }}>↩ Recuperar</ActionButton>
+    );
+  return (
+    <ActionButton className="mini-link quiet" busyText="…" title="No pedirla. Volverá a salir si hace falta pedir más" onClick={async () => {
+      const r = await store.dismissPurchase(code, need);
+      toast(r.ok ? `${code} quitada. Volverá si hay que pedir más de ${fmt(need)} uds.` : r.error, r.ok ? 'ok' : 'error');
+    }}>✕ Quitar</ActionButton>
+  );
+}
 
 export function PurchasePlan() {
   const store = useStore();
   const toast = useToast();
+  const dismissed = useDismissed();
   const needs = useMemo(() => weeklyNeeds(store), [store]);
-  const toBuy = needs.filter((x) => x.suggested > 0);
+  const all = needs.filter((x) => x.suggested > 0);
+  const toBuy = all.filter((x) => !dismissed.hidden(x.code, x.suggested));
+  const hiddenRows = all.filter((x) => dismissed.hidden(x.code, x.suggested));
   const delays = needs.filter((x) => x.suggested === 0 && x.latePos.length);
   const other = store.otherNeeds;
   const [tab, setTab] = useState<'new' | 'late' | 'other'>('new');
@@ -42,7 +74,7 @@ export function PurchasePlan() {
   return (
     <div className="stack">
       <div className="sheet-bar">
-        <Chips value={tab} onChange={setTab} options={[['new', 'Pedido nuevo', toBuy.length], ['late', 'Ya pedido, llega tarde', delays.length], ['other', 'Otras referencias con necesidad', other.length]]} />
+        <Chips value={tab} onChange={setTab} options={[['new', 'Pedido nuevo', toBuy.length], ['late', 'Ya pedido, llega tarde', delays.length], ['other', 'Otras referencias con necesidad', other.filter((x) => !dismissed.hidden(x.item_code, x.suggested_purchase_quantity)).length]]} />
       </div>
 
       {tab === 'other' ? <OtherNeeds /> : tab === 'new' ? (
@@ -71,7 +103,7 @@ export function PurchasePlan() {
                 <thead>
                   <tr>
                     <th><input type="checkbox" checked={chosen.length === toBuy.length} onChange={(e) => setSel(Object.fromEntries(toBuy.map((x) => [x.code, e.target.checked])))} /></th>
-                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th className="num">{by('demand', 'Demanda')}</th><th className="num">{by('stock', 'Stock')}</th><th className="num">{by('po', 'Ya pedido')}</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>{by('need', 'Lo necesitan')}</th><th>{by('order', 'Pedir antes de')}</th>
+                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th className="num">{by('demand', 'Demanda')}</th><th className="num">{by('stock', 'Stock')}</th><th className="num">{by('po', 'Ya pedido')}</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>{by('need', 'Lo necesitan')}</th><th>{by('order', 'Pedir antes de')}</th><th />
                   </tr>
                 </thead>
                 <tbody>
@@ -100,12 +132,30 @@ export function PurchasePlan() {
                           if (x.orderBy <= addDays(today(), 30)) return <Badge tone="warn">Este mes · {fmtDate(x.orderBy, 'es-ES')}</Badge>;
                           return <Badge tone="info">{fmtDate(x.orderBy, 'es-ES')}</Badge>;
                         })()}</td>
+                        <td className="c-act"><DismissButton code={x.code} need={x.suggested} /></td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
+          )}
+          {hiddenRows.length > 0 && (
+            <details className="hidden-rows">
+              <summary>{plural(hiddenRows.length, 'referencia')} quitada{hiddenRows.length === 1 ? '' : 's'} de la lista</summary>
+              <table className="table">
+                <tbody>
+                  {hiddenRows.map((x) => (
+                    <tr key={x.code}>
+                      <td><b>{x.code}</b><small className="block muted truncate">{x.description}</small></td>
+                      <td className="num">{fmt(x.suggested)} uds</td>
+                      <td className="muted"><small>Vuelve si hace falta pedir más de {fmt(dismissed.quantity(x.code) ?? 0)}</small></td>
+                      <td className="c-act"><DismissButton code={x.code} need={x.suggested} dismissed={dismissed.quantity(x.code)} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
           )}
         </section>
       ) : (
@@ -149,7 +199,9 @@ export function PurchasePlan() {
  *  otherwise never see them. Jiulong never sees this section. */
 function OtherNeeds() {
   const store = useStore();
-  const rows = store.otherNeeds;
+  const dismissed = useDismissed();
+  const rows = store.otherNeeds.filter((x) => !dismissed.hidden(x.item_code, x.suggested_purchase_quantity));
+  const hiddenRows = store.otherNeeds.filter((x) => dismissed.hidden(x.item_code, x.suggested_purchase_quantity));
   const { sorted, by } = useSort(rows, {
     ref: (x) => x.item_code,
     cust: (x) => x.customers,
@@ -180,7 +232,7 @@ function OtherNeeds() {
                 <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th>
                 <th className="num">{by('demand', 'Demanda')}</th><th className="num">{by('stock', 'Stock')}</th>
                 <th className="num">{by('po', 'Ya pedido')}</th><th className="num">{by('buy', 'Falta')}</th>
-                <th>{by('need', 'Necesidad')}</th><th>Proveedores en SAP</th>
+                <th>{by('need', 'Necesidad')}</th><th>Pedidos abiertos en SAP</th><th />
               </tr>
             </thead>
             <tbody>
@@ -193,12 +245,30 @@ function OtherNeeds() {
                   <td className="num">{x.all_open_po ? fmt(x.all_open_po) : '—'}</td>
                   <td className="num"><b>{fmt(x.suggested_purchase_quantity)}</b></td>
                   <td><Badge tone={x.first_required_date && x.first_required_date < new Date().toISOString().slice(0, 10) ? 'bad' : 'warn'}>{fmtDate(x.first_required_date, 'es-ES')}</Badge></td>
-                  <td><small className="muted">{x.suppliers ?? 'Nunca pedida'}</small></td>
+                  <td><small className="muted">{x.suppliers ?? 'Sin pedido abierto'}</small></td>
+                  <td className="c-act"><DismissButton code={x.item_code} need={x.suggested_purchase_quantity} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {hiddenRows.length > 0 && (
+        <details className="hidden-rows">
+          <summary>{plural(hiddenRows.length, 'referencia')} quitada{hiddenRows.length === 1 ? '' : 's'} de la lista</summary>
+          <table className="table">
+            <tbody>
+              {hiddenRows.map((x) => (
+                <tr key={x.item_code}>
+                  <td><b>{x.item_code}</b><small className="block muted truncate">{x.description}</small></td>
+                  <td className="num">{fmt(x.suggested_purchase_quantity)} uds</td>
+                  <td className="muted"><small>Vuelve si hace falta pedir más de {fmt(dismissed.quantity(x.item_code) ?? 0)}</small></td>
+                  <td className="c-act"><DismissButton code={x.item_code} need={x.suggested_purchase_quantity} dismissed={dismissed.quantity(x.item_code)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
       )}
     </section>
   );

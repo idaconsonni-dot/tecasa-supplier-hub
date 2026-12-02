@@ -18,8 +18,11 @@ export const internalRoutes: RouteDef[] = [
 
 function counts(d: Data) {
   const states = lineStates(d.poLines, d.plans);
+  const off = new Map(d.dismissals.map((x) => [x.item_code, x.dismissed_quantity]));
+  const kept = (code: string, need: number) => !off.has(code) || need > (off.get(code) ?? 0);
   return {
-    toBuy: weeklyNeeds(d).filter((x) => x.suggested > 0).length,
+    toBuy: weeklyNeeds(d).filter((x) => x.suggested > 0 && kept(x.code, x.suggested)).length,
+    otherNeeds: d.otherNeeds.filter((x) => kept(x.item_code, x.suggested_purchase_quantity)).length,
     shortages: coverageRows(d).filter((x) => x.shortage > 0).length,
     lateOrders: groupByPo(states).filter((g) => g.late || g.pastDue).length,
     dateRequests: d.dateRequests.filter((request) => request.status === 'pending').length,
@@ -32,7 +35,7 @@ function counts(d: Data) {
 
 export function navCountsInternal(d: Data): Record<string, number> {
   const c = counts(d);
-  return { compra: c.toBuy + d.otherNeeds.length, pedidos: c.recentDelays + c.dateRequests, envios: c.shipAttention, precios: c.prices };
+  return { compra: c.toBuy + c.otherNeeds, pedidos: c.recentDelays + c.dateRequests, envios: c.shipAttention, precios: c.prices };
 }
 
 export function InternalApp({ route, go }: { route: string; go: (r: string) => void }) {
@@ -92,7 +95,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
     if (departed && !hasDoc(s, 'bill_of_lading')) todos.push({ key: 'sb' + s.id, tone: 'warn', title: `${name} · falta el BL`, text: 'Ya debería haber salido: sube el BL.', go: 'envios' });
   });
   if (c.toBuy) todos.push({ key: 'buy', tone: 'info', title: `Comprar · ${plural(c.toBuy, 'referencia')}`, text: 'Hay demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
-  if (store.otherNeeds.length) todos.push({ key: 'other', tone: 'info', title: `Otras referencias con necesidad · ${plural(store.otherNeeds.length, 'referencia')}`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
+  if (c.otherNeeds) todos.push({ key: 'other', tone: 'info', title: `Otras referencias con necesidad · ${plural(c.otherNeeds, 'referencia')}`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
 
   const arriving = open.filter((s) => s.estimated_arrival_date && s.estimated_arrival_date <= in7)
     .sort((a, b) => String(a.estimated_arrival_date).localeCompare(String(b.estimated_arrival_date)));

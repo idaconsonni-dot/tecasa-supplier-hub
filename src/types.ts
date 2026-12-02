@@ -180,6 +180,14 @@ export interface OtherNeed {
   suggested_purchase_quantity: number;
 }
 
+/** Referencia que TECASA ha quitado de Compras. Vuelve a salir si hay que pedir más de lo quitado. */
+export interface Dismissal {
+  item_code: string;
+  dismissed_quantity: number;
+  note: string | null;
+  dismissed_at: string;
+}
+
 export interface PoDocument {
   id: string;
   supplier_id: string;
