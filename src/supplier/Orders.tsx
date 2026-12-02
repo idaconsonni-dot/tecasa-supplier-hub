@@ -122,7 +122,7 @@ export function Orders() {
                           {open_.length > 0 && (
                             <>
                               <div className="ar-head">
-                                <span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span>{'Your ready date'}</span><span />
+                                <span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span>{'Your ready date'}</span>
                               </div>
                               {open_.map((state) => (
                                 <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />
@@ -201,6 +201,8 @@ function ArticleRow({ state }: { state: LineState }) {
   const [splitting, setSplitting] = useState(false);
   const [quantity, setQuantity] = useState(String(state.remaining));
   const done = state.remaining === 0;
+  /** Una sola tanda que cubre todo el artículo: cabe en la columna, no hace falta línea aparte. */
+  const one = done && state.batches.length === 1;
   const lastRejected = store.dateRequests
     .filter((request) => request.kind === 'initial' && request.status === 'rejected' && request.sap_doc_entry === state.line.doc_entry && request.sap_line_num === state.line.line_num)
     .sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''))[0];
@@ -235,45 +237,41 @@ function ArticleRow({ state }: { state: LineState }) {
         <div><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></div>
         <PriceCell line={state.line} />
         {done ? (
-          <div className="ar-done">{state.batches.length ? '' : `✓ Date given for all ${fmt(state.line.open_quantity)} units`}</div>
+          one
+            ? <BatchLine state={state} plan={state.batches[0]} inline />
+            : <div className="ar-done">{state.batches.length ? '' : `✓ Date given for all ${fmt(state.line.open_quantity)} units`}</div>
         ) : (
-          <>
-            <div className="ar-date">
-              {other ? (
-                <>
+          <div className="ar-ready">
+            {other ? (
+              <>
+                <div className="ar-date">
                   <input className="pl-date changed" type="date" value={date} autoFocus onChange={(e) => setDate(e.target.value)} aria-label="Ready date" />
-                  {splitting
-                    ? <input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity for this date" />
-                    : state.remaining > 1 && !store.readOnly && <button className="mini-link quiet" title="Give a date to only part of this quantity" onClick={() => setSplitting(true)}>Only part of this quantity</button>}
-                </>
-              ) : (
-                // la fecha pedida ya está en su columna; aquí solo hace falta cuando no hay ninguna
-                !state.line.due_date && <span className="ar-asked">No date asked for</span>
-              )}
-            </div>
-            <div className="ar-choice">
-              {other ? (
-                <>
+                  {splitting && <input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity for this date" />}
+                </div>
+                <div className="ar-choice">
                   <ActionButton className={'btn sm ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
                     {needsApproval(state.line.due_date, date) ? 'Propose date' : date && date < today() ? 'It was ready' : 'Confirm'}
                   </ActionButton>
                   <button className="mini-link quiet" onClick={() => { setOther(false); setDate(''); setSplitting(false); }}>Cancel</button>
-                </>
-              ) : (
-                <>
-                  {state.line.due_date && !overdue && (
-                    <ActionButton className="btn sm" busyText="…" disabled={store.readOnly} onClick={() => { setDate(state.line.due_date!); return saveOn(state.line.due_date!); }}>
-                      {`Yes, ${fmtDate(state.line.due_date)}`}
-                    </ActionButton>
-                  )}
-                  <button className="mini-link" disabled={store.readOnly} onClick={() => setOther(true)}>Another date</button>
-                </>
-              )}
-            </div>
-          </>
+                </div>
+                {!splitting && state.remaining > 1 && !store.readOnly && (
+                  <button className="mini-link quiet" onClick={() => setSplitting(true)}>Only part of this quantity</button>
+                )}
+              </>
+            ) : (
+              <div className="ar-choice">
+                {state.line.due_date && !overdue && (
+                  <ActionButton className="btn sm" busyText="…" disabled={store.readOnly} onClick={() => { setDate(state.line.due_date!); return saveOn(state.line.due_date!); }}>
+                    {`Yes, ${fmtDate(state.line.due_date)}`}
+                  </ActionButton>
+                )}
+                <button className="mini-link" disabled={store.readOnly} onClick={() => setOther(true)}>Another date</button>
+              </div>
+            )}
+          </div>
         )}
       </div>
-      {state.batches.map((plan) => (
+      {!one && state.batches.map((plan) => (
         <BatchLine key={plan.id} state={state} plan={plan} />
       ))}
     </div>
@@ -281,7 +279,7 @@ function ArticleRow({ state }: { state: LineState }) {
 }
 
 /** A confirmed batch: tick it when the goods leave the factory. */
-function BatchLine({ state, plan }: { state: LineState; plan: Plan }) {
+function BatchLine({ state, plan, inline = false }: { state: LineState; plan: Plan; inline?: boolean }) {
   const store = useStore();
   const toast = useToast();
   const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
@@ -311,6 +309,23 @@ function BatchLine({ state, plan }: { state: LineState; plan: Plan }) {
     : inShipment ? <span className="badge info">In a shipment</span>
     : late ? <span className="badge bad">Date passed</span>
     : <span className="badge ok">{days === 0 ? 'Ready today' : `Ready in ${days} ${days === 1 ? 'day' : 'days'}`}</span>;
+
+  if (inline)
+    return (
+      <div className="ar-ready">
+        <span className="ar-ready-date">
+          <b className={late && !inShipment ? 'st-bad' : ''}>{fmtDate(plan.planned_ready_date)}</b>
+          {changes.length > 0 && <span className="pl-hist" title={changes.map((c) => `${fmtDate(c.old_ready_date)} → ${fmtDate(c.new_ready_date)} (${c.changed_by_name || 'System'})`).join('\n')}>↻{changes.length}</span>}
+        </span>
+        {status}
+        {canEdit && (
+          <span className="ar-choice">
+            <button className={'mini-link' + (late ? ' strong' : '')} onClick={changeDate}>{late ? 'Not ready? New date' : 'Change date'}</button>
+            <button className="mini-link quiet" onClick={remove}>Remove</button>
+          </span>
+        )}
+      </div>
+    );
 
   return (
     <div className={'ar-batch ' + (inShipment ? 'shipped' : '') + (late && !inShipment ? ' late' : '')}>
