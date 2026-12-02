@@ -877,3 +877,10 @@ label.ar-batch:hover { border-color: var(--brand); }
 .focus-bar b { color: #1d2939; }
 .focus-bar span { color: var(--muted, #6b7682); }
 .focus-bar .mini-link { margin-left: auto; }
+
+/* Compras: filas de una línea */
+.clientes { max-width: 220px; }
+.clientes small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table td .stack-xs, .price-read { white-space: nowrap; }
+.price-read { display: inline-flex; align-items: baseline; gap: 8px; justify-content: flex-end; }
+.price-read .mini-link { font-size: 12px; }

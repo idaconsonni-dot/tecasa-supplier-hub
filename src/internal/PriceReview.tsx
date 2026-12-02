@@ -77,12 +77,21 @@ export function PriceReview() {
   );
 }
 
-export function PriceEdit({ itemCode, current, currency }: { itemCode: string; current: number | null; currency: 'EUR' | 'USD' }) {
+export function PriceEdit({ itemCode, current, currency, compact = false }: { itemCode: string; current: number | null; currency: 'EUR' | 'USD'; compact?: boolean }) {
   const store = useStore();
   const toast = useToast();
   const [v, setV] = useState(current === null ? '' : String(current));
   const [cur, setCur] = useState<'EUR' | 'USD'>(currency);
+  const [editing, setEditing] = useState(!compact);
   const dirty = v !== (current === null ? '' : String(current)) || cur !== currency;
+  // En tablas largas el precio se lee; la casilla aparece solo al pulsar
+  if (!editing)
+    return (
+      <span className="price-read">
+        {current === null ? <b className="muted">—</b> : <b>{current} {currency}</b>}
+        <button className="mini-link" onClick={() => setEditing(true)}>{current === null ? 'Poner' : 'Cambiar'}</button>
+      </span>
+    );
   return (
     <div className="price-edit" style={{ justifyContent: 'flex-end' }}>
       <input type="number" min={0} step="0.0001" value={v} onChange={(e) => setV(e.target.value)} placeholder="—" />

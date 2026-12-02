@@ -113,16 +113,16 @@ export function PurchasePlan() {
                       <tr key={x.code} className={isOn(x.code) ? '' : 'dim'}>
                         <td><input type="checkbox" checked={isOn(x.code)} onChange={(e) => setSel({ ...sel, [x.code]: e.target.checked })} /></td>
                         <td><b>{x.code}</b><small className="block muted truncate">{x.description}</small></td>
-                        <td><small>{x.orders} ped. · {x.customers.slice(0, 2).join(', ')}{x.customers.length > 2 ? '…' : ''}</small></td>
+                        <td className="clientes" title={x.customers.join(', ')}><small>{x.orders} ped. · {x.customers.join(', ')}</small></td>
                         <td className="num">{fmt(x.demand)}</td>
                         <td className="num">{fmt(x.fromStock)}</td>
                         <td className="num">{x.openPo ? fmt(x.openPo) : '—'}</td>
                         <td className="num"><input className="qty" type="number" min={0} value={q(x.code, x.suggested)} onChange={(e) => setQty({ ...qty, [x.code]: e.target.value })} /></td>
                         <td className="num">
                           {p?.change_status === 'pending' ? (
-                            <span className="stack-xs" style={{ justifyItems: 'end' }}><b className="st-warn">{p.current_price} {p.currency}</b><a href="#/precios" className="mini-link">propuesto por Jiulong · revisar</a></span>
+                            <span className="stack-xs" style={{ justifyItems: 'end' }}><b className="st-warn">{p.current_price} {p.currency}</b><a href="#/precios" className="mini-link">Jiulong · revisar</a></span>
                           ) : (
-                            <PriceEdit key={`${x.code}-${p?.current_price}-${p?.currency}`} itemCode={x.code} current={p?.current_price ?? null} currency={p?.currency ?? 'EUR'} />
+                            <PriceEdit key={`${x.code}-${p?.current_price}-${p?.currency}`} itemCode={x.code} current={p?.current_price ?? null} currency={p?.currency ?? 'EUR'} compact />
                           )}
                         </td>
                         <td>{fmtDate(x.firstNeed, 'es-ES')}</td>
