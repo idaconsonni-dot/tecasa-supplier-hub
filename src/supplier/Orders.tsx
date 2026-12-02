@@ -239,7 +239,9 @@ function ArticleRow({ state }: { state: LineState }) {
         {done ? (
           one
             ? <BatchLine state={state} plan={state.batches[0]} inline />
-            : <div className="ar-done">{state.batches.length ? '' : `✓ Date given for all ${fmt(state.line.open_quantity)} units`}</div>
+            : state.batches.length > 1
+              ? <div className="ar-ready"><span className="badge info">{`Split into ${state.batches.length} dates`}</span></div>
+              : <div className="ar-done">{`✓ Date given for all ${fmt(state.line.open_quantity)} units`}</div>
         ) : (
           <div className="ar-ready">
             {other ? (
@@ -259,14 +261,17 @@ function ArticleRow({ state }: { state: LineState }) {
                 )}
               </>
             ) : (
-              <div className="ar-choice">
-                {state.line.due_date && !overdue && (
-                  <ActionButton className="btn sm" busyText="…" disabled={store.readOnly} onClick={() => { setDate(state.line.due_date!); return saveOn(state.line.due_date!); }}>
-                    {`Yes, ${fmtDate(state.line.due_date)}`}
-                  </ActionButton>
-                )}
-                <button className="mini-link" disabled={store.readOnly} onClick={() => setOther(true)}>Another date</button>
-              </div>
+              <>
+                <span className="badge warn">No date yet</span>
+                <div className="ar-choice">
+                  {state.line.due_date && !overdue && (
+                    <ActionButton className="btn sm" busyText="…" disabled={store.readOnly} onClick={() => { setDate(state.line.due_date!); return saveOn(state.line.due_date!); }}>
+                      {`Accept ${fmtDate(state.line.due_date)}`}
+                    </ActionButton>
+                  )}
+                  <button className="mini-link" disabled={store.readOnly} onClick={() => setOther(true)}>Another date</button>
+                </div>
+              </>
             )}
           </div>
         )}
