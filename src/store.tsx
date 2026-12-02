@@ -42,7 +42,7 @@ interface Store extends Data {
   reviewPlanDateRequest: (request: PlanDateRequest, decision: 'accepted' | 'rejected') => Promise<Result>;
   setDates: (items: { line: PoLine; date: string; planId?: string; quantity: number }[]) => Promise<{ saved: number; failed: number }>;
   /** `newLines` are articles with no ready date yet: a batch is created for them using the shipping date. */
-  createShipment: (input: { planIds: string[]; newLines?: { line: PoLine; quantity: number }[]; invoiceNumber: string; etd: string; invoice?: File | null; packing?: File | null }) => Promise<Result>;
+  createShipment: (input: { plans: { id: string; quantity: number }[]; newLines?: { line: PoLine; quantity: number }[]; invoiceNumber: string; etd: string; invoice?: File | null; packing?: File | null }) => Promise<Result>;
   uploadDoc: (shipment: Shipment, type: DocType, file: File) => Promise<Result>;
   uploadConfirmation: (poNumber: number, file: File) => Promise<Result>;
   uploadPoDocument: (poNumber: number, file: File) => Promise<Result>;
@@ -324,7 +324,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
-    const createShipment: Store['createShipment'] = async ({ planIds, newLines = [], invoiceNumber, etd, invoice, packing }) => {
+    const createShipment: Store['createShipment'] = async ({ plans, newLines = [], invoiceNumber, etd, invoice, packing }) => {
       const b = blocked();
       if (b) return b;
       if (!p.supplier_id) return fail('This account is not linked to a supplier.');
@@ -350,7 +350,31 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
         .select('id,supplier_id')
         .single();
       if (error || !s) return fail('The shipment could not be created.');
-      const chosen = [...data.plans.filter((x) => planIds.includes(x.id)).map((x) => ({ id: x.id, planned_quantity: x.planned_quantity })), ...extra];
+      // Si solo sale parte de una tanda, se parte en dos: lo que sale y lo que se queda con su misma fecha
+      const split: { id: string; planned_quantity: number }[] = [];
+      for (const want of plans) {
+        const plan = data.plans.find((x) => x.id === want.id);
+        if (!plan) continue;
+        if (want.quantity >= plan.planned_quantity) { split.push({ id: plan.id, planned_quantity: plan.planned_quantity }); continue; }
+        const rest = plan.planned_quantity - want.quantity;
+        const { error: cutErr } = await supabase.from('production_plan_lines').update({ planned_quantity: rest }).eq('id', plan.id);
+        if (cutErr) return fail('The part that is leaving could not be separated.');
+        const { data: part, error: partErr } = await supabase
+          .from('production_plan_lines')
+          .insert({
+            supplier_id: plan.supplier_id, sap_doc_entry: plan.sap_doc_entry, sap_line_num: plan.sap_line_num,
+            sap_po_number: plan.sap_po_number, item_code: plan.item_code, ordered_open_quantity: plan.ordered_open_quantity,
+            planned_quantity: want.quantity, planned_ready_date: plan.planned_ready_date, status: 'selected', created_by: userId,
+          })
+          .select('id,planned_quantity')
+          .single();
+        if (partErr || !part) {
+          await supabase.from('production_plan_lines').update({ planned_quantity: plan.planned_quantity }).eq('id', plan.id);
+          return fail('The part that is leaving could not be separated.');
+        }
+        split.push({ id: part.id as string, planned_quantity: Number(part.planned_quantity) });
+      }
+      const chosen = [...split, ...extra];
       const { error: lineErr } = await supabase.from('shipment_lines').insert(chosen.map((x) => ({ shipment_id: s.id, plan_line_id: x.id, shipped_quantity: x.planned_quantity })));
       if (lineErr) return fail('The shipment was created but its goods could not be linked. Please contact TECASA.');
       await supabase.from('production_plan_lines').update({ status: 'selected' }).in('id', chosen.map((x) => x.id));

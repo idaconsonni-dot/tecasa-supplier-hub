@@ -867,3 +867,7 @@ label.ar-batch:hover { border-color: var(--brand); }
 .production-toolbar .btn { padding: 8px 16px; font-size: 14px; }
 .production-tabs button { padding: 8px 14px; }
 .note-who .note-del { margin-left: auto; }
+
+/* Cantidad editable al elegir la mercancía de un envío */
+.picker-qty { width: 92px; font: inherit; font-weight: 700; text-align: right; padding: 5px 8px; border: 1px solid var(--brand, #2f79a8); border-radius: 7px; background: #fff; }
+.picker-list + .search, .picker-bar + .search { margin-top: 0; }

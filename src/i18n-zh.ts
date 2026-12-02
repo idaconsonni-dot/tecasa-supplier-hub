@@ -336,6 +336,7 @@ export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^(\d+) (?:ARTICLE|ARTICLES) · ([\d,]+) UNITS$/, (m) => `${m[1]} 个物料 · ${m[2]} 件`],
   [/^✓ (\d+) articles? (?:is|are) already in a shipment · nothing to do$/, (m) => `✓ ${m[1]} 个物料已在发货中 · 无需处理`],
   [/^(\d+) being made$/, (m) => `${m[1]} 个在生产中`],
+  [/^of ([\d,]+) units$/, (m) => `/ 共 ${m[1]} 件`],
   [/^Split into (\d+) dates$/, (m) => `分成 ${m[1]} 个日期`],
   [/^TECASA asked for (.+)$/, (m) => `TECASA 要求 ${m[1]}`],
   [/^Accept (\d.+)$/, (m) => `接受 ${m[1]}`],
