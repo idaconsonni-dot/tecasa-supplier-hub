@@ -15,6 +15,8 @@ import { SortSelect, useSort } from '../sort';
 
 /** A confirmed batch that is not in a shipment yet. */
 const shippable = (state: LineState) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready');
+/** Really ready: the date has arrived, or Jiulong ticked it as ready. Anything else is still being made. */
+const dueToShip = (state: LineState) => shippable(state).filter((plan) => plan.status === 'ready' || plan.planned_ready_date <= today());
 /** Nothing left to do on this article: every unit has a date and every batch is already in a shipment. */
 const isSent = (state: LineState) =>
   state.remaining === 0 && state.batches.length > 0 && state.batches.every((plan) => plan.status !== 'planned' && plan.status !== 'ready');
@@ -38,7 +40,8 @@ export function Orders() {
   const shown = states.filter((state) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
   const hasConf = (doc: number) => store.confirmations.some((c) => c.sap_po_number === doc);
   const needsDate = (g: { lines: LineState[] }) => g.lines.filter((state) => state.remaining > 0).length;
-  const readyCount = (g: { lines: LineState[] }) => g.lines.reduce((n, state) => n + shippable(state).length, 0);
+  const readyCount = (g: { lines: LineState[] }) => g.lines.reduce((n, state) => n + dueToShip(state).length, 0);
+  const makingCount = (g: { lines: LineState[] }) => g.lines.reduce((n, state) => n + (shippable(state).length - dueToShip(state).length), 0);
 
   const grouped = groupByPo(shown).filter((g) => filter === 'all' || (!isOld(g) && (needsDate(g) > 0 || readyCount(g) > 0)));
   const groupSort = useSort(grouped, {
@@ -50,7 +53,7 @@ export function Orders() {
   }, { key: 'orderDate', dir: -1 });
   const groups = groupSort.sorted;
 
-  const readyToShip = states.flatMap(shippable).filter((plan) => !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'));
+  const readyToShip = states.flatMap(dueToShip).filter((plan) => !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'));
 
   const todoOrders = groupByPo(states).filter((g) => !isOld(g) && (needsDate(g) > 0 || readyCount(g) > 0)).length;
   const allOrders = groupByPo(states).length;
@@ -70,8 +73,10 @@ export function Orders() {
           <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>All orders <b>{allOrders}</b></button>
         </div>
         <div className="row-actions">
-          {readyToShip.length > 0 && !store.readOnly && (
-            <button className="btn primary" onClick={() => setShipOpen(true)}>{`Create shipment · ${readyToShip.length} ready →`}</button>
+          {!store.readOnly && (
+            <button className={'btn ' + (readyToShip.length > 0 ? 'primary' : '')} onClick={() => setShipOpen(true)}>
+              {readyToShip.length > 0 ? `Create shipment · ${readyToShip.length} ready →` : '+ New shipment'}
+            </button>
           )}
           <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['orderDate', 'Order date'], ['due', 'TECASA requested date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />
           <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
@@ -90,6 +95,7 @@ export function Orders() {
             const open = openOrder === group.doc_num || Boolean(query) || groups.length === 1 || (openOrder === null && index === 0);
             const missing = needsDate(group);
             const ready = readyCount(group);
+            const making = makingCount(group);
             return (
               <section className={'production-order ' + (open ? 'open' : '')} key={group.doc_num}>
                 <button className="production-order-head" onClick={() => setOpenOrder(open ? -1 : group.doc_num)}>
@@ -98,8 +104,12 @@ export function Orders() {
                   <span className="order-date"><small>Order date</small><b>{group.lines[0]?.line.order_date ? fmtDate(group.lines[0].line.order_date) : 'Pending SAP sync'}</b></span>
                   <span className="order-date"><small>TECASA requested date</small><b className={group.pastDue ? 'st-bad' : ''}>{fmtDate(group.first)}</b></span>
                   <span className={'order-conf ' + (hasConf(group.doc_num) ? 'ok' : isOld(group) ? 'muted' : 'warn')}>{hasConf(group.doc_num) ? '✓ Confirmation uploaded' : 'Confirmation missing'}</span>
-                  <span className={'order-status ' + (missing ? 'warn' : ready ? 'info' : 'ok')}>
-                    {missing ? `${missing} ${missing === 1 ? 'article needs' : 'articles need'} a date` : ready ? `${ready} ready to ship` : '✓ Nothing to do'}
+                  <span className={'order-status ' + (missing ? 'warn' : ready ? 'info' : making ? 'making' : 'ok')}>
+                    {missing
+                      ? `${missing} ${missing === 1 ? 'article needs' : 'articles need'} a date`
+                      : ready ? `${ready} ready to ship`
+                      : making ? `${making} being made`
+                      : '✓ Nothing to do'}
                   </span>
                 </button>
                 {open && (

@@ -333,6 +333,7 @@ export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^We already ticked (\d+) articles? that should be ready by now\. Untick anything that is not leaving, and tick anything else that is\.$/, (m) => `已为您勾选 ${m[1]} 个应已完成的物料。不发的请取消勾选，要发的请另行勾选。`],
   [/^(\d+) (?:ARTICLE|ARTICLES) · ([\d,]+) UNITS$/, (m) => `${m[1]} 个物料 · ${m[2]} 件`],
   [/^✓ (\d+) articles? (?:is|are) already in a shipment · nothing to do$/, (m) => `✓ ${m[1]} 个物料已在发货中 · 无需处理`],
+  [/^(\d+) being made$/, (m) => `${m[1]} 个在生产中`],
   [/^Split into (\d+) dates$/, (m) => `分成 ${m[1]} 个日期`],
   [/^TECASA asked for (.+)$/, (m) => `TECASA 要求 ${m[1]}`],
   [/^Accept (\d.+)$/, (m) => `接受 ${m[1]}`],

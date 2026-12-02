@@ -506,6 +506,7 @@ body { background: #f6f8fa; }
 .order-main small, .order-date small { color: var(--muted); }
 .order-status { padding: 5px 10px; border-radius: 99px; font-size: 12px; font-weight: 750; white-space: nowrap; justify-self: end; text-align: center; }
 .order-status.info { background: #eef4f9; color: #3f5668; }
+.order-status.making { background: #f3f5f7; color: #6b7682; }
 .order-status.warn { background: var(--warn-l); color: var(--warn); }
 .order-status.ok { background: var(--ok-l); color: var(--ok); }
 .production-order-body { border-top: 1px solid var(--line); }
