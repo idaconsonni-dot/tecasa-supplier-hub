@@ -823,3 +823,10 @@ label.ar-batch:hover { border-color: var(--brand); }
 .hidden-rows { margin: 4px 16px 14px; }
 .hidden-rows summary { cursor: pointer; font-size: 13px; color: #6b7682; }
 .hidden-rows .table { margin-top: 8px; }
+
+/* Artículos ya enviados dentro de un pedido: plegados y en segundo plano */
+.sent-rows { border-top: 1px solid var(--line, #e2e8ed); margin-top: 6px; }
+.sent-rows > summary { cursor: pointer; padding: 10px 2px; font-size: 13px; color: #6b7682; }
+.sent-rows > summary:hover { color: #2f3b45; }
+.sent-rows[open] > summary { color: #2f3b45; }
+.sent-rows .ar-row { opacity: 0.72; }

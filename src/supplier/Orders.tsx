@@ -14,6 +14,9 @@ import { SortSelect, useSort } from '../sort';
 
 /** A confirmed batch that is not in a shipment yet. */
 const shippable = (state: LineState) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready');
+/** Nothing left to do on this article: every unit has a date and every batch is already in a shipment. */
+const isSent = (state: LineState) =>
+  state.remaining === 0 && state.batches.length > 0 && state.batches.every((plan) => plan.status !== 'planned' && plan.status !== 'ready');
 /** Orders placed long ago: TECASA is still checking whether they were already received. */
 const OLD_MONTHS = 3;
 const oldCutoff = () => { const d = new Date(); d.setMonth(d.getMonth() - OLD_MONTHS); return d.toISOString().slice(0, 10); };
@@ -110,12 +113,32 @@ export function Orders() {
                       <OrderConfirm key={group.doc_num + ':' + missing} states={group.lines} />
                       <OrderDocs poNumber={group.doc_num} />
                     </div>
-                    <div className="ar-head">
-                      <span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span>{'Your ready date'}</span><span />
-                    </div>
-                    {group.lines.map((state) => (
-                      <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />
-                    ))}
+                    {(() => {
+                      const open_ = group.lines.filter((state) => !isSent(state));
+                      const sent = group.lines.filter(isSent);
+                      return (
+                        <>
+                          {open_.length > 0 && (
+                            <>
+                              <div className="ar-head">
+                                <span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span>{'Your ready date'}</span><span />
+                              </div>
+                              {open_.map((state) => (
+                                <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />
+                              ))}
+                            </>
+                          )}
+                          {sent.length > 0 && (
+                            <details className="sent-rows">
+                              <summary>{`✓ ${sent.length} ${sent.length === 1 ? 'article is' : 'articles are'} already in a shipment · nothing to do`}</summary>
+                              {sent.map((state) => (
+                                <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />
+                              ))}
+                            </details>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </section>

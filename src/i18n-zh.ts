@@ -322,6 +322,7 @@ export const ZH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^(\d+) articles? without a date · one date for all\. Different date for one article\? Change it on its line\. Already made\? Put the date it was ready, even if it has passed\.$/, (m) => `${m[1]} 个物料没有日期 · 全部使用同一日期。某个物料日期不同？请在该行修改。已经做好了？填写实际完成日期，即使已经过去也可以。`],
   [/^We already ticked (\d+) articles? that should be ready by now\. Untick anything that is not leaving, and tick anything else that is\.$/, (m) => `已为您勾选 ${m[1]} 个应已完成的物料。不发的请取消勾选，要发的请另行勾选。`],
   [/^(\d+) (?:ARTICLE|ARTICLES) · ([\d,]+) UNITS$/, (m) => `${m[1]} 个物料 · ${m[2]} 件`],
+  [/^✓ (\d+) articles? (?:is|are) already in a shipment · nothing to do$/, (m) => `✓ ${m[1]} 个物料已在发货中 · 无需处理`],
   [/^Create shipment · (\d+) ready →$/, (m) => `创建发货 · ${m[1]} 个可发货 →`],
   [/^\+ New shipment · (\d+) ready$/, (m) => `+ 新建发货 · ${m[1]} 个可发货`],
   [/^\+ New shipment$/, () => '+ 新建发货'],
