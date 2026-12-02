@@ -10,6 +10,14 @@ export function OrderNotes({ poNumber, es }: { poNumber: number; es?: boolean })
   const [body, setBody] = useState('');
   const [open, setOpen] = useState(false);
   const notes = store.notes.filter((n) => n.sap_po_number === poNumber);
+  // TECASA puede borrar cualquier nota; Jiulong solo las suyas.
+  const canDelete = (side: 'tecasa' | 'supplier') => !store.readOnly && (store.profile.role === 'internal' || side === 'supplier');
+
+  const remove = async (id: string) => {
+    if (!confirm(es ? '¿Borrar esta nota?' : 'Delete this note?')) return;
+    const r = await store.deleteOrderNote(id);
+    if (!r.ok) toast(r.error, 'error');
+  };
 
   const add = async () => {
     if (!body.trim()) return;
@@ -34,6 +42,9 @@ export function OrderNotes({ poNumber, es }: { poNumber: number; es?: boolean })
                 <b>{n.author_name || (n.author_side === 'tecasa' ? 'TECASA' : 'Jiulong')}</b>
                 <span className="note-side">{n.author_side === 'tecasa' ? 'TECASA' : 'Jiulong'}</span>
                 <time>{fmtDateTime(n.created_at, es ? 'es-ES' : 'en-GB')}</time>
+                {canDelete(n.author_side) && (
+                  <button className="mini-link quiet note-del" onClick={() => remove(n.id)}>{es ? 'Borrar' : 'Delete'}</button>
+                )}
               </div>
               <p>{n.body}</p>
             </li>

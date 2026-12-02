@@ -52,6 +52,7 @@ interface Store extends Data {
   savePrice: (itemCode: string, price: number, currency: 'EUR' | 'USD') => Promise<Result>;
   reviewPrice: (price: Price, decision: 'accepted' | 'rejected') => Promise<Result>;
   addOrderNote: (poNumber: number, body: string) => Promise<Result>;
+  deleteOrderNote: (id: string) => Promise<Result>;
   dismissPurchase: (itemCode: string, quantity: number) => Promise<Result>;
   undismissPurchase: (itemCode: string) => Promise<Result>;
   updateName: (name: string) => Promise<Result>;
@@ -446,6 +447,15 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
+    const deleteOrderNote: Store['deleteOrderNote'] = async (id) => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = await supabase.from('order_notes').delete().eq('id', id);
+      if (error) return fail('No se pudo borrar la nota.');
+      await reload();
+      return ok;
+    };
+
     const dismissPurchase: Store['dismissPurchase'] = async (itemCode, quantity) => {
       const b = blocked();
       if (b) return b;
@@ -479,7 +489,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, addOrderNote, dismissPurchase, undismissPurchase, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, addOrderNote, deleteOrderNote, dismissPurchase, undismissPurchase, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 

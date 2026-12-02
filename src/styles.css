@@ -866,3 +866,4 @@ label.ar-batch:hover { border-color: var(--brand); }
 .production-toolbar .sort-select select { padding: 8px 12px; border-radius: 9px; font-size: 14px; max-width: 210px; }
 .production-toolbar .btn { padding: 8px 16px; font-size: 14px; }
 .production-tabs button { padding: 8px 14px; }
+.note-who .note-del { margin-left: auto; }

@@ -108,6 +108,8 @@ export const ZH: Record<string, string> = {
   'In a shipment': '已在发货中',
   'Another date': '其他日期',
   'No date yet': '尚无日期',
+  Delete: '删除',
+  'Delete this note?': '删除这条备注？',
   'Notes on this order': '订单备注',
   'Both sides see these: TECASA and Jiulong': '双方都能看到：TECASA 和九龙',
   '+ Add a note': '+ 添加备注',
