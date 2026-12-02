@@ -13,6 +13,8 @@ export function Home({ go }: { go: (r: string) => void }) {
   const t = today();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const openOrders = (view: string) => () => { sessionStorage.setItem('orders-view', view); go('orders'); };
+  /** Abrir un pedido concreto, no la lista entera. */
+  const openOne = (docNum: number) => () => { sessionStorage.setItem('orders-open', String(docNum)); go('orders'); };
 
   // Dates TECASA did not accept and that still need a new date
   const lastRejected = new Map<string, string>();
@@ -80,7 +82,7 @@ export function Home({ go }: { go: (r: string) => void }) {
                     <td><b>{s.line.item_code}</b></td>
                     <td className="num">{fmt(s.remaining)}</td>
                     <td className="st-bad">{fmtDate(s.line.due_date)}</td>
-                    <td className="c-act"><button className="mini-link" onClick={openOrders('pending')}>Enter date →</button></td>
+                    <td className="c-act"><button className="mini-link" onClick={openOne(s.line.doc_num)}>Enter date →</button></td>
                   </tr>
                 ))}
               </tbody>

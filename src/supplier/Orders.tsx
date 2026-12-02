@@ -34,8 +34,14 @@ export function Orders() {
     sessionStorage.removeItem('orders-view');
     return wanted === 'done' ? 'done' : 'pending';
   });
-  const [query, setQuery] = useState('');
-  const [openOrder, setOpenOrder] = useState<number | null>(null);
+  // Si venimos de Inicio, se abre solo ese pedido
+  const asked = (() => {
+    const v = sessionStorage.getItem('orders-open');
+    sessionStorage.removeItem('orders-open');
+    return v ? Number(v) : null;
+  })();
+  const [query, setQuery] = useState(asked ? String(asked) : '');
+  const [openOrder, setOpenOrder] = useState<number | null>(asked);
   const [shipOpen, setShipOpen] = useState(false);
 
   const shown = states.filter((state) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
