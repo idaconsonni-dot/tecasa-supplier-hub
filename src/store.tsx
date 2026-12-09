@@ -52,6 +52,7 @@ interface Store extends Data {
   savePrice: (itemCode: string, price: number, currency: 'EUR' | 'USD') => Promise<Result>;
   reviewPrice: (price: Price, decision: 'accepted' | 'rejected') => Promise<Result>;
   addOrderNote: (poNumber: number, body: string) => Promise<Result>;
+  markJiulongItem: (itemCode: string, yes: boolean) => Promise<Result>;
   deleteOrderNote: (id: string) => Promise<Result>;
   dismissPurchase: (itemCode: string, quantity: number) => Promise<Result>;
   undismissPurchase: (itemCode: string) => Promise<Result>;
@@ -96,7 +97,7 @@ async function loadAll(profile: Profile): Promise<Data> {
       ? supabase.from('sap_sales_demand').select('doc_entry,line_num,doc_num,customer_code,customer_name,item_code,description,due_date,open_quantity,source_updated_at').order('due_date', { ascending: true }).limit(5000)
       : Promise.resolve({ data: [] as SalesLine[] }),
     internal
-      ? supabase.from('purchase_needs').select('item_code,sales_demand,on_hand,all_open_po,first_required_date,suggested_purchase_quantity').limit(2000)
+      ? supabase.from('purchase_needs').select('item_code,sales_demand,on_hand,all_open_po,first_required_date,suggested_purchase_quantity,added_manually').limit(2000)
       : Promise.resolve({ data: [] as Need[] }),
     internal
       ? supabase.from('purchase_needs_other').select('item_code,description,sales_demand,on_hand,all_open_po,first_required_date,customers,suppliers,suggested_purchase_quantity').order('first_required_date').limit(500)
@@ -480,6 +481,17 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
+    const markJiulongItem: Store['markJiulongItem'] = async (itemCode, yes) => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = yes
+        ? await supabase.from('jiulong_manual_items').upsert({ item_code: itemCode, added_by: profileRef.current.user_id }, { onConflict: 'item_code' })
+        : await supabase.from('jiulong_manual_items').delete().eq('item_code', itemCode);
+      if (error) return fail('No se pudo cambiar el proveedor de la referencia.');
+      await reload();
+      return ok;
+    };
+
     const dismissPurchase: Store['dismissPurchase'] = async (itemCode, quantity) => {
       const b = blocked();
       if (b) return b;
@@ -513,7 +525,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, addOrderNote, deleteOrderNote, dismissPurchase, undismissPurchase, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 

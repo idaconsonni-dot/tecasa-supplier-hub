@@ -106,6 +106,7 @@ export function weeklyNeeds(d: Data) {
         suggested: Math.max(0, demand - onHand - openPo),
         firstNeed,
         orders: new Set(sales.map((x) => x.doc_num)).size,
+        addedManually: Boolean(byNeed.get(code)?.added_manually),
         // cuándo hay que lanzar el pedido y para cuándo tiene que estar listo en fábrica
         orderBy: firstNeed ? addDays(firstNeed, -LEAD_DAYS) : null,
         readyBy: firstNeed ? addDays(firstNeed, -TRANSIT_DAYS) : null,

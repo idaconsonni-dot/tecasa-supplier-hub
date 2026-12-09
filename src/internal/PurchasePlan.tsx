@@ -16,6 +16,25 @@ export function useDismissed() {
   };
 }
 
+/** Marca una referencia como de Jiulong aunque SAP no lo diga, y la pasa a «Pedido nuevo». */
+export function JiulongButton({ code, marked = false }: { code: string; marked?: boolean }) {
+  const store = useStore();
+  const toast = useToast();
+  return (
+    <ActionButton
+      className="mini-link"
+      busyText="…"
+      title={marked ? 'Dejar de tratarla como de Jiulong' : 'Pasarla a «Pedido nuevo» para pedírsela a Jiulong'}
+      onClick={async () => {
+        const r = await store.markJiulongItem(code, !marked);
+        toast(r.ok ? (marked ? `${code} vuelve a «Otras referencias».` : `${code} pasa a «Pedido nuevo».`) : r.error, r.ok ? 'ok' : 'error');
+      }}
+    >
+      {marked ? '↩ No es de Jiulong' : '→ Es de Jiulong'}
+    </ActionButton>
+  );
+}
+
 /** Botón de quitar / recuperar una referencia de Compras. */
 export function DismissButton({ code, need, dismissed }: { code: string; need: number; dismissed?: number }) {
   const store = useStore();
@@ -112,7 +131,10 @@ export function PurchasePlan() {
                     return (
                       <tr key={x.code} className={isOn(x.code) ? '' : 'dim'}>
                         <td><input type="checkbox" checked={isOn(x.code)} onChange={(e) => setSel({ ...sel, [x.code]: e.target.checked })} /></td>
-                        <td title={x.description}><b>{x.code}</b></td>
+                        <td title={x.description}>
+                          <b>{x.code}</b>
+                          {x.addedManually && <small className="block muted">añadida a mano</small>}
+                        </td>
                         <td className="clientes" title={x.customers.join(', ')}><small>{x.orders} ped. · {x.customers.join(', ')}</small></td>
                         <td className="why"><small>{`${fmt(x.demand)} pedidas · ${fmt(x.fromStock)} en stock${x.openPo ? ` · ${fmt(x.openPo)} ya pedidas` : ''}`}</small></td>
                         <td className="num"><input className="qty" type="number" min={0} value={q(x.code, x.suggested)} onChange={(e) => setQty({ ...qty, [x.code]: e.target.value })} /></td>
@@ -132,7 +154,12 @@ export function PurchasePlan() {
                           })()}
                           <small className="muted">{x.firstNeed ? `lo necesitan el ${fmtDate(x.firstNeed, 'es-ES')}` : ''}</small>
                         </td>
-                        <td className="c-act"><DismissButton code={x.code} need={x.suggested} /></td>
+                        <td className="c-act">
+                          <div className="row-actions">
+                            {x.addedManually && <JiulongButton code={x.code} marked />}
+                            <DismissButton code={x.code} need={x.suggested} />
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}
@@ -246,7 +273,12 @@ function OtherNeeds() {
                   <td className="num"><b>{fmt(x.suggested_purchase_quantity)}</b></td>
                   <td><Badge tone={x.first_required_date && x.first_required_date < new Date().toISOString().slice(0, 10) ? 'bad' : 'warn'}>{fmtDate(x.first_required_date, 'es-ES')}</Badge></td>
                   <td><small className="muted">{x.suppliers ?? 'Sin pedido abierto'}</small></td>
-                  <td className="c-act"><DismissButton code={x.item_code} need={x.suggested_purchase_quantity} /></td>
+                  <td className="c-act">
+                    <div className="row-actions">
+                      <JiulongButton code={x.item_code} />
+                      <DismissButton code={x.item_code} need={x.suggested_purchase_quantity} />
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

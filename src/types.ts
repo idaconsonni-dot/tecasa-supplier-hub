@@ -165,6 +165,8 @@ export interface Need {
   all_open_po: number;
   first_required_date: string | null;
   suggested_purchase_quantity: number;
+  /** Marcada a mano como de Jiulong, aunque SAP no lo diga */
+  added_manually?: boolean;
 }
 
 /** Reference with a shortage that has never been bought from Jiulong (internal only). */
