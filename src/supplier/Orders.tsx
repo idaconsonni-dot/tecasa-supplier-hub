@@ -11,7 +11,7 @@ import { ShipmentPicker } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
-import { DateRail, StatusChip, daysLate, orderStatus, statusLabel, statusRank, type LineStatus } from '../status';
+import { DateRail, StatusChip, daysLate, lineStatus, orderStatus, statusLabel, statusRank, type LineStatus } from '../status';
 
 /** A confirmed batch that is not in a shipment yet. */
 const shippable = (state: LineState) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready');
@@ -64,7 +64,7 @@ export function Orders() {
     ...group.lines.flatMap(({ line }) => [line.item_code, line.description]))
     && (!focus || focus.orders.includes(group.doc_num)));
   const visible = matchesSearch.filter(({ status }) => filter === 'all' || status === filter);
-  const selected = rows.find(({ group }) => group.doc_num === openOrder)?.group;
+  const selected = rows.find(({ group }) => group.doc_num === openOrder);
   const readyToShip = states.flatMap(dueToShip).filter((plan) =>
     !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'));
 
@@ -77,20 +77,20 @@ export function Orders() {
       )}
 
       <div className="production-toolbar">
-        <div className="seg production-tabs">
+        {!selected && <div className="seg production-tabs">
           {(['all', 'late', 'risk', 'new', 'ok', 'shipped'] as const).map((key) => (
             <button key={key} aria-pressed={filter === key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>
               {key === 'all' ? 'All' : statusLabel(key)} <b>{matchesSearch.filter((row) => key === 'all' || row.status === key).length}</b>
             </button>
           ))}
-        </div>
+        </div>}
         <div className="row-actions">
           {!store.readOnly && (
             <button className={'btn ' + (readyToShip.length > 0 ? 'primary' : '')} onClick={() => setShipOpen(true)}>
               {readyToShip.length > 0 ? `Create shipment · ${readyToShip.length} ready →` : '+ New shipment'}
             </button>
           )}
-          <Search value={query} onChange={setQuery} placeholder="Search PO or item" />
+          {!selected && <Search value={query} onChange={setQuery} placeholder="Search PO or item" />}
         </div>
       </div>
 
@@ -134,53 +134,58 @@ export function Orders() {
           </table>
         </div>
       ) : (() => {
-        const group = selected;
+        const { group, status } = selected;
+        const confirmed = store.confirmations.some((confirmation) => confirmation.sap_po_number === group.doc_num);
         const missing = group.lines.filter((state) => state.remaining > 0).length;
+        const sent = group.lines.filter(isSent);
+        const open = group.lines.filter((state) => !isSent(state));
+        const shipmentIds = new Set(group.lines.flatMap((state) => state.batches.map((batch) => batch.id)));
+        const shipments = store.shipments.filter((shipment) => shipment.shipment_lines.some((line) =>
+          shipmentIds.has(line.plan_line_id) || line.production_plan_lines?.sap_po_number === group.doc_num));
         return (
-          <section className="production-order open">
-            <div className="production-order-body">
+          <section aria-label={`Purchase order ${group.doc_num}`} style={{ display: 'grid', gap: 16 }}>
+            <header className="production-order" style={{ padding: 20 }}>
               <button className="mini-link" onClick={() => setOpenOrder(null)}>← All orders</button>
-              <h2>PO {group.doc_num}</h2>
+              <div className="row-actions" style={{ margin: '8px 0' }}>
+                <h2 style={{ margin: 0, fontFamily: 'var(--mono)' }}>PO {group.doc_num}</h2>
+                <StatusChip status={status} />
+              </div>
+              <div>Ordered {fmtDate(group.lines[0]?.line.order_date)} · {group.lines.length} {group.lines.length === 1 ? 'line' : 'lines'} · {fmt(group.quantity)} open units</div>
+            </header>
+            {isOld(group) ? <p className="old-order-note">TECASA is checking whether this order was already received. Please check with TECASA before entering dates.</p>
+              : !confirmed ? <p className="order-past-note">TECASA is waiting for your order confirmation.</p>
+              : missing > 0 ? <p className="order-past-note">{missing} {missing === 1 ? 'line still needs' : 'lines still need'} a ready date.</p> : null}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+              <div style={{ flex: '1 1 660px', minWidth: 0, display: 'grid', gap: 12 }}>
+                <h3>Lines &amp; production dates</h3>
+                <div className="rail-legend">
+                  <span><i className="k-req" aria-hidden="true" />TECASA requested</span>
+                  <span><i className="k-plan" aria-hidden="true" />Jiulong planned</span>
+                  <span><i className="k-late" aria-hidden="true" />Delay</span>
+                  <span><i className="k-today" aria-hidden="true" />Today</span>
+                </div>
+                <OrderConfirm key={group.doc_num + ':' + missing} states={group.lines} />
+                {open.map((state) => <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} confirmed={confirmed} />)}
+                {sent.length > 0 && <details className="production-order sent-rows">
+                  <summary>{sent.length} {sent.length === 1 ? 'line' : 'lines'} already in a shipment</summary>
+                  {sent.map((state) => <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} confirmed={confirmed} />)}
+                </details>}
+                <div className="production-order"><OrderNotes poNumber={group.doc_num} /></div>
+              </div>
+              <aside style={{ flex: '1 1 260px', display: 'grid', gap: 12 }}>
+                <section className="production-order" style={{ padding: 16 }}>
+                  <h3>Documents</h3>
+                  <OrderDocs poNumber={group.doc_num} />
+                </section>
+                <section className="production-order" style={{ padding: 16 }}>
+                  <h3>Linked shipments</h3>
+                  {shipments.length ? <ul>{shipments.map((shipment) => <li key={shipment.id}>
+                    <b>{shipment.shipment_number}</b> · ETD {fmtDate(shipment.estimated_departure_date)} · ETA {fmtDate(shipment.estimated_arrival_date)}
+                  </li>)}</ul> : <p>No shipments linked yet.</p>}
+                  {shipments.length > 0 && <a className="mini-link" href="#/shipments">Open shipments →</a>}
+                </section>
+              </aside>
             </div>
-                  <div className="production-order-body">
-                    {!isOld(group) && group.lines.filter((state) => state.remaining > 0 && state.pastDue).length > 0 && (
-                      <p className="order-past-note">{`${group.lines.filter((state) => state.remaining > 0 && state.pastDue).length} of these articles are past the date TECASA asked for — please enter the real ready date.`}</p>
-                    )}
-                    {isOld(group) && (
-                      <p className="old-order-note">This order was placed more than {OLD_MONTHS} months ago. TECASA is checking whether the goods were already received — please ask before entering dates.</p>
-                    )}
-                    <div className="order-secondary">
-                      <OrderConfirm key={group.doc_num + ':' + missing} states={group.lines} />
-                      <OrderDocs poNumber={group.doc_num} />
-                    </div>
-                    {(() => {
-                      const open_ = group.lines.filter((state) => !isSent(state));
-                      const sent = group.lines.filter(isSent);
-                      return (
-                        <>
-                          {open_.length > 0 && (
-                            <>
-                              <div className="ar-head">
-                                <span>Reference</span><span className="num">Quantity</span><span>TECASA needs it</span><span>Unit price</span><span>{'Your ready date'}</span>
-                              </div>
-                              {open_.map((state) => (
-                                <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />
-                              ))}
-                            </>
-                          )}
-                          {sent.length > 0 && (
-                            <details className="sent-rows">
-                              <summary>{`✓ ${sent.length} ${sent.length === 1 ? 'article is' : 'articles are'} already in a shipment · nothing to do`}</summary>
-                              {sent.map((state) => (
-                                <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} />
-                              ))}
-                            </details>
-                          )}
-                        </>
-                      );
-                    })()}
-                    <OrderNotes poNumber={group.doc_num} />
-                  </div>
           </section>
         );
       })()}
@@ -223,7 +228,7 @@ function OrderConfirm({ states }: { states: LineState[] }) {
 }
 
 /** One article of the order: the date it still owes, then one line per confirmed batch. */
-function ArticleRow({ state }: { state: LineState }) {
+function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean }) {
   const store = useStore();
   const toast = useToast();
   const overdue = Boolean(state.line.due_date && state.line.due_date < today());
@@ -258,7 +263,16 @@ function ArticleRow({ state }: { state: LineState }) {
   };
 
   return (
-    <div className={'ar-row ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
+    <div className={'production-order ar-row ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
+      <div style={{ padding: '12px 16px 0' }}>
+        <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+          <span>L{state.line.line_num + 1} · {fmt(state.line.open_quantity)} open units</span>
+          <StatusChip status={lineStatus(state, confirmed)} />
+        </div>
+        {state.line.description && <p>{state.line.description}</p>}
+        <DateRail due={state.line.due_date} planned={state.batches.map((batch) => batch.planned_ready_date).sort().at(-1) ?? null} big />
+        <small>TECASA requested · {fmtDate(state.line.due_date)}</small>
+      </div>
       <div className="ar-main">
         <div className="pl-ref">
           <b title={state.line.description ?? ''}><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
