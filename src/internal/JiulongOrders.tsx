@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
 import { Badge, Chips, Empty, Search } from '../ui';
-import { StatusChip, daysLate, orderStatus, statusRank } from '../status';
+import { StatusChip, daysLate, isShipped, orderStatus, statusRank } from '../status';
 import { fmt, fmtDate, matches } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { useSort } from '../sort';
@@ -27,8 +27,16 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
   const hasConf = (g: (typeof groups)[number]) => store.confirmations.some((c) => c.sap_po_number === g.doc_num);
   const hasPendingRequest = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.dateRequests.some((request) => request.plan_id === batch.id && request.status === 'pending')));
   const hasChanges = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.planChanges.some((change) => change.plan_id === batch.id)));
-  /** La fecha más tardía que ha dado Jiulong en el pedido: es la que marca cuándo estará todo. */
-  const lastPlanned = (g: (typeof groups)[number]) => g.lines.flatMap((l) => l.batches.map((b) => b.planned_ready_date)).sort().at(-1) ?? null;
+  /** Solo cuenta lo que sigue abierto: una línea ya enviada no dice nada de cómo va el pedido. */
+  const abiertas = (g: (typeof groups)[number]) => { const x = g.lines.filter((l) => !isShipped(l)); return x.length ? x : g.lines; };
+  /** La fecha más tardía que ha dado Jiulong de lo que queda por salir. */
+  const lastPlanned = (g: (typeof groups)[number]) => abiertas(g).flatMap((l) => l.batches.map((b) => b.planned_ready_date)).sort().at(-1) ?? null;
+  /** Fecha pedida de lo que queda por salir, la más temprana. */
+  const primeraPedida = (g: (typeof groups)[number]) => abiertas(g).map((l) => l.line.due_date).filter(Boolean).sort()[0] ?? null;
+  /** El peor retraso entre las líneas abiertas, cada una contra su propia fecha pedida. */
+  const retrasoDe = (g: (typeof groups)[number]) => Math.max(0, ...abiertas(g).map((l) => daysLate(l.line.due_date, l.batches.map((b) => b.planned_ready_date).sort().at(-1) ?? null)));
+  /** Unidades que siguen sin fecha. */
+  const sinFechaDe = (g: (typeof groups)[number]) => abiertas(g).reduce((n, l) => n + l.remaining, 0);
   const estado = (g: (typeof groups)[number]) => orderStatus(g.lines, hasConf(g));
 
   const cumple = (g: (typeof groups)[number]) =>
@@ -56,7 +64,7 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
     order: (g) => g.doc_num, date: (g) => g.lines[0]?.line.order_date, refs: (g) => g.refs.length, units: (g) => g.quantity,
     planned: (g) => (g.quantity ? g.planned / g.quantity : 0), due: (g) => g.first,
     status: (g) => (hasPendingRequest(g) ? -1 : statusRank(estado(g))),
-    retraso: (g) => -daysLate(g.first, lastPlanned(g)),
+    retraso: (g) => -retrasoDe(g),
   });
   return (
     <div className="stack">
@@ -85,17 +93,18 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
                         <StatusChip es status={estado(g)} />
                         {hasPendingRequest(g) && <Badge tone="bad">Por aprobar</Badge>}
                       </td>
-                      <td className="mono fecha-col">{fmtDate(g.first, 'es-ES')}</td>
+                      <td className="mono fecha-col">{fmtDate(primeraPedida(g), 'es-ES')}</td>
                       <td className="mono fecha-col">{(() => {
                         const plan = lastPlanned(g);
+                        const falta = sinFechaDe(g);
                         if (!plan) return <span className="bad-text">Sin fecha</span>;
-                        const d = g.first ? Math.round((new Date(plan).getTime() - new Date(g.first).getTime()) / 86400000) : 0;
+                        const d = retrasoDe(g);
                         return <>
                           <span className={d > 0 ? 'bad-text' : ''}>{fmtDate(plan, 'es-ES')}</span>
-                          {g.planned < g.quantity && <small className="block warn-text">falta en parte</small>}
+                          {falta > 0 && <small className="block warn-text">falta en parte</small>}
                         </>;
                       })()}</td>
-                      <td className="num">{(() => { const d = daysLate(g.first, lastPlanned(g)); return d ? <b className="bad-text">{`${d} d`}</b> : <span className="muted">—</span>; })()}</td>
+                      <td className="num">{(() => { const d = retrasoDe(g); return d ? <b className="bad-text">{`${d} d`}</b> : <span className="muted">—</span>; })()}</td>
                       <td className="c-act" onClick={(e) => e.stopPropagation()}><OrderDocs poNumber={g.doc_num} es compact /></td>
                     </tr>
                   </Fragment>

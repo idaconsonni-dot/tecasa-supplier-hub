@@ -11,7 +11,7 @@ import { ShipmentPicker } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
-import { StatusChip, daysLate, lineStatus, orderStatus, statusLabel, statusRank, type LineStatus } from '../status';
+import { StatusChip, daysLate, isShipped, lineStatus, orderStatus, statusLabel, statusRank, type LineStatus } from '../status';
 
 /** A confirmed batch that is not in a shipment yet. */
 const shippable = (state: LineState) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready');
@@ -48,14 +48,16 @@ export function Orders() {
   const rows = groupByPo(states).map((group) => {
     const confirmed = store.confirmations.some((c) => c.sap_po_number === group.doc_num);
     const status = orderStatus(group.lines, confirmed);
-    const dates = group.lines.map(({ line, batches }) => {
+    // Una línea ya enviada no dice nada de cómo va el pedido: solo cuenta lo abierto
+    const abiertas = group.lines.filter((l) => !isShipped(l));
+    const dates = (abiertas.length ? abiertas : group.lines).map(({ line, batches }) => {
       const planned = batches.map((p) => p.planned_ready_date).sort().at(-1) ?? null;
       return { item: line.item_code, due: line.due_date, planned, delay: daysLate(line.due_date, planned) };
     });
     const datesByDelay = [...dates].sort((a, b) => b.delay - a.delay);
     const representative = datesByDelay[0]?.delay > 0
       ? datesByDelay[0]
-      : dates.find((date) => date.due === group.first) ?? dates[0];
+      : [...dates].sort((a, b) => String(a.due ?? '9999').localeCompare(String(b.due ?? '9999')))[0] ?? dates[0];
     return { group, status, date: representative };
   }).sort((a, b) => statusRank(a.status) - statusRank(b.status)
     || (b.date?.delay ?? 0) - (a.date?.delay ?? 0)
