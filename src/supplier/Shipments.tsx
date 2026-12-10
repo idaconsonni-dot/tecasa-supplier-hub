@@ -53,50 +53,69 @@ export function Shipments() {
       {list.length === 0 ? (
         <div className="production-empty"><span>✓</span><b>No shipments yet.</b><small>Ready goods can be selected from Production.</small></div>
       ) : (
-        <div className="shipment-card-list">
-          {list.map((shipment) => {
-            const complete = supplierDocsDone(shipment) && Boolean(shipment.invoice_number) && Boolean(shipment.estimated_departure_date);
-            const isExpanded = expanded === shipment.id;
-            return (
-              <section className={'shipment-card ' + (!complete && isOpenShipment(shipment) ? 'needs-info' : '')} key={shipment.id}>
-                <div className="shipment-card-head">
-                  <button className="shipment-title" onClick={() => setExpanded(isExpanded ? null : shipment.id)}>
-                    <span>{isExpanded ? '▾' : '▸'}</span>
-                    <span><small>SHIPMENT REFERENCE</small><b>{shipment.booking_reference || shipment.shipment_number}</b></span>
-                  </button>
-                  <span className={'badge ' + (complete ? 'ok' : 'warn')}>{complete ? 'Information complete' : 'Action needed'}</span>
-                </div>
-                <div className="shipment-summary">
-                  <span><small>Quantity</small><b>{fmt(shipmentQty(shipment))}</b></span>
-                  <span><small>Invoice number</small><b>{shipment.invoice_number || 'Not entered'}</b></span>
-                  <span><small>Departure date</small><b>{shipment.estimated_departure_date ? fmtDate(shipment.estimated_departure_date) : 'Not entered'}</b></span>
-                  <span><small>Status</small><b>{shipmentStatusEn(shipment.status)}</b></span>
-                  {['draft', 'submitted'].includes(shipment.status) && !store.readOnly && <button className="btn" onClick={() => setEdit(shipment)}>Edit details</button>}
-                </div>
-                <div className="supplier-docs">
-                  <DocumentCard shipment={shipment} type="commercial_invoice" title="Commercial Invoice" />
-                  <DocumentCard shipment={shipment} type="packing_list" title="Packing List" />
-                </div>
-                {isExpanded && (
-                  <div className="shipment-goods">
-                    <b>Shipped articles</b>
-                    {shipment.shipment_lines.map((line) => (
-                      <div className="shipment-good" key={line.plan_line_id}>
-                        <span><b>{line.production_plan_lines?.item_code ?? '—'}</b><small>Order {line.production_plan_lines?.sap_po_number ?? '—'}</small></span>
-                        <b>{fmt(line.shipped_quantity)} units</b>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            );
-          })}
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Shipment</th><th>Progress</th><th>ETD</th><th>ETA</th><th>Orders</th><th>Documents</th><th>Open</th></tr></thead>
+            <tbody>{list.map((shipment) => {
+              const isExpanded = expanded === shipment.id;
+              const missing = (['commercial_invoice', 'packing_list'] as const).filter((type) =>
+                !shipment.shipment_documents.some((document) => document.document_type === type));
+              const orders = [...new Set(shipment.shipment_lines.map((line) => line.production_plan_lines?.sap_po_number).filter(Boolean))];
+              const step = shipment.status === 'closed' ? 3 : ['shipped', 'arrived'].includes(shipment.status) ? 2 : shipment.status === 'booked' ? 1 : 0;
+              return <ShipmentRows key={shipment.id} shipment={shipment} isExpanded={isExpanded} step={step} docsMissing={missing.length} orders={orders.join(', ')}
+                onToggle={() => setExpanded(isExpanded ? null : shipment.id)} onEdit={() => setEdit(shipment)} />;
+            })}</tbody>
+          </table>
         </div>
       )}
       {newShipment && <ShipmentPicker onClose={() => setNewShipment(false)} onDone={() => setNewShipment(false)} />}
       {edit && <EditShipment shipment={edit} onClose={() => setEdit(null)} />}
     </div>
   );
+}
+
+function ShipmentRows({ shipment, isExpanded, step, docsMissing, orders, onToggle, onEdit }: {
+  shipment: Shipment; isExpanded: boolean; step: number; docsMissing: number; orders: string; onToggle: () => void; onEdit: () => void;
+}) {
+  const store = useStore();
+  const reference = shipment.booking_reference || shipment.shipment_number;
+  return <>
+    <tr className="clickable" onClick={onToggle}>
+      <td><b>{reference}</b></td><td>{shipmentStatusEn(shipment.status)}</td>
+      <td className="fecha-col">{fmtDate(shipment.estimated_departure_date)}</td>
+      <td className="fecha-col">{fmtDate(shipment.estimated_arrival_date)}</td>
+      <td>{orders || '—'}</td><td><span className={'badge ' + (docsMissing ? 'warn' : 'ok')}>{docsMissing ? `Missing ${docsMissing}` : 'Complete'}</span></td>
+      <td><button className="mini-link" aria-expanded={isExpanded} aria-label={`Open shipment ${reference}`} onClick={(event) => {
+        event.stopPropagation();
+        onToggle();
+      }}>{isExpanded ? '▾' : '→'}</button></td>
+    </tr>
+    {isExpanded && <tr className="detail-row"><td colSpan={7}>
+      <section className="shipment-card">
+        <div className="shipment-summary" aria-label="Shipment progress">
+          {['Planned', 'Booked', 'In transit', 'Received'].map((label, index) =>
+            <span key={label} aria-current={index === step ? 'step' : undefined}><small>{index < step ? '✓ ' : ''}{label}</small>{index === step && <b>Current stage</b>}</span>)}
+        </div>
+        <div className="shipment-summary">
+          <span><small>Units</small><b>{fmt(shipmentQty(shipment))}</b></span>
+          <span><small>Invoice number</small><b>{shipment.invoice_number || 'Not entered'}</b></span>
+          <span><small>Vessel</small><b>{shipment.vessel_name || '—'}</b></span>
+          {isOpenShipment(shipment) && !store.readOnly && ['draft', 'submitted'].includes(shipment.status) && <button className="btn" onClick={onEdit}>Edit details</button>}
+        </div>
+        <div className="supplier-docs">
+          <DocumentCard shipment={shipment} type="commercial_invoice" title="Commercial Invoice" />
+          <DocumentCard shipment={shipment} type="packing_list" title="Packing List" />
+        </div>
+        <div className="shipment-goods">
+          <b>What's on board</b>
+          {shipment.shipment_lines.map((line) => <div className="shipment-good" key={line.plan_line_id}>
+            <span><b>{line.production_plan_lines?.item_code ?? '—'}</b><small>Order {line.production_plan_lines?.sap_po_number ?? '—'}</small></span>
+            <b>{fmt(line.shipped_quantity)} units</b>
+          </div>)}
+        </div>
+      </section>
+    </td></tr>}
+  </>;
 }
 
 function DocumentCard({ shipment, type, title }: { shipment: Shipment; type: DocType; title: string }) {
