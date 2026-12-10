@@ -4,10 +4,11 @@ import { hasDoc, isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { useStore } from '../store';
 import type { Shipment, ShipmentStatus } from '../types';
 import { ActionButton, Modal, useToast } from '../ui';
-import { fmt, fmtDate, today } from '../utils';
+import { fmt, fmtDate, fmtShort, today } from '../utils';
 import { useSort } from '../sort';
 import { DocCell } from '../supplier/Shipments';
 import { Declarations } from './Declarations';
+import { ShipmentProgress } from '../ShipmentProgress';
 
 export const statusEs: Record<ShipmentStatus, string> = {
   draft: 'En preparación', submitted: 'Enviado a TECASA', booked: 'Transporte reservado', shipped: 'En tránsito', arrived: 'Recibido', closed: 'Completado', cancelled: 'Cancelado',
@@ -33,8 +34,30 @@ export function InternalShipments() {
     ref: (s) => shipmentRef(s), etd: (s) => s.estimated_departure_date, eta: (s) => s.estimated_arrival_date,
     status: (s) => statusOrder.indexOf(s.status),
   });
+  // Kg de plástico del trimestre en curso: es lo que pide la declaración de la Ley 7/2022
+  const trimestre = (() => {
+    const hoy = new Date();
+    const q = Math.floor(hoy.getMonth() / 3);
+    const desde = new Date(hoy.getFullYear(), q * 3, 1).toISOString().slice(0, 10);
+    const dentro = store.shipments.filter((x) => (x.invoice_date ?? x.estimated_departure_date ?? '') >= desde);
+    return {
+      etiqueta: `Q${q + 1} ${hoy.getFullYear()}`,
+      reciclado: dentro.reduce((n, x) => n + (x.plastic_recycled_kg ?? 0), 0),
+      virgen: dentro.reduce((n, x) => n + (x.plastic_non_recycled_kg ?? 0), 0),
+    };
+  })();
+
   return (
     <div className="sheet-page">
+      {(trimestre.reciclado > 0 || trimestre.virgen > 0) && (
+        <div className="plastic-card" title="Suma de los envíos de este trimestre, para la declaración de plásticos">
+          <span className="plastic-icon" aria-hidden>♻</span>
+          <span>
+            <small>ENVASES DE PLÁSTICO · {trimestre.etiqueta}</small>
+            <b className="mono">{fmt(trimestre.reciclado)} kg reciclado · {fmt(trimestre.virgen)} kg virgen</b>
+          </span>
+        </div>
+      )}
       <div className="sheet-bar">
         <div className="seg">
           {([['open', 'Abiertos', open.length], ['history', 'Historial', store.shipments.filter((s) => !isOpenShipment(s) && s.status !== 'cancelled').length]] as const).map(([k, l, n]) => (
@@ -60,13 +83,13 @@ export function InternalShipments() {
                       <td><button className="mini-link strong" onClick={() => setExpanded(expanded === s.id ? null : s.id)}>{expanded === s.id ? '▾' : '▸'} {s.invoice_number || s.booking_reference || s.shipment_number}</button></td>
                       <td className="num">{fmt(shipmentQty(s))}</td>
                       <td>{shipmentRef(s) || <button className="mini-link quiet" onClick={() => setEdit(s)} title="Añadir la referencia del envío">+ Referencia</button>}</td>
-                      <td>{fmtDate(s.estimated_departure_date, 'es-ES')}</td>
-                      <td className={!s.estimated_arrival_date ? 'st-bad' : ''}>{s.estimated_arrival_date ? fmtDate(s.estimated_arrival_date, 'es-ES') : 'Sin ETA'}</td>
+                      <td className="mono">{fmtShort(s.estimated_departure_date, 'es-ES')}</td>
+                      <td className={'mono ' + (!s.estimated_arrival_date ? 'st-bad' : '')}>{s.estimated_arrival_date ? fmtShort(s.estimated_arrival_date, 'es-ES') : 'Sin ETA'}</td>
                       <td><DocCell s={s} type="commercial_invoice" readOnly es /></td>
                       <td><DocCell s={s} type="packing_list" readOnly es /></td>
                       <td><DocCell s={s} type="bill_of_lading" es /></td>
                       <td className={old ? 'st-warn' : ''} title={s.sap_receipt_numbers ? 'Entradas de mercancía en SAP: ' + s.sap_receipt_numbers : old ? 'La ETA ya pasó: ¿cerrar el envío?' : ''}>
-                        {statusEs[s.status]}{old && !s.received_at ? ' · ¿llegó?' : ''}
+                        <ShipmentProgress shipment={s} es />{old && !s.received_at ? <small className="block warn-text">¿llegó?</small> : null}
                         {s.received_at && <small className="receipt-note">Recibido en SAP {fmtDate(s.received_at, 'es-ES')}</small>}
                         {!s.received_at && s.sap_receipt_numbers && <small className="receipt-note partial">Recibido en parte en SAP</small>}
                       </td>

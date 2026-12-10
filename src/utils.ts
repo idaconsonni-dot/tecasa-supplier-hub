@@ -9,6 +9,14 @@ export const fmt = (n: number | string | null | undefined) =>
 export const fmtDate = (v: string | null | undefined, locale = 'en-GB') =>
   v ? new Date(v.length === 10 ? v + 'T12:00:00' : v).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
+/** Fecha corta para las tablas: "30 nov", y el año solo cuando no es el de hoy. */
+export const fmtShort = (v: string | null | undefined, locale = 'en-GB') => {
+  if (!v) return '—';
+  const d = new Date(v.length === 10 ? v + 'T12:00:00' : v);
+  const mismoAno = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(locale, mismoAno ? { day: '2-digit', month: 'short' } : { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
 export const fmtDateTime = (v: string | null | undefined, locale = 'en-GB') =>
   v ? new Date(v).toLocaleString(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 

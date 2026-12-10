@@ -5,10 +5,11 @@ import { isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { useStore } from '../store';
 import type { DocType, Shipment, ShipmentStatus } from '../types';
 import { ActionButton, Modal, useToast } from '../ui';
-import { checkFile, fmt, fmtDate } from '../utils';
+import { checkFile, fmt, fmtShort } from '../utils';
 import { SortSelect, useSort } from '../sort';
 import { ShipmentPicker } from './PrepareShipment';
 import { lineStates } from '../calc';
+import { ShipmentProgress } from '../ShipmentProgress';
 
 export const shipmentStatusEn = (status: ShipmentStatus) =>
   ({ draft: 'In preparation', submitted: 'Sent to TECASA', booked: 'Transport booked', shipped: 'In transit', arrived: 'Arrived', closed: 'Received by TECASA', cancelled: 'Cancelled' })[status] ?? status;
@@ -81,9 +82,10 @@ function ShipmentRows({ shipment, isExpanded, step, docsMissing, orders, onToggl
   const reference = shipment.booking_reference || shipment.shipment_number;
   return <>
     <tr className="clickable" onClick={onToggle}>
-      <td><b>{reference}</b></td><td>{shipmentStatusEn(shipment.status)}</td>
-      <td className="fecha-col">{fmtDate(shipment.estimated_departure_date)}</td>
-      <td className="fecha-col">{fmtDate(shipment.estimated_arrival_date)}</td>
+      <td className="ship-cell"><b>{reference}</b><small>{`${fmt(shipmentQty(shipment))} pcs`}</small></td>
+      <td><ShipmentProgress shipment={shipment} /></td>
+      <td className="fecha-col mono">{fmtShort(shipment.estimated_departure_date)}</td>
+      <td className="fecha-col mono">{fmtShort(shipment.estimated_arrival_date)}</td>
       <td>{orders || '—'}</td><td><span className={'badge ' + (docsMissing ? 'warn' : 'ok')}>{docsMissing ? `Missing ${docsMissing}` : 'Complete'}</span></td>
       <td><button className="mini-link" aria-expanded={isExpanded} aria-label={`Open shipment ${reference}`} onClick={(event) => {
         event.stopPropagation();
