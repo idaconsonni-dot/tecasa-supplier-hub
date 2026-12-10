@@ -50,7 +50,7 @@ export function Orders() {
     const status = orderStatus(group.lines, confirmed);
     const dates = group.lines.map(({ line, batches }) => {
       const planned = batches.map((p) => p.planned_ready_date).sort().at(-1) ?? null;
-      return { due: line.due_date, planned, delay: daysLate(line.due_date, planned) };
+      return { item: line.item_code, due: line.due_date, planned, delay: daysLate(line.due_date, planned) };
     });
     const datesByDelay = [...dates].sort((a, b) => b.delay - a.delay);
     const representative = datesByDelay[0]?.delay > 0
@@ -90,7 +90,7 @@ export function Orders() {
               {readyToShip.length > 0 ? `Create shipment · ${readyToShip.length} ready →` : '+ New shipment'}
             </button>
           )}
-          <Search value={query} onChange={setQuery} placeholder="Search PO, reference or description" />
+          <Search value={query} onChange={setQuery} placeholder="Search PO or item" />
         </div>
       </div>
 
@@ -105,21 +105,33 @@ export function Orders() {
 
       {!selected ? (
         <div className="table-wrap">
+          <div className="rail-legend" style={{ padding: '0 0 10px 12px' }} aria-label="Date comparison legend">
+            <span><i className="k-req" aria-hidden="true" />TECASA requested</span>
+            <span><i className="k-plan" aria-hidden="true" />Jiulong planned</span>
+            <span><i className="k-late" aria-hidden="true" />Delay</span>
+            <span><i className="k-today" aria-hidden="true" />Today</span>
+          </div>
           <table className="table">
-            <thead><tr><th>PO</th><th>Items</th><th>Qty</th><th>Status</th><th>Requested</th><th>Planned</th><th>Date rail</th></tr></thead>
+            <thead><tr><th>PO</th><th>Items</th><th>Qty</th><th>Status</th><th>TECASA requested</th><th>Jiulong planned</th><th>Date comparison</th><th scope="col">Open</th></tr></thead>
             <tbody>{visible.map(({ group, status, date }) => (
               <tr key={group.doc_num} className="clickable" onClick={() => setOpenOrder(group.doc_num)}>
-                <td><button className="mini-link" onClick={(event) => { event.stopPropagation(); setOpenOrder(group.doc_num); }}>PO {group.doc_num}</button></td>
-                <td>{group.refs.join(', ')}</td>
+                <td style={{ whiteSpace: 'nowrap' }}><b>PO {group.doc_num}</b></td>
+                <td>
+                  <span>{group.refs.length} {group.refs.length === 1 ? 'reference' : 'references'}</span>
+                  {date?.delay ? <small className="block st-bad">{date.item} · {date.delay} {date.delay === 1 ? 'day' : 'days'} late</small> : null}
+                </td>
                 <td className="num">{fmt(group.quantity)}</td>
                 <td><StatusChip status={status} /></td>
-                <td>{fmtDate(date?.due)}</td>
-                <td className={date?.delay ? 'st-bad' : ''}>{date?.planned ? fmtDate(date.planned) : 'No date'}{date?.delay ? ` +${date.delay}d` : ''}</td>
+                <td className="fecha-col">{fmtDate(date?.due)}</td>
+                <td className={'fecha-col' + (date?.delay ? ' st-bad' : '')}>{date?.planned ? fmtDate(date.planned) : 'No date'}</td>
                 <td style={{ minWidth: 130 }}><DateRail due={date?.due} planned={date?.planned ?? null} /></td>
+                <td><button className="mini-link" aria-label={`Open PO ${group.doc_num}`} onClick={(event) => {
+                  event.stopPropagation();
+                  setOpenOrder(group.doc_num);
+                }}>→</button></td>
               </tr>
-            ))}{visible.length === 0 && <tr><td colSpan={7}>No matching orders.</td></tr>}</tbody>
+            ))}{visible.length === 0 && <tr><td colSpan={8}>No matching orders.</td></tr>}</tbody>
           </table>
-          <small>Requested ▫ · Planned ● · Today │</small>
         </div>
       ) : (() => {
         const group = selected;
