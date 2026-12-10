@@ -8,35 +8,52 @@ import { OrderDocs } from '../OrderDocs';
 import { useSort } from '../sort';
 import { OrderSheet } from './OrderSheet';
 
-type F = 'all' | 'requests' | 'changes' | 'late' | 'nodate' | 'noconf';
+type F = 'all' | 'requests' | 'changes' | 'late' | 'risk' | 'nodate' | 'noconf';
+
+/** Inicio deja aquí el estado que quiere ver al pulsar una de sus cifras. */
+export const FILTRO_KEY = 'pedidos-filtro';
 
 export function JiulongOrders() {
   const store = useStore();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const [q, setQ] = useState('');
-  const [f, setF] = useState<F>(store.dateRequests.some((r) => r.status === 'pending') ? 'requests' : 'all');
+  const [f, setF] = useState<F>(() => {
+    const desde = sessionStorage.getItem(FILTRO_KEY);
+    sessionStorage.removeItem(FILTRO_KEY);
+    if (desde) return desde as F;
+    return store.dateRequests.some((r) => r.status === 'pending') ? 'requests' : 'all';
+  });
   const [open, setOpen] = useState<number | null>(null);
   const groups = groupByPo(states.filter((s) => matches(q, s.line.doc_num, s.line.item_code, s.line.description)));
   const noDate = (g: (typeof groups)[number]) => g.lines.some((l) => l.batches.length === 0);
   const hasConf = (g: (typeof groups)[number]) => store.confirmations.some((c) => c.sap_po_number === g.doc_num);
   const hasPendingRequest = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.dateRequests.some((request) => request.plan_id === batch.id && request.status === 'pending')));
   const hasChanges = (g: (typeof groups)[number]) => g.lines.some((line) => line.batches.some((batch) => store.planChanges.some((change) => change.plan_id === batch.id)));
-  const list = groups.filter((g) => f === 'all' || (f === 'requests' ? hasPendingRequest(g) : f === 'changes' ? hasChanges(g) : f === 'late' ? g.late || g.pastDue : f === 'noconf' ? !hasConf(g) : noDate(g)));
+  /** La fecha más tardía que ha dado Jiulong en el pedido: es la que marca cuándo estará todo. */
+  const lastPlanned = (g: (typeof groups)[number]) => g.lines.flatMap((l) => l.batches.map((b) => b.planned_ready_date)).sort().at(-1) ?? null;
+  const estado = (g: (typeof groups)[number]) => orderStatus(g.lines, hasConf(g));
+
+  const cumple = (g: (typeof groups)[number]) =>
+    f === 'all' ? true
+    : f === 'requests' ? hasPendingRequest(g)
+    : f === 'changes' ? hasChanges(g)
+    : f === 'late' ? estado(g) === 'late'
+    : f === 'risk' ? estado(g) === 'risk'
+    : f === 'noconf' ? !hasConf(g)
+    : noDate(g);
+  const list = groups.filter(cumple);
 
   const counts: [F, string, number][] = [
     ['requests', 'Fechas por aprobar', groups.filter(hasPendingRequest).length],
     ['all', 'Todos', groups.length],
+    ['late', 'Tarde', groups.filter((g) => estado(g) === 'late').length],
+    ['risk', 'En riesgo', groups.filter((g) => estado(g) === 'risk').length],
     ['nodate', 'Sin fecha de Jiulong', groups.filter(noDate).length],
-    ['late', 'Con retraso', groups.filter((g) => g.late || g.pastDue).length],
     ['noconf', 'Sin confirmación', groups.filter((g) => !hasConf(g)).length],
     ['changes', 'Fechas cambiadas', groups.filter(hasChanges).length],
   ];
   // An empty filter is noise: keep it only if it is the one in use
   const filters = counts.filter(([key, , n]) => n > 0 || key === 'all' || key === f);
-
-  /** La fecha más tardía que ha dado Jiulong en el pedido: es la que marca cuándo estará todo. */
-  const lastPlanned = (g: (typeof groups)[number]) => g.lines.flatMap((l) => l.batches.map((b) => b.planned_ready_date)).sort().at(-1) ?? null;
-  const estado = (g: (typeof groups)[number]) => orderStatus(g.lines, hasConf(g));
   const { sorted, by } = useSort(list, {
     order: (g) => g.doc_num, date: (g) => g.lines[0]?.line.order_date, refs: (g) => g.refs.length, units: (g) => g.quantity,
     planned: (g) => (g.quantity ? g.planned / g.quantity : 0), due: (g) => g.first,

@@ -1011,3 +1011,16 @@ label.ar-batch:hover { border-color: var(--brand); }
 .osheet-plans .internal-batch { gap: 5px; }
 .osheet-plan { white-space: nowrap; }
 .osheet-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+
+/* ============ Cinta de estado de los pedidos (Inicio) ============ */
+.band { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.band-tile { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 14px 16px; background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--rule-strong); border-radius: var(--radius-sm); cursor: pointer; }
+.band-tile:hover { border-color: var(--ink-3); }
+.band-tile b { font-size: 30px; line-height: 1.05; letter-spacing: -0.02em; }
+.band-tile span { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-2); }
+.band-tile small { color: var(--ink-3); font-size: 12.5px; line-height: 1.35; }
+.band-tile.late { border-left-color: var(--late); } .band-tile.late b { color: var(--late); }
+.band-tile.risk { border-left-color: var(--risk); } .band-tile.risk b { color: var(--risk); }
+.band-tile.new { border-left-color: var(--new); } .band-tile.new b { color: var(--new); }
+.band-tile.ok { border-left-color: var(--ok); } .band-tile.ok b { color: var(--ok); }
+@media (max-width: 900px) { .band { grid-template-columns: repeat(2, 1fr); } }

@@ -7,6 +7,8 @@ import { PurchasePlan } from './PurchasePlan';
 import { JiulongOrders } from './JiulongOrders';
 import { InternalShipments, shipmentRef } from './InternalShipments';
 import { PriceReview } from './PriceReview';
+import { orderStatus, statusLabel, type LineStatus } from '../status';
+import { FILTRO_KEY } from './JiulongOrders';
 
 export const internalRoutes: RouteDef[] = [
   { id: 'inicio', icon: '⌂', label: 'Inicio', title: 'Hoy', sub: 'Lo que necesita tu atención, de la compra a la llegada.' },
@@ -54,6 +56,36 @@ const daysFrom = (from: string, to: string) => Math.round((new Date(to + 'T12:00
 
 /** "a", "a y b", "a, b y c" */
 const lista = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
+
+/** Cuántos pedidos hay en cada estado: es lo primero que quiere ver la oficina. */
+function estadoPedidos(d: Data): Record<LineStatus, number> {
+  const conf = new Set(d.confirmations.map((c) => c.sap_po_number));
+  const out: Record<LineStatus, number> = { late: 0, risk: 0, new: 0, ok: 0, shipped: 0 };
+  groupByPo(lineStates(d.poLines, d.plans)).forEach((g) => { out[orderStatus(g.lines, conf.has(g.doc_num))]++; });
+  return out;
+}
+
+const BANDA: { key: LineStatus; filtro: string; pie: string }[] = [
+  { key: 'late', filtro: 'late', pie: 'Jiulong da una fecha posterior a la pedida' },
+  { key: 'risk', filtro: 'risk', pie: 'Sin fecha, o la fecha ya pasó y no ha salido' },
+  { key: 'new', filtro: 'noconf', pie: 'Jiulong todavía no ha dicho nada' },
+  { key: 'ok', filtro: 'all', pie: 'Con fecha de Jiulong y dentro de plazo' },
+];
+
+function Banda({ go, d }: { go: (r: string) => void; d: Data }) {
+  const n = estadoPedidos(d);
+  return (
+    <section className="band">
+      {BANDA.map((x) => (
+        <button key={x.key} className={'band-tile ' + x.key} onClick={() => { sessionStorage.setItem(FILTRO_KEY, x.filtro); go('pedidos'); }}>
+          <b className="mono">{n[x.key]}</b>
+          <span>{statusLabel(x.key, true)}</span>
+          <small>{x.pie}</small>
+        </button>
+      ))}
+    </section>
+  );
+}
 
 interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; title: string; text: string; actions?: React.ReactNode; go?: string }
 
@@ -129,6 +161,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
 
   return (
     <div className="stack-lg">
+      <Banda go={go} d={store} />
       <section className="card">
         <div className="card-head">
           <div><h3>Por hacer</h3><small className="muted">Lo que depende de vosotros. Se resuelve aquí mismo o con un clic.</small></div>
