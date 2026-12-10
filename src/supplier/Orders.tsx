@@ -85,7 +85,7 @@ export function Orders() {
           ))}
         </div>}
         <div className="row-actions">
-          {!store.readOnly && (
+          {!selected && !store.readOnly && (
             <button className={'btn ' + (readyToShip.length > 0 ? 'primary' : '')} onClick={() => setShipOpen(true)}>
               {readyToShip.length > 0 ? `Create shipment · ${readyToShip.length} ready →` : '+ New shipment'}
             </button>
@@ -153,7 +153,10 @@ export function Orders() {
               <div>Ordered {fmtDate(group.lines[0]?.line.order_date)} · {group.lines.length} {group.lines.length === 1 ? 'line' : 'lines'} · {fmt(group.quantity)} open units</div>
             </header>
             {isOld(group) ? <p className="old-order-note">TECASA is checking whether this order was already received. Please check with TECASA before entering dates.</p>
-              : !confirmed ? <p className="order-past-note">TECASA is waiting for your order confirmation.</p>
+              : !confirmed ? <div className="order-past-note">
+                <b>Order confirmation required</b>
+                <div style={{ marginTop: 6 }}><OrderDocs poNumber={group.doc_num} /></div>
+              </div>
               : missing > 0 ? <p className="order-past-note">{missing} {missing === 1 ? 'line still needs' : 'lines still need'} a ready date.</p> : null}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
               <div style={{ flex: '1 1 660px', minWidth: 0, display: 'grid', gap: 12 }}>
@@ -164,7 +167,10 @@ export function Orders() {
                   <span><i className="k-late" aria-hidden="true" />Delay</span>
                   <span><i className="k-today" aria-hidden="true" />Today</span>
                 </div>
-                <OrderConfirm key={group.doc_num + ':' + missing} states={group.lines} />
+                {missing > 0 && !store.readOnly && <details className="production-order" style={{ padding: 12 }}>
+                  <summary>Assign one ready date to {missing} {missing === 1 ? 'article' : 'articles'}</summary>
+                  <OrderConfirm key={group.doc_num + ':' + missing} states={group.lines} />
+                </details>}
                 {open.map((state) => <ArticleRow key={lineKey(state.line.doc_entry, state.line.line_num)} state={state} confirmed={confirmed} />)}
                 {sent.length > 0 && <details className="production-order sent-rows">
                   <summary>{sent.length} {sent.length === 1 ? 'line' : 'lines'} already in a shipment</summary>
@@ -173,10 +179,10 @@ export function Orders() {
                 <div className="production-order"><OrderNotes poNumber={group.doc_num} /></div>
               </div>
               <aside style={{ flex: '1 1 260px', display: 'grid', gap: 12 }}>
-                <section className="production-order" style={{ padding: 16 }}>
+                {(confirmed || isOld(group)) && <section className="production-order" style={{ padding: 16 }}>
                   <h3>Documents</h3>
                   <OrderDocs poNumber={group.doc_num} />
-                </section>
+                </section>}
                 <section className="production-order" style={{ padding: 16 }}>
                   <h3>Linked shipments</h3>
                   {shipments.length ? <ul>{shipments.map((shipment) => <li key={shipment.id}>
@@ -214,11 +220,11 @@ function OrderConfirm({ states }: { states: LineState[] }) {
   };
   return (
     <div className="order-confirm">
-      <span className="order-confirm-label"><b>Confirm the whole order</b><small>{`${todo.length} ${todo.length === 1 ? 'article' : 'articles'} without a date · one date for all. Different date for one article? Change it on its line. Already made? Put the date it was ready, even if it has passed.`}</small></span>
+      <span className="order-confirm-label"><b>Set a shared ready date</b><small>{`${todo.length} ${todo.length === 1 ? 'article' : 'articles'} without a date · one date for all. Different date for one article? Change it on its line. Already made? Put the date it was ready, even if it has passed.`}</small></span>
       <input type="date" className="pl-date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Ready date for the whole order" />
       <ActionButton className="btn primary" busyText="Saving…" disabled={!date} onClick={async () => {
         await confirmAll(todo.map((state) => ({ line: state.line, date, quantity: state.remaining })));
-      }}>{`✓ Confirm ${todo.length} ${todo.length === 1 ? 'article' : 'articles'}`}</ActionButton>
+      }}>{`✓ Set date for ${todo.length} ${todo.length === 1 ? 'article' : 'articles'}`}</ActionButton>
       {!sameDue && dues.every((due) => due >= today()) && (
         <ActionButton className="btn" busyText="Saving…" onClick={() => confirmAll(todo.map((state) => ({ line: state.line, date: state.line.due_date!, quantity: state.remaining })))}>Accept TECASA's dates</ActionButton>
       )}
@@ -240,6 +246,8 @@ function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean
   const done = state.remaining === 0;
   /** Una sola tanda que cubre todo el artículo: cabe en la columna, no hace falta línea aparte. */
   const one = done && state.batches.length === 1;
+  const plannedDate = state.batches.map((batch) => batch.planned_ready_date).sort().at(-1) ?? null;
+  const delay = daysLate(state.line.due_date, plannedDate);
   const lastRejected = store.dateRequests
     .filter((request) => request.kind === 'initial' && request.status === 'rejected' && request.sap_doc_entry === state.line.doc_entry && request.sap_line_num === state.line.line_num)
     .sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''))[0];
@@ -266,21 +274,19 @@ function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean
     <div className={'production-order ar-row ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
       <div style={{ padding: '12px 16px 0' }}>
         <div className="row-actions" style={{ justifyContent: 'space-between' }}>
-          <span>L{state.line.line_num + 1} · {fmt(state.line.open_quantity)} open units</span>
+          <div className="pl-ref">
+            <b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
+            <span> · {fmt(state.line.open_quantity)} open units</span>
+            <DrawingEdition value={state.line.drawing_edition} />
+          </div>
           <StatusChip status={lineStatus(state, confirmed)} />
         </div>
-        {state.line.description && <p>{state.line.description}</p>}
-        <DateRail due={state.line.due_date} planned={state.batches.map((batch) => batch.planned_ready_date).sort().at(-1) ?? null} big />
-        <small>TECASA requested · {fmtDate(state.line.due_date)}</small>
+        {state.line.description && <small>{state.line.description}</small>}
+        {!done && lastRejected && <p className="rejected-note compact">TECASA did not accept {fmtDate(lastRejected.requested_date)}. Enter a new date.</p>}
+        <DateRail due={state.line.due_date} planned={plannedDate} big />
+        {delay > 0 && <small className="st-bad">{delay} {delay === 1 ? 'day' : 'days'} late</small>}
       </div>
-      <div className="ar-main">
-        <div className="pl-ref">
-          <b title={state.line.description ?? ''}><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
-          <DrawingEdition value={state.line.drawing_edition} />
-          {!done && lastRejected && <span className="rejected-note compact">✕ TECASA did not accept {fmtDate(lastRejected.requested_date)} — please enter a new date</span>}
-        </div>
-        <div className="num"><b>{fmt(state.line.open_quantity)}</b></div>
-        <div><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></div>
+      <div className="ar-main" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
         <PriceCell line={state.line} />
         {done ? (
           one
