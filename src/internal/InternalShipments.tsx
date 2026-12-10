@@ -182,6 +182,15 @@ function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
           <Field label="Llegada estimada (ETA)"><input type="date" value={v.estimated_arrival_date} onChange={set('estimated_arrival_date')} /></Field>
         </div>
         <Field label="Referencia del envío" hint="La vuestra o la del transitario: expedición, booking, AWB, nº de contenedor…"><input value={v.booking_reference} onChange={set('booking_reference')} placeholder="p. ej. EXP-2026/1184" /></Field>
+
+        <div className="docs-envio">
+          <span className="side-eyebrow">Documentos del envío</span>
+          <div className="docs-envio-grid">
+            <span><small>BL · lo subís vosotros</small><DocCell s={s} type="bill_of_lading" es /></span>
+            <span><small>Factura · la sube Jiulong</small><DocCell s={s} type="commercial_invoice" readOnly es /></span>
+            <span><small>PL · lo sube Jiulong</small><DocCell s={s} type="packing_list" readOnly es /></span>
+          </div>
+        </div>
         <div className="modal-actions spread">
           <ActionButton
             className="btn danger-ghost"

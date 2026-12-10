@@ -1122,3 +1122,9 @@ label.ar-batch:hover { border-color: var(--brand); }
 .imp-otras p { font-size: 12px; color: var(--ink-3); line-height: 1.6; margin-top: 8px; word-break: break-word; }
 .modal.wide { max-width: 1100px; width: 94vw; }
 .clave-temporal { font-family: var(--mono); font-size: 24px; letter-spacing: 0.06em; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius-sm); padding: 14px 18px; text-align: center; }
+
+/* Documentos dentro de la ventana de completar envío */
+.docs-envio { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.docs-envio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.docs-envio-grid > span { display: grid; gap: 5px; justify-items: start; }
+.docs-envio-grid small { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
