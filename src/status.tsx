@@ -55,6 +55,9 @@ export const daysLate = (due: string | null | undefined, planned: string | null)
   return Math.round((new Date(planned).getTime() - new Date(due).getTime()) / 86400000);
 };
 
+/** La etiqueta va centrada en su marca, pero sin salirse del carril. */
+const inside = (pct: string) => `${Math.min(Math.max(parseFloat(pct), 17), 83)}%`;
+
 interface RailProps { due: string | null | undefined; planned: string | null; need?: string | null; big?: boolean; es?: boolean }
 
 /** Carril de fechas: pedida (rectángulo), planificada (punto), hoy (línea naranja), necesidad interna (rombo). */
@@ -85,10 +88,10 @@ export function DateRail({ due, planned, need, big, es }: RailProps) {
         title={planned ? (es ? 'Fecha de Jiulong ' : 'Planned ') + fmtDate(planned, es ? 'es-ES' : 'en-GB') : es ? 'Sin fecha' : 'No plan'}
       />
       {big && due && (
-        <div className="rail-label" style={{ left: at(due), top: 38 }}>{es ? 'PEDIDA' : 'REQUESTED'}<b>{fmtDate(due, es ? 'es-ES' : 'en-GB')}</b></div>
+        <div className="rail-label" style={{ left: inside(at(due)), top: 38 }}>{es ? 'PEDIDA' : 'REQUESTED'}<b>{fmtDate(due, es ? 'es-ES' : 'en-GB')}</b></div>
       )}
       {big && (
-        <div className="rail-label" style={{ left: planned ? at(planned) : '92%', top: 0 }}>
+        <div className="rail-label" style={{ left: inside(planned ? at(planned) : '92%'), top: 0 }}>
           {planned ? (es ? 'JIULONG' : 'PLANNED') : es ? 'SIN FECHA' : 'NO PLAN'}
           {planned && <b>{fmtDate(planned, es ? 'es-ES' : 'en-GB')}</b>}
         </div>

@@ -983,3 +983,31 @@ label.ar-batch:hover { border-color: var(--brand); }
 .table td .rail { margin: 2px 0; }
 .sheet-bar { flex-wrap: wrap; }
 .sheet-bar .rail-legend { margin-left: auto; padding-right: 4px; }
+
+/* ============ Ficha de pedido (fase 2) ============ */
+.osheet { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.osheet-head { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; padding: 16px 20px; border-bottom: 1px solid var(--rule); background: var(--paper); }
+.osheet-id small, .osheet-facts small { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 3px; }
+.osheet-id b { font-family: var(--mono); font-size: 22px; letter-spacing: -0.01em; }
+.osheet-facts { display: flex; gap: 28px; flex-wrap: wrap; margin-left: auto; }
+.osheet-facts > span { display: block; }
+.osheet-facts b { font-size: 15px; }
+
+.osheet-grid { display: grid; }
+.osheet-row { display: grid; grid-template-columns: minmax(190px, 1.1fr) 90px minmax(270px, 1.4fr) 120px minmax(240px, 1.3fr); gap: 20px; align-items: start; padding: 16px 20px; border-bottom: 1px solid var(--rule); }
+.osheet-row:last-child { border-bottom: 0; }
+.osheet-labels { padding-top: 10px; padding-bottom: 10px; background: var(--paper-2); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
+.osheet-ref b { font-size: 15px; }
+.osheet-ref small { display: block; margin-top: 3px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.osheet-row .num { text-align: right; font-size: 15px; }
+.osheet-row .rail.big { margin-top: 2px; }
+.osheet-plans { display: grid; gap: 10px; font-size: 13.5px; }
+.osheet-plans .internal-batch { display: grid; gap: 6px; }
+.osheet-foot { padding: 14px 20px; border-top: 1px solid var(--rule); }
+.osheet .notes { border-top: 1px solid var(--rule); }
+.detail-row > td { padding: 0 0 18px; background: none; }
+.osheet-ref { display: grid; gap: 4px; justify-items: start; align-content: start; }
+.osheet-ed { display: block; }
+.osheet-plans .internal-batch { gap: 5px; }
+.osheet-plan { white-space: nowrap; }
+.osheet-tags { display: flex; flex-wrap: wrap; gap: 5px; }

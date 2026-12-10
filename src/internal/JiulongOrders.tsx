@@ -1,21 +1,17 @@
 import { Fragment, useMemo, useState } from 'react';
 import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
-import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
-import { DateRail, RailLegend, StatusChip, lineStatus, orderStatus, statusRank } from '../status';
-import { ReferenceLink } from '../ReferenceLink';
-import { DrawingEdition } from '../DrawingEdition';
+import { Badge, Chips, Empty, Search } from '../ui';
+import { DateRail, RailLegend, StatusChip, orderStatus, statusRank } from '../status';
 import { fmt, fmtDate, matches } from '../utils';
 import { OrderDocs } from '../OrderDocs';
-import { OrderNotes } from '../OrderNotes';
 import { useSort } from '../sort';
+import { OrderSheet } from './OrderSheet';
 
 type F = 'all' | 'requests' | 'changes' | 'late' | 'nodate' | 'noconf';
-const daysBetween = (from: string | null, to: string | null) => from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0;
 
 export function JiulongOrders() {
   const store = useStore();
-  const toast = useToast();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const [q, setQ] = useState('');
   const [f, setF] = useState<F>(store.dateRequests.some((r) => r.status === 'pending') ? 'requests' : 'all');
@@ -80,56 +76,7 @@ export function JiulongOrders() {
                     </tr>
                     {(open === g.doc_num || f === 'requests') && (
                       <tr className="detail-row">
-                        <td colSpan={8}>
-                          <table className="table compact">
-                            <thead><tr><th>Referencia</th><th className="num">Abierto</th><th>Fecha pedida</th><th>Estado</th><th>Respuesta de Jiulong</th></tr></thead>
-                            <tbody>
-                              {g.lines.map((s) => (
-                                <tr key={s.line.line_num}>
-                                  <td title={s.line.description ?? ''}><b><ReferenceLink itemCode={s.line.item_code}>{s.line.item_code}</ReferenceLink></b> <DrawingEdition es value={s.line.drawing_edition} /></td>
-                                  <td className="num">{fmt(s.line.open_quantity)}</td>
-                                  <td>{fmtDate(s.line.due_date, 'es-ES')}</td>
-                                  <td className="estado"><StatusChip es status={lineStatus(s, hasConf(g))} /></td>
-                                  <td>
-                                    {s.batches.length === 0 ? <span className="muted">Sin fecha</span> : s.batches.map((b) => {
-                                      const changes = store.planChanges.filter((change) => change.plan_id === b.id);
-                                      const request = store.dateRequests.find((item) => item.plan_id === b.id && item.status === 'pending');
-                                      return (
-                                        <div className="internal-batch" key={b.id}>
-                                          <div className={s.line.due_date && b.planned_ready_date > s.line.due_date ? 'bad-text' : ''}>
-                                            {fmt(b.planned_quantity)} uds · {fmtDate(b.planned_ready_date, 'es-ES')} {s.line.due_date === b.planned_ready_date ? <Badge tone="ok">aceptada</Badge> : <Badge tone="info">cambiada</Badge>} {b.status === 'planned' && b.planned_ready_date <= new Date().toISOString().slice(0, 10) && <Badge tone="warn">debería estar listo</Badge>} {b.status === 'ready' && <Badge tone="ok">listo para enviar</Badge>} {b.status === 'selected' && <Badge tone="info">en envío</Badge>}
-                                          </div>
-                                          {request && (
-                                            <div className="date-request-review">
-                                              <div><b>{request.kind === 'initial' ? 'Jiulong propone otra fecha' : 'Jiulong solicita cambiar la fecha'}</b><span>{request.kind === 'initial' ? 'Pedíais ' : ''}{fmtDate(request.old_date, 'es-ES')} → {fmtDate(request.requested_date, 'es-ES')} ({daysBetween(request.old_date, request.requested_date) > 0 ? '+' : ''}{daysBetween(request.old_date, request.requested_date)} días)</span></div>
-                                              <div className="row-actions">
-                                                <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const r = await store.reviewPlanDateRequest(request, 'accepted'); toast(r.ok ? 'Nueva fecha aceptada.' : r.error, r.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
-                                                <ActionButton className="btn ghost sm" busyText="…" onClick={async () => { const r = await store.reviewPlanDateRequest(request, 'rejected'); toast(r.ok ? (request.kind === 'initial' ? 'Rechazada: se mantiene vuestra fecha y Jiulong ve el aviso.' : 'Solicitud rechazada; se mantiene la fecha anterior.') : r.error, r.ok ? 'ok' : 'error'); }}>Rechazar</ActionButton>
-                                              </div>
-                                            </div>
-                                          )}
-                                          {changes.map((change) => {
-                                            const days = daysBetween(change.old_ready_date, change.new_ready_date);
-                                            return (
-                                              <div className={'internal-date-change ' + (change.is_delay ? 'delayed' : 'advanced')} key={change.id}>
-                                                <b>{change.is_delay ? 'Retrasada' : 'Fecha cambiada'}:</b> {fmtDate(change.old_ready_date, 'es-ES')} → {fmtDate(change.new_ready_date, 'es-ES')}
-                                                {days !== 0 && <span> ({days > 0 ? '+' + days : days} días)</span>}
-                                                <small>{change.changed_by_name || 'Sistema'} · {new Date(change.changed_at).toLocaleString('es-ES')}</small>
-                                              </div>
-                                            );
-                                          })}
-                                        </div>
-                                      );
-                                    })}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        
-                          <div className="detail-docs"><OrderDocs poNumber={g.doc_num} es canUploadPo /></div>
-                          <OrderNotes poNumber={g.doc_num} es />
-                        </td>
+                        <td colSpan={8}><OrderSheet group={g} confirmed={hasConf(g)} /></td>
                       </tr>
                     )}
                   </Fragment>
