@@ -162,7 +162,7 @@ export function Home({ go }: { go: (r: string) => void }) {
               <ul className="rows">
                 {listo.map(({ s, b }) => (
                   <li className="row" key={b.id} onClick={openOne(s.line.doc_num)}>
-                    <div className="grow"><b>{s.line.item_code}</b><small>PO {s.line.doc_num} · {fmt(b.planned_quantity)} pcs</small></div>
+                    <div className="grow"><b>{s.line.item_code}</b><small>{`PO ${s.line.doc_num} · ${fmt(b.planned_quantity)} pcs`}</small></div>
                     <div className="todo-when">{fmtDate(b.planned_ready_date)}<small>{inDays(daysFrom(t, b.planned_ready_date))}</small></div>
                   </li>
                 ))}

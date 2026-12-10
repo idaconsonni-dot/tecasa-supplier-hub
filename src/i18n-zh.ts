@@ -329,6 +329,7 @@ export const ZH: Record<string, string> = {
   'Not entered': '未填写',
   Promise: '承诺',
   // Inicio del proveedor (rediseño)
+  LATE: '已延误',
   'Needs your attention': '需要您处理',
   'Open an item to act on it. The most urgent come first.': '点击任一事项即可处理。最紧急的排在前面。',
   'Ready in the next 3 weeks': '未来三周可完成',
