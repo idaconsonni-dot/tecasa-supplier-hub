@@ -40,7 +40,7 @@ export function Orders() {
   useEffect(() => {
     for (const key of ['orders-open', 'orders-focus', 'orders-view']) sessionStorage.removeItem(key);
   }, []);
-  const [filter, setFilter] = useState<LineStatus | 'all'>(initial.finished ? 'shipped' : 'all');
+  const [filter, setFilter] = useState<LineStatus | 'all' | 'nodate'>(initial.finished ? 'shipped' : 'all');
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState(initial.order);
   const [focus, setFocus] = useState(initial.focus);
@@ -65,6 +65,11 @@ export function Orders() {
     ...group.lines.flatMap(({ line }) => [line.item_code, line.description]))
     && (!focus || focus.orders.includes(group.doc_num)));
   const visible = matchesSearch.filter(({ status }) => filter === 'all' || status === filter);
+  // Todas las líneas que siguen sin fecha, de todos los pedidos, para ponerlas de una sentada
+  const noDateLines = states
+    .filter((state) => state.remaining > 0 && matches(query, state.line.doc_num, state.line.item_code, state.line.description))
+    .filter((state) => !focus || focus.orders.includes(state.line.doc_num))
+    .sort((a, b) => String(a.line.due_date ?? '9999').localeCompare(String(b.line.due_date ?? '9999')) || a.line.doc_num - b.line.doc_num);
   const selected = rows.find(({ group }) => group.doc_num === openOrder);
   const readyToShip = states.flatMap(dueToShip).filter((plan) =>
     !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'));
@@ -84,6 +89,9 @@ export function Orders() {
               {key === 'all' ? 'All' : statusLabel(key)} <b>{matchesSearch.filter((row) => key === 'all' || row.status === key).length}</b>
             </button>
           ))}
+          <button aria-pressed={filter === 'nodate'} className={filter === 'nodate' ? 'active' : ''} onClick={() => setFilter('nodate')}>
+            Needs a date <b>{noDateLines.length}</b>
+          </button>
         </div>}
         <div className="row-actions">
           {!selected && !store.readOnly && (
@@ -104,7 +112,37 @@ export function Orders() {
         </div>
       )}
 
-      {!selected ? (
+      {!selected && filter === 'nodate' ? (
+        <div className="stack">
+          {noDateLines.length === 0 ? (
+            <div className="production-empty"><span>✓</span><b>Every article has a ready date.</b></div>
+          ) : (
+            <>
+              <section className="production-order" style={{ padding: 16 }}>
+                <OrderConfirm key={'all:' + noDateLines.length} states={noDateLines} />
+              </section>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th>Order</th><th>Reference</th><th className="num">Open units</th><th>TECASA requested</th><th>Your ready date</th></tr></thead>
+                  <tbody>{noDateLines.map((state) => (
+                    <tr key={lineKey(state.line.doc_entry, state.line.line_num)}>
+                      <td><b>{`PO ${state.line.doc_num}`}</b></td>
+                      <td className="pl-ref">
+                        <b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
+                        <DrawingEdition value={state.line.drawing_edition} />
+                        <small className="block muted" title={state.line.description ?? ''}>{state.line.description}</small>
+                      </td>
+                      <td className="num">{fmt(state.remaining)}</td>
+                      <td className={'fecha-col mono' + (state.pastDue ? ' st-bad' : '')}>{fmtDate(state.line.due_date)}</td>
+                      <td><DateEntry state={state} /></td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      ) : !selected ? (
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>PO</th><th>Order date</th><th>Items</th><th>Qty</th><th>Status</th><th>TECASA requested</th><th>Jiulong planned</th><th className="num">Late by</th><th scope="col">Open</th></tr></thead>
@@ -191,6 +229,70 @@ export function Orders() {
   );
 }
 
+
+/** Poner la fecha de un artículo: aceptar la que pide TECASA, dar otra, o repartir la cantidad. */
+export function DateEntry({ state }: { state: LineState }) {
+  const store = useStore();
+  const toast = useToast();
+  const overdue = Boolean(state.line.due_date && state.line.due_date < today());
+  // La casilla nace vacía: una fecha ya puesta parece confirmada sin estarlo.
+  const [date, setDate] = useState('');
+  const [other, setOther] = useState(false);
+  const [splitting, setSplitting] = useState(false);
+  const [quantity, setQuantity] = useState(String(state.remaining));
+
+  const saveOn = async (when: string) => {
+    const result = await store.savePlan(state.line, state.remaining, when);
+    toast(result.ok ? 'Date confirmed.' : result.error, result.ok ? 'ok' : 'error');
+  };
+
+  const save = async () => {
+    const qty = splitting ? Number(quantity) : state.remaining;
+    if (!(qty > 0 && qty <= state.remaining)) return toast('Enter a quantity between 1 and ' + fmt(state.remaining) + '.', 'error');
+    if (!date) return toast('Choose the ready date.', 'error');
+    const result = await store.savePlan(state.line, qty, date);
+    if (!result.ok) return toast(result.error, 'error');
+    toast(needsApproval(state.line.due_date, date) ? `More than ${AUTO_ACCEPT_DAYS} days after TECASA's date: sent to TECASA for approval.` : date < today() ? 'Saved: it was ready on ' + fmtDate(date) + '.' : 'Date confirmed.', 'ok');
+    setDate('');
+    setSplitting(false);
+    setOther(false);
+  };
+
+  return (
+          <div className="ar-ready">
+            {other ? (
+              <>
+                <div className="ar-date">
+                  <input className="pl-date changed" type="date" value={date} autoFocus onChange={(e) => setDate(e.target.value)} aria-label="Ready date" />
+                  {splitting && <input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity for this date" />}
+                </div>
+                <div className="ar-choice">
+                  <ActionButton className={'btn sm ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
+                    {needsApproval(state.line.due_date, date) ? 'Propose date' : date && date < today() ? 'It was ready' : 'Confirm'}
+                  </ActionButton>
+                  <button className="mini-link quiet" onClick={() => { setOther(false); setDate(''); setSplitting(false); }}>Cancel</button>
+                </div>
+                {!splitting && state.remaining > 1 && !store.readOnly && (
+                  <button className="mini-link quiet" onClick={() => setSplitting(true)}>Only part of this quantity</button>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="badge warn">No date yet</span>
+                <div className="ar-choice">
+                  {state.line.due_date && !overdue && (
+                    <ActionButton className="btn sm" busyText="…" disabled={store.readOnly} onClick={() => { setDate(state.line.due_date!); return saveOn(state.line.due_date!); }}>
+                      {`Accept ${fmtDate(state.line.due_date)}`}
+                    </ActionButton>
+                  )}
+                  <button className="mini-link" disabled={store.readOnly} onClick={() => setOther(true)}>Another date</button>
+                </div>
+              </>
+            )}
+          </div>
+  );
+}
+
 /** Confirm every article of the order still without a date, with one ready date. */
 function OrderConfirm({ states }: { states: LineState[] }) {
   const store = useStore();
@@ -226,13 +328,6 @@ function OrderConfirm({ states }: { states: LineState[] }) {
 /** One article of the order: the date it still owes, then one line per confirmed batch. */
 function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean }) {
   const store = useStore();
-  const toast = useToast();
-  const overdue = Boolean(state.line.due_date && state.line.due_date < today());
-  // La casilla nace vacía: una fecha prerrellenada con la nuestra parece confirmada y no lo está.
-  const [date, setDate] = useState('');
-  const [other, setOther] = useState(false);
-  const [splitting, setSplitting] = useState(false);
-  const [quantity, setQuantity] = useState(String(state.remaining));
   const done = state.remaining === 0;
   /** Una sola tanda que cubre todo el artículo: cabe en la columna, no hace falta línea aparte. */
   const one = done && state.batches.length === 1;
@@ -241,24 +336,6 @@ function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean
   const lastRejected = store.dateRequests
     .filter((request) => request.kind === 'initial' && request.status === 'rejected' && request.sap_doc_entry === state.line.doc_entry && request.sap_line_num === state.line.line_num)
     .sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''))[0];
-
-  /** Guarda la fecha que pidió TECASA de un solo clic. */
-  const saveOn = async (when: string) => {
-    const result = await store.savePlan(state.line, state.remaining, when);
-    toast(result.ok ? 'Date confirmed.' : result.error, result.ok ? 'ok' : 'error');
-  };
-
-  const save = async () => {
-    const qty = splitting ? Number(quantity) : state.remaining;
-    if (!(qty > 0 && qty <= state.remaining)) return toast('Enter a quantity between 1 and ' + fmt(state.remaining) + '.', 'error');
-    if (!date) return toast('Choose the ready date.', 'error');
-    const result = await store.savePlan(state.line, qty, date);
-    if (!result.ok) return toast(result.error, 'error');
-    toast(needsApproval(state.line.due_date, date) ? `More than ${AUTO_ACCEPT_DAYS} days after TECASA's date: sent to TECASA for approval.` : date < today() ? 'Saved: it was ready on ' + fmtDate(date) + '.' : 'Date confirmed.', 'ok');
-    setDate('');
-    setSplitting(false);
-    setOther(false);
-  };
 
   const shipments = state.batches.filter((plan) => plan.status !== 'planned' && plan.status !== 'ready');
 
@@ -291,37 +368,7 @@ function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean
               ? <span className="badge info">{`Split into ${state.batches.length} dates`}</span>
               : <span className="ar-done">{`✓ Date given for all ${fmt(state.line.open_quantity)} units`}</span>
         ) : (
-          <div className="ar-ready">
-            {other ? (
-              <>
-                <div className="ar-date">
-                  <input className="pl-date changed" type="date" value={date} autoFocus onChange={(e) => setDate(e.target.value)} aria-label="Ready date" />
-                  {splitting && <input className="pl-qty" type="number" min="1" max={state.remaining} value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity for this date" />}
-                </div>
-                <div className="ar-choice">
-                  <ActionButton className={'btn sm ' + (needsApproval(state.line.due_date, date) ? 'warn-btn' : 'primary')} busyText="…" disabled={!date || store.readOnly} onClick={save}>
-                    {needsApproval(state.line.due_date, date) ? 'Propose date' : date && date < today() ? 'It was ready' : 'Confirm'}
-                  </ActionButton>
-                  <button className="mini-link quiet" onClick={() => { setOther(false); setDate(''); setSplitting(false); }}>Cancel</button>
-                </div>
-                {!splitting && state.remaining > 1 && !store.readOnly && (
-                  <button className="mini-link quiet" onClick={() => setSplitting(true)}>Only part of this quantity</button>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="badge warn">No date yet</span>
-                <div className="ar-choice">
-                  {state.line.due_date && !overdue && (
-                    <ActionButton className="btn sm" busyText="…" disabled={store.readOnly} onClick={() => { setDate(state.line.due_date!); return saveOn(state.line.due_date!); }}>
-                      {`Accept ${fmtDate(state.line.due_date)}`}
-                    </ActionButton>
-                  )}
-                  <button className="mini-link" disabled={store.readOnly} onClick={() => setOther(true)}>Another date</button>
-                </div>
-              </>
-            )}
-          </div>
+          <DateEntry state={state} />
         )}
       </div>
       {!one && state.batches.length > 0 && (

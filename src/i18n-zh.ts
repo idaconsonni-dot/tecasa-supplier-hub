@@ -329,6 +329,9 @@ export const ZH: Record<string, string> = {
   'Not entered': '未填写',
   Promise: '承诺',
   // Pantallas de Jiulong (rediseño de diciembre)
+  'Needs a date': '待填日期',
+  'Every article has a ready date.': '所有物料都已有完成日期。',
+  'Open units': '待完成数量',
   'Agreed': '已同意',
   'Agreed price': '已同意价格',
   'Booked': '已订舱',
