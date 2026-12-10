@@ -58,20 +58,35 @@ export const daysLate = (due: string | null | undefined, planned: string | null)
 /** La etiqueta va centrada en su marca, pero sin salirse del carril. */
 const inside = (pct: string) => `${Math.min(Math.max(parseFloat(pct), 17), 83)}%`;
 
-interface RailProps { due: string | null | undefined; planned: string | null; need?: string | null; big?: boolean; es?: boolean }
+interface RailProps { due: string | null | undefined; planned: string | null; need?: string | null; big?: boolean; es?: boolean; scale?: RailScale }
+
+/** Escala común a varias filas: así un retraso de 45 días se ve cuatro veces más largo que uno de 10. */
+export interface RailScale { from: number; to: number }
+const MS = (d: string) => new Date(d + 'T12:00:00Z').getTime();
+
+/** Calcula una escala única para una lista de pedidos, con un poco de margen a los lados. */
+export function railScale(rows: (string | null | undefined)[]): RailScale | undefined {
+  const ms = rows.filter(Boolean).map((d) => MS(d as string));
+  ms.push(MS(today()));
+  const lo = Math.min(...ms);
+  const hi = Math.max(...ms);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi === lo) return undefined;
+  const pad = (hi - lo) * 0.06;
+  return { from: lo - pad, to: hi + pad };
+}
 
 /** Carril de fechas: pedida (rectángulo), planificada (punto), hoy (línea naranja), necesidad interna (rombo). */
-export function DateRail({ due, planned, need, big, es }: RailProps) {
+export function DateRail({ due, planned, need, big, es, scale }: RailProps) {
   const t = today();
   const dates = [due, planned, need, t].filter(Boolean) as string[];
   if (!dates.length) return <div className={'rail' + (big ? ' big' : '')}><div className="rail-line" /></div>;
-  const ms = (d: string) => new Date(d + 'T12:00:00Z').getTime();
+  const ms = MS;
   const lo = Math.min(...dates.map(ms));
   const hi = Math.max(...dates.map(ms));
   const pad = Math.max((hi - lo) * 0.12, 86400000);
-  const from = lo - pad;
-  const to = hi + pad;
-  const at = (d: string) => `${(((ms(d) - from) / (to - from)) * 100).toFixed(2)}%`;
+  const from = scale ? scale.from : lo - pad;
+  const to = scale ? scale.to : hi + pad;
+  const at = (d: string) => `${Math.min(Math.max(((ms(d) - from) / (to - from)) * 100, 0), 100).toFixed(2)}%`;
   const late = Boolean(due && planned && planned > due);
   const span = due && planned ? { left: at(planned < due ? planned : due), width: `calc(${at(planned > due ? planned : due)} - ${at(planned < due ? planned : due)})` } : null;
 
