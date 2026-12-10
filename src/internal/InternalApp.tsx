@@ -8,6 +8,7 @@ import { JiulongOrders } from './JiulongOrders';
 import { InternalShipments, shipmentRef } from './InternalShipments';
 import { PriceReview } from './PriceReview';
 import { OrderPage } from './OrderPage';
+import { Users } from './Users';
 import { StatusBand, orderStatus, type LineStatus } from '../status';
 import { FILTRO_KEY } from './JiulongOrders';
 
@@ -17,6 +18,7 @@ export const internalRoutes: RouteDef[] = [
   { id: 'pedidos', icon: '≡', label: 'Pedidos', title: 'Pedidos', sub: 'Cada pedido con sus fechas, documentos (PDF y confirmación de Jiulong) y seguimiento.' },
   { id: 'precios', icon: '€', label: 'Precios', title: 'Precios', sub: 'Solicitudes de cambio de precio pendientes de aprobar o rechazar.' },
   { id: 'envios', icon: '◇', label: 'Envíos', title: 'Envíos', sub: 'Salidas, llegadas y documentación de cada envío.' },
+  { id: 'usuarios', icon: '☺', label: 'Usuarios', title: 'Usuarios', sub: 'Quién puede entrar: la oficina de TECASA y la gente de cada proveedor.' },
 ];
 
 function counts(d: Data) {
@@ -48,6 +50,7 @@ export function InternalApp({ route, go }: { route: string; go: (r: string) => v
     case 'pedidos': return detalle ? <OrderPage docNum={Number(detalle)} go={go} /> : <JiulongOrders go={go} />;
     case 'envios': return <InternalShipments />;
     case 'precios': return <PriceReview />;
+    case 'usuarios': return <Users />;
     case 'documentos': return <JiulongOrders go={go} />;
     default: return <Inicio go={go} />;
   }
