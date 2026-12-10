@@ -1024,3 +1024,14 @@ label.ar-batch:hover { border-color: var(--brand); }
 .band-tile.new { border-left-color: var(--new); } .band-tile.new b { color: var(--new); }
 .band-tile.ok { border-left-color: var(--ok); } .band-tile.ok b { color: var(--ok); }
 @media (max-width: 900px) { .band { grid-template-columns: repeat(2, 1fr); } }
+
+/* Columnas de acciones: con cabecera y en una sola línea, para que la fila no crezca */
+.c-act { width: 1%; text-align: right; white-space: nowrap; }
+.c-act .btn { padding: 6px 11px; font-size: 13px; }
+.c-act .row-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: nowrap; gap: 6px; }
+.col-act { text-align: right; white-space: nowrap; }
+.table td.c-act, .sheet td.c-act { vertical-align: middle; }
+/* En la hoja de envíos ningún dato parte en dos líneas: si no cabe, la hoja se desplaza */
+.sheet td { white-space: nowrap; }
+.sheet td .receipt-note { white-space: normal; }
+.sheet th, .sheet td { padding-left: 9px; padding-right: 9px; }

@@ -122,7 +122,7 @@ export function PurchasePlan() {
                 <thead>
                   <tr>
                     <th><input type="checkbox" checked={chosen.length === toBuy.length} onChange={(e) => setSel(Object.fromEntries(toBuy.map((x) => [x.code, e.target.checked])))} /></th>
-                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th>Stock y demanda</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>{by('order', 'Cuándo pedir')}</th><th />
+                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th>Stock y demanda</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>{by('order', 'Cuándo pedir')}</th><th className="col-act">Quitar</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -259,7 +259,7 @@ function OtherNeeds() {
                 <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th>
                 <th className="num">{by('demand', 'Demanda')}</th><th className="num">{by('stock', 'Stock')}</th>
                 <th className="num">{by('po', 'Ya pedido')}</th><th className="num">{by('buy', 'Falta')}</th>
-                <th>{by('need', 'Necesidad')}</th><th>Pedidos abiertos en SAP</th><th />
+                <th>{by('need', 'Necesidad')}</th><th>Pedidos abiertos en SAP</th><th className="col-act">Acciones</th>
               </tr>
             </thead>
             <tbody>

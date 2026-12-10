@@ -49,7 +49,7 @@ export function InternalShipments() {
         <div className="sheet-wrap">
           <table className="sheet">
             <thead>
-              <tr><th>{by('inv', 'Factura')}</th><th className="num">{by('units', 'Uds')}</th><th>{by('ref', 'Referencia')}</th><th>{by('etd', 'Salida')}</th><th>{by('eta', 'Llegada')}</th><th>Factura</th><th>Packing list</th><th>BL</th><th>{by('status', 'Estado')}</th><th className="c-act" /></tr>
+              <tr><th>{by('inv', 'Factura')}</th><th className="num">{by('units', 'Uds')}</th><th>{by('ref', 'Referencia')}</th><th>{by('etd', 'Salida')}</th><th>{by('eta', 'Llegada')}</th><th>Factura</th><th>PL</th><th>BL</th><th>{by('status', 'Estado')}</th><th className="c-act">Acciones</th></tr>
             </thead>
             <tbody>
               {sorted.map((s) => {
