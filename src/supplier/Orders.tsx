@@ -174,7 +174,7 @@ export function Orders() {
                 </details>}
                 <div className="production-order"><OrderNotes poNumber={group.doc_num} /></div>
               </div>
-              <aside style={{ flex: '1 1 260px', display: 'grid', gap: 12 }}>
+              <aside style={{ flex: '0 0 320px', maxWidth: 320, display: 'grid', gap: 12 }}>
                 {(confirmed || isOld(group)) && <section className="production-order" style={{ padding: 16 }}>
                   <h3>Documents</h3>
                   <OrderDocs poNumber={group.doc_num} />
@@ -266,30 +266,37 @@ function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean
     setOther(false);
   };
 
+  const shipments = state.batches.filter((plan) => plan.status !== 'planned' && plan.status !== 'ready');
+
   return (
-    <div className={'production-order ar-row ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
-      <div style={{ padding: '12px 16px 0' }}>
-        <div className="row-actions" style={{ justifyContent: 'space-between' }}>
-          <div className="pl-ref">
-            <b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
-            <span> · {fmt(state.line.open_quantity)} open units</span>
-            <DrawingEdition value={state.line.drawing_edition} />
-          </div>
-          <StatusChip status={lineStatus(state, confirmed)} />
-        </div>
-        {state.line.description && <small>{state.line.description}</small>}
-        {!done && lastRejected && <p className="rejected-note compact">TECASA did not accept {fmtDate(lastRejected.requested_date)}. Enter a new date.</p>}
-        <DateRail due={state.line.due_date} planned={plannedDate} big />
-        {delay > 0 && <small className="st-bad">{delay} {delay === 1 ? 'day' : 'days'} late</small>}
+    <article className={'oline ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
+      <div className="oline-top">
+        <span className="side-eyebrow">{`${fmt(state.line.open_quantity)} open units`}</span>
+        <StatusChip status={lineStatus(state, confirmed)} />
       </div>
-      <div className="ar-main" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
-        <PriceCell line={state.line} />
+      <div className="oline-ref">
+        <b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>
+        <DrawingEdition value={state.line.drawing_edition} />
+        {state.line.description && <small title={state.line.description}>{state.line.description}</small>}
+      </div>
+      {!done && lastRejected && <p className="rejected-note compact">TECASA did not accept {fmtDate(lastRejected.requested_date)}. Enter a new date.</p>}
+
+      <DateRail due={state.line.due_date} planned={plannedDate} big />
+
+      <div className="oline-foot">
+        <span><small>TECASA requested</small><b className={state.pastDue ? 'st-bad' : ''}>{fmtDate(state.line.due_date)}</b></span>
+        <span><small>Your ready date</small><b className={delay > 0 ? 'st-bad' : ''}>{plannedDate ? fmtDate(plannedDate) : 'No date yet'}{delay > 0 ? ` (+${delay} d)` : ''}</b></span>
+        <span><small>Unit price</small><PriceCell line={state.line} /></span>
+        <span><small>Shipments</small><b>{shipments.length ? `${shipments.length} booked` : 'Not booked yet'}</b></span>
+      </div>
+
+      <div className="oline-act">
         {done ? (
           one
             ? <BatchLine state={state} plan={state.batches[0]} inline />
             : state.batches.length > 1
-              ? <div className="ar-ready"><span className="badge info">{`Split into ${state.batches.length} dates`}</span></div>
-              : <div className="ar-done">{`✓ Date given for all ${fmt(state.line.open_quantity)} units`}</div>
+              ? <span className="badge info">{`Split into ${state.batches.length} dates`}</span>
+              : <span className="ar-done">{`✓ Date given for all ${fmt(state.line.open_quantity)} units`}</span>
         ) : (
           <div className="ar-ready">
             {other ? (
@@ -324,10 +331,12 @@ function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean
           </div>
         )}
       </div>
-      {!one && state.batches.map((plan) => (
-        <BatchLine key={plan.id} state={state} plan={plan} />
-      ))}
-    </div>
+      {!one && state.batches.length > 0 && (
+        <div className="oline-batches">
+          {state.batches.map((plan) => <BatchLine key={plan.id} state={state} plan={plan} />)}
+        </div>
+      )}
+    </article>
   );
 }
 
