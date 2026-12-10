@@ -26,6 +26,68 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/* ---------- Preguntar antes de hacer algo ---------- */
+/** Las ventanas del navegador (confirm/prompt) salen con la cara del navegador y
+ *  encima del todo: esto pregunta lo mismo con la cara de la app. */
+interface Pregunta {
+  title: string;
+  message?: string;
+  confirmText?: string;
+  cancelText?: string;
+  danger?: boolean;
+  /** Si se pone, la ventana pide un valor con esta etiqueta en vez de solo confirmar. */
+  input?: { label: string; type?: 'text' | 'date'; value?: string; placeholder?: string };
+}
+type Respuesta = string | boolean | null;
+const AskCtx = createContext<(q: Pregunta) => Promise<Respuesta>>(async () => null);
+/** Devuelve false/null si se cancela; true al confirmar, o el texto escrito si se pidió un valor. */
+export const useAsk = () => useContext(AskCtx);
+
+export function AskProvider({ children }: { children: ReactNode }) {
+  const [q, setQ] = useState<(Pregunta & { resolve: (r: Respuesta) => void }) | null>(null);
+  const [value, setValue] = useState('');
+  const ask = useCallback((p: Pregunta) => {
+    setValue(p.input?.value ?? '');
+    return new Promise<Respuesta>((resolve) => setQ({ ...p, resolve }));
+  }, []);
+  const close = (r: Respuesta) => { q?.resolve(r); setQ(null); };
+  return (
+    <AskCtx.Provider value={ask}>
+      {children}
+      {q && (
+        <Modal title={q.title} onClose={() => close(q.input ? null : false)}>
+          <div className="stack ask">
+            {q.message && <p>{q.message}</p>}
+            {q.input && (
+              <label className="field">
+                <span>{q.input.label}</span>
+                <input
+                  type={q.input.type ?? 'text'}
+                  value={value}
+                  placeholder={q.input.placeholder}
+                  autoFocus
+                  onChange={(e) => setValue(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && value) close(value); }}
+                />
+              </label>
+            )}
+            <div className="row-actions end">
+              <button className="btn ghost" onClick={() => close(q.input ? null : false)}>{q.cancelText ?? 'Cancelar'}</button>
+              <button
+                className={'btn ' + (q.danger ? 'danger' : 'primary')}
+                disabled={Boolean(q.input) && !value}
+                onClick={() => close(q.input ? value : true)}
+              >
+                {q.confirmText ?? 'Aceptar'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </AskCtx.Provider>
+  );
+}
+
 /* ---------- Modal ---------- */
 export function Modal({ title, eyebrow, onClose, children, wide }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -97,8 +159,9 @@ export function Chips<T extends string>({ value, onChange, options }: { value: T
 }
 
 /** Async button: disables itself while the action runs. */
-export function ActionButton({ onClick, children, className = 'btn', busyText, disabled, type = 'button', title }: { onClick?: () => Promise<unknown> | void; children: ReactNode; className?: string; busyText?: string; disabled?: boolean; type?: 'button' | 'submit'; title?: string }) {
+export function ActionButton({ onClick, children, className = 'btn', busyText, disabled, type = 'button', title, confirmar }: { onClick?: () => Promise<unknown> | void; children: ReactNode; className?: string; busyText?: string; disabled?: boolean; type?: 'button' | 'submit'; title?: string; confirmar?: Pregunta }) {
   const [busy, setBusy] = useState(false);
+  const ask = useAsk();
   return (
     <button
       type={type}
@@ -107,6 +170,7 @@ export function ActionButton({ onClick, children, className = 'btn', busyText, d
       disabled={disabled || busy}
       onClick={async () => {
         if (!onClick) return;
+        if (confirmar && !(await ask(confirmar))) return;
         setBusy(true);
         try {
           await onClick();

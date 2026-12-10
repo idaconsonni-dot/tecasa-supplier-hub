@@ -378,6 +378,11 @@ export const ZH: Record<string, string> = {
   'late': '延误',
   'early': '提前',
   'Search PO or item': '搜索订单号或产品',
+  // Ventanas de confirmar
+  'Change the ready date': '修改完成日期',
+  'New ready date': '新的完成日期',
+  'The item goes back to the list of items without a date.': '该产品将回到"待填日期"列表。',
+  'Keep it': '保留',
   // Inicio del proveedor (rediseño)
   LATE: '已延误',
   'Needs your attention': '需要您处理',

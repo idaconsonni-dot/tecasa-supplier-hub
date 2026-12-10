@@ -85,6 +85,8 @@ input, select, button { font: inherit; color: inherit; }
 .btn.sm { padding: 6px 11px; font-size: 13px; border-radius: 8px; }
 .btn.lg { padding: 12px 22px; font-size: 16px; }
 .btn.block { width: 100%; }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.danger:hover:not(:disabled) { filter: brightness(0.92); }
 .btn.danger-ghost { background: transparent; color: var(--bad); border-color: transparent; }
 .btn.danger-ghost:hover { background: var(--bad-l) !important; }
 .link { border: 0; background: none; color: var(--brand); font-weight: 650; cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
@@ -129,6 +131,7 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); 
 .card-head small { display: block; margin-top: 3px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; }
 .row-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row-actions.end { justify-content: flex-end; }
 .total { color: var(--muted); font-size: 14px; }
 .total b { color: var(--ink); font-size: 18px; }
 
@@ -1128,3 +1131,9 @@ label.ar-batch:hover { border-color: var(--brand); }
 .docs-envio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
 .docs-envio-grid > span { display: grid; gap: 5px; justify-items: start; }
 .docs-envio-grid small { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+
+/* ---------- Ventanas de confirmar y de pedir un dato ---------- */
+.ask { gap: 14px; }
+.ask > p { margin: 0; color: var(--muted); line-height: 1.5; }
+.ask .field input { max-width: 220px; }
+.ask .row-actions.end { margin-top: 2px; }

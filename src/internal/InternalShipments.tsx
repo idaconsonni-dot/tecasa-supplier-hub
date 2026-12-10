@@ -100,8 +100,8 @@ export function InternalShipments() {
                             {!s.received_at && <ActionButton
                               className="btn sm primary"
                               busyText="Guardando…"
+                              confirmar={{ title: '¿El envío ha llegado?', message: 'Se marcará como recibido y pasará al historial.', confirmText: 'Sí, ha llegado', cancelText: 'Todavía no' }}
                               onClick={async () => {
-                                if (!confirm('¿Confirmas que este envío se ha recibido? Pasará al historial.')) return;
                                 const r = await store.updateShipment(s.id, { status: 'arrived', estimated_arrival_date: today() });
                                 toast(r.ok ? 'Envío marcado como recibido y guardado en el historial.' : r.error, r.ok ? 'ok' : 'error');
                               }}
@@ -195,8 +195,8 @@ function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
           <ActionButton
             className="btn danger-ghost"
             busyText="Cancelando…"
+            confirmar={{ title: '¿Cancelar este envío?', message: 'Los lotes vuelven a estar disponibles para que Jiulong los envíe de nuevo.', confirmText: 'Cancelar el envío', cancelText: 'Dejarlo', danger: true }}
             onClick={async () => {
-              if (!confirm('¿Cancelar este envío? Los lotes vuelven a estar disponibles para que Jiulong los envíe de nuevo.')) return;
               const r = await store.cancelShipment(s);
               toast(r.ok ? 'Envío cancelado. Lotes liberados.' : r.error, r.ok ? 'ok' : 'error');
               if (r.ok) onClose();

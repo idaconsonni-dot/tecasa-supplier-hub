@@ -62,14 +62,12 @@ export function Users() {
                     <td>{p.role === 'supplier' ? nombreProveedor(p.supplier_id) : '—'}</td>
                     <td className="c-act">
                       <div className="row-actions">
-                        <ActionButton className="btn ghost sm" busyText="…" onClick={async () => {
-                          if (!confirm(`¿Darle una contraseña nueva a ${p.full_name || p.email}?`)) return;
+                        <ActionButton className="btn ghost sm" busyText="…" confirmar={{ title: 'Nueva contraseña', message: `Se le dará una contraseña nueva a ${p.full_name || p.email}. La de ahora dejará de servir.`, confirmText: 'Darle una nueva', cancelText: 'Dejarlo' }} onClick={async () => {
                           const r = await llamar({ action: 'reset', user_id: p.user_id });
                           if (r.password) setClave({ email: p.email ?? '', password: r.password });
                           else toast(r.error ?? 'No se pudo.', 'error');
                         }}>Nueva contraseña</ActionButton>
-                        <ActionButton className="btn ghost sm" busyText="…" onClick={async () => {
-                          if (!confirm(`¿Dar de baja a ${p.full_name || p.email}? Dejará de poder entrar.`)) return;
+                        <ActionButton className="btn ghost sm" busyText="…" confirmar={{ title: '¿Dar de baja?', message: `${p.full_name || p.email} dejará de poder entrar.`, confirmText: 'Dar de baja', cancelText: 'Dejarlo', danger: true }} onClick={async () => {
                           const r = await llamar({ action: 'disable', user_id: p.user_id });
                           if (r.ok) { toast('Usuario dado de baja.', 'ok'); cargar(); } else toast(r.error ?? 'No se pudo.', 'error');
                         }}>Dar de baja</ActionButton>

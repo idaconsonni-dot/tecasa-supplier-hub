@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useStore } from './store';
-import { ActionButton, useToast } from './ui';
+import { ActionButton, useAsk, useToast } from './ui';
 import { fmtDateTime } from './utils';
 
 /** Notas de un pedido: las escriben TECASA y Jiulong, y las ven los dos. */
 export function OrderNotes({ poNumber, es }: { poNumber: number; es?: boolean }) {
   const store = useStore();
   const toast = useToast();
+  const ask = useAsk();
   const [body, setBody] = useState('');
   const [open, setOpen] = useState(false);
   const notes = store.notes.filter((n) => n.sap_po_number === poNumber);
@@ -14,7 +15,7 @@ export function OrderNotes({ poNumber, es }: { poNumber: number; es?: boolean })
   const canDelete = (side: 'tecasa' | 'supplier') => !store.readOnly && (store.profile.role === 'internal' || side === 'supplier');
 
   const remove = async (id: string) => {
-    if (!confirm(es ? '¿Borrar esta nota?' : 'Delete this note?')) return;
+    if (!(await ask({ title: es ? '¿Borrar esta nota?' : 'Delete this note?', confirmText: es ? 'Borrar' : 'Delete', cancelText: es ? 'Cancelar' : 'Cancel', danger: true }))) return;
     const r = await store.deleteOrderNote(id);
     if (!r.ok) toast(r.error, 'error');
   };

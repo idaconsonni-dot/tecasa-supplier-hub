@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { groupByPo, lineStates, type LineState } from '../calc';
 import { useStore } from '../store';
 import type { Plan, PoLine } from '../types';
-import { ActionButton, Search, useToast } from '../ui';
+import { ActionButton, Search, useAsk, useToast } from '../ui';
 import { AUTO_ACCEPT_DAYS, daysBetween, fmt, fmtDate, fmtShort, lineKey, matches, needsApproval, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { OrderNotes } from '../OrderNotes';
@@ -386,6 +386,7 @@ function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean
 function BatchLine({ state, plan, inline = false }: { state: LineState; plan: Plan; inline?: boolean }) {
   const store = useStore();
   const toast = useToast();
+  const ask = useAsk();
   const pending = store.dateRequests.find((request) => request.plan_id === plan.id && request.status === 'pending');
   const lastRequest = store.dateRequests.filter((request) => request.plan_id === plan.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const rejected = lastRequest?.status === 'rejected' ? lastRequest : null;
@@ -396,13 +397,18 @@ function BatchLine({ state, plan, inline = false }: { state: LineState; plan: Pl
   const canEdit = !inShipment && !pending && !store.readOnly;
 
   const changeDate = async () => {
-    const next = prompt('Enter the new ready date (YYYY-MM-DD):', plan.planned_ready_date);
-    if (!next || next === plan.planned_ready_date) return;
+    const next = await ask({
+      title: 'Change the ready date',
+      input: { label: 'New ready date', type: 'date', value: plan.planned_ready_date },
+      confirmText: 'Send date',
+      cancelText: 'Cancel',
+    });
+    if (typeof next !== 'string' || !next || next === plan.planned_ready_date) return;
     const result = await store.requestPlanDateChange(plan, next);
     toast(result.ok ? (needsApproval(state.line.due_date, next) ? 'New date sent. TECASA will approve or reject it.' : 'Date changed.') : result.error, result.ok ? 'ok' : 'error');
   };
   const remove = async () => {
-    if (!confirm('Remove this ready date?')) return;
+    if (!(await ask({ title: 'Remove this ready date?', message: 'The item goes back to the list of items without a date.', confirmText: 'Remove', cancelText: 'Keep it', danger: true }))) return;
     const result = await store.deletePlan(plan.id);
     toast(result.ok ? 'Date removed.' : result.error, result.ok ? 'ok' : 'error');
   };
