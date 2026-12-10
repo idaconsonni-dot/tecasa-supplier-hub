@@ -1076,3 +1076,10 @@ label.ar-batch:hover { border-color: var(--brand); }
 /* Las fechas de la lista de pedidos nunca parten en dos líneas */
 .table td.fecha-col, .table th { white-space: nowrap; }
 .table td.fecha-col small.block { margin-top: 2px; }
+
+/* Inicio del proveedor: avisos a la izquierda, lo que viene a la derecha */
+.home-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.home-split .rows .row { cursor: pointer; }
+.band-key[disabled] { cursor: default; }
+@media (max-width: 1100px) { .home-split { grid-template-columns: minmax(0, 1fr); } }
+.error-detail { font-family: var(--mono); font-size: 12.5px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius-sm); padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

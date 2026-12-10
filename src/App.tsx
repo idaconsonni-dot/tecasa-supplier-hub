@@ -4,6 +4,7 @@ import { StoreProvider, useStore } from './store';
 import type { Profile } from './types';
 import { LangProvider, useLang } from './i18n';
 import { ActionButton, Modal, useToast } from './ui';
+import { ErrorBoundary } from './ErrorBoundary';
 import { fmtDateTime } from './utils';
 import { SupplierApp, navCountsSupplier, supplierRoutes } from './supplier/SupplierApp';
 import { InternalApp, navCountsInternal, internalRoutes } from './internal/InternalApp';
@@ -193,10 +194,10 @@ function Layout({ asSupplier, internal, preview, togglePreview, onSignOut }: { a
         )}
         {store.loading && !store.loadedAt ? (
           <div className="loading">{es ? 'Cargando datos…' : 'Loading…'}</div>
-        ) : asSupplier ? (
-          <SupplierApp route={current.id} go={go} />
         ) : (
-          <InternalApp route={route} go={go} />
+          <ErrorBoundary key={route} es={es} onBack={() => go(routes[0].id)}>
+            {asSupplier ? <SupplierApp route={current.id} go={go} /> : <InternalApp route={route} go={go} />}
+          </ErrorBoundary>
         )}
       </main>
 

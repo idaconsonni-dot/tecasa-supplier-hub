@@ -100,6 +100,39 @@ export function DateRail({ due, planned, need, big, es }: RailProps) {
   );
 }
 
+const BAND_ORDER: LineStatus[] = ['late', 'risk', 'new', 'ok', 'shipped'];
+const BAND_ICON: Record<LineStatus, string> = { late: '⏱', risk: '⚠', new: '●', ok: '✓', shipped: '⛴' };
+
+/** Cuántos pedidos hay en cada estado, pintados como una sola cinta. */
+export function StatusBand({ counts, es, onPick, hint }: { counts: Record<LineStatus, number>; es?: boolean; onPick?: (s: LineStatus) => void; hint?: Partial<Record<LineStatus, string>> }) {
+  const total = BAND_ORDER.reduce((t, k) => t + counts[k], 0) || 1;
+  return (
+    <section className="band">
+      <div className="band-bar" role="img" aria-label={es ? 'Reparto de los pedidos por estado' : 'Orders by status'}>
+        {BAND_ORDER.filter((k) => counts[k] > 0).map((k) => (
+          <i key={k} className={'band-seg ' + k} style={{ width: `${(counts[k] / total) * 100}%` }} title={`${counts[k]} ${statusLabel(k, es)}`} />
+        ))}
+      </div>
+      <div className="band-keys">
+        {BAND_ORDER.map((k) => (
+          <button key={k} className={'band-key ' + k} onClick={() => onPick?.(k)} title={hint?.[k]} disabled={!onPick}>
+            <i aria-hidden>{BAND_ICON[k]}</i>
+            <b className="mono">{counts[k]}</b>
+            <span>{statusLabel(k, es)}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** El estado de cada pedido, contado. */
+export function countOrders(groups: { lines: LineState[]; doc_num: number }[], confirmed: (docNum: number) => boolean) {
+  const out: Record<LineStatus, number> = { late: 0, risk: 0, new: 0, ok: 0, shipped: 0 };
+  groups.forEach((g) => { out[orderStatus(g.lines, confirmed(g.doc_num))]++; });
+  return out;
+}
+
 export function RailLegend({ es, need }: { es?: boolean; need?: boolean }) {
   return (
     <div className="rail-legend">

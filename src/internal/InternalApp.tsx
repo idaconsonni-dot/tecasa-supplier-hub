@@ -8,7 +8,7 @@ import { JiulongOrders } from './JiulongOrders';
 import { InternalShipments, shipmentRef } from './InternalShipments';
 import { PriceReview } from './PriceReview';
 import { OrderPage } from './OrderPage';
-import { orderStatus, statusLabel, type LineStatus } from '../status';
+import { StatusBand, orderStatus, type LineStatus } from '../status';
 import { FILTRO_KEY } from './JiulongOrders';
 
 export const internalRoutes: RouteDef[] = [
@@ -67,38 +67,14 @@ function estadoPedidos(d: Data): Record<LineStatus, number> {
   return out;
 }
 
-const BANDA: { key: LineStatus; filtro: string; pie: string }[] = [
-  { key: 'late', filtro: 'late', pie: 'Jiulong da una fecha posterior a la pedida' },
-  { key: 'risk', filtro: 'risk', pie: 'Sin fecha, o la fecha ya pasó y no ha salido' },
-  { key: 'new', filtro: 'noconf', pie: 'Jiulong todavía no ha dicho nada' },
-  { key: 'ok', filtro: 'all', pie: 'Con fecha de Jiulong y dentro de plazo' },
-  { key: 'shipped', filtro: 'all', pie: 'Ya ha salido de fábrica' },
-];
-
-const ICONO: Record<LineStatus, string> = { late: '⏱', risk: '⚠', new: '●', ok: '✓', shipped: '⛴' };
-
-function Banda({ go, d }: { go: (r: string) => void; d: Data }) {
-  const n = estadoPedidos(d);
-  const total = BANDA.reduce((t, x) => t + n[x.key], 0) || 1;
-  return (
-    <section className="band">
-      <div className="band-bar" role="img" aria-label="Reparto de los pedidos por estado">
-        {BANDA.filter((x) => n[x.key] > 0).map((x) => (
-          <i key={x.key} className={'band-seg ' + x.key} style={{ width: `${(n[x.key] / total) * 100}%` }} title={`${n[x.key]} ${statusLabel(x.key, true)}`} />
-        ))}
-      </div>
-      <div className="band-keys">
-        {BANDA.map((x) => (
-          <button key={x.key} className={'band-key ' + x.key} onClick={() => { sessionStorage.setItem(FILTRO_KEY, x.filtro); go('pedidos'); }} title={x.pie}>
-            <i aria-hidden>{ICONO[x.key]}</i>
-            <b className="mono">{n[x.key]}</b>
-            <span>{statusLabel(x.key, true)}</span>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
+const PIE: Partial<Record<LineStatus, string>> = {
+  late: 'Jiulong da una fecha posterior a la pedida',
+  risk: 'Sin fecha, o la fecha ya pasó y no ha salido',
+  new: 'Jiulong todavía no ha dicho nada',
+  ok: 'Con fecha de Jiulong y dentro de plazo',
+  shipped: 'Ya ha salido de fábrica',
+};
+const FILTRO: Record<LineStatus, string> = { late: 'late', risk: 'risk', new: 'noconf', ok: 'all', shipped: 'all' };
 
 interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; tag: string; ref?: string; title: string; text: string; when?: string | null; actions?: React.ReactNode; go?: string }
 
@@ -210,7 +186,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
 
   return (
     <div className="stack-lg">
-      <Banda go={go} d={store} />
+      <StatusBand es counts={estadoPedidos(store)} hint={PIE} onPick={(k) => { sessionStorage.setItem(FILTRO_KEY, FILTRO[k]); go('pedidos'); }} />
       <section className="card">
         <div className="card-head">
           <div><h3>Por hacer</h3><small className="muted">Lo que depende de vosotros. Se resuelve aquí mismo o con un clic.</small></div>

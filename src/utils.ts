@@ -12,10 +12,18 @@ export const fmtDate = (v: string | null | undefined, locale = 'en-GB') =>
 export const fmtDateTime = (v: string | null | undefined, locale = 'en-GB') =>
   v ? new Date(v).toLocaleString(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 
-export const money = (v: number | null | undefined, currency = 'EUR', locale = 'en-GB') =>
-  v === null || v === undefined
-    ? '—'
-    : new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(Number(v));
+/** SAP trae a veces monedas que no son códigos ISO ("RMB", con espacios…) e Intl revienta con ellas:
+ *  si no la entiende, se escribe el número y el código al lado en vez de tirar la pantalla. */
+export const money = (v: number | null | undefined, currency = 'EUR', locale = 'en-GB') => {
+  if (v === null || v === undefined) return '—';
+  const code = String(currency ?? '').trim().toUpperCase();
+  const opciones = { minimumFractionDigits: 2, maximumFractionDigits: 4 } as const;
+  try {
+    return new Intl.NumberFormat(locale, { style: 'currency', currency: code || 'EUR', ...opciones }).format(Number(v));
+  } catch {
+    return `${new Intl.NumberFormat(locale, opciones).format(Number(v))} ${code}`.trim();
+  }
+};
 
 export const daysBetween = (a: string, b: string) =>
   Math.round((new Date(b + 'T12:00:00').getTime() - new Date(a + 'T12:00:00').getTime()) / 86400000);

@@ -1,71 +1,122 @@
 import { useMemo } from 'react';
-import { groupByPo, isOpenShipment, lineStates, supplierDocsDone } from '../calc';
+import { groupByPo, isOpenShipment, lineStates, supplierDocsDone, type LineState } from '../calc';
 import { isRejected } from '../RejectedNotice';
 import { useStore } from '../store';
+import { StatusBand, countOrders } from '../status';
 import { fmt, fmtDate, lineKey, today } from '../utils';
 
-type Tone = 'bad' | 'warn' | 'info' | 'ok';
-interface Card { key: string; label: string; n: number; text: string; tone: Tone; go: () => void }
+const DAY = 86400000;
+const daysFrom = (from: string, to: string) => Math.round((new Date(to + 'T12:00:00Z').getTime() - new Date(from + 'T12:00:00Z').getTime()) / DAY);
+const inDays = (d: number) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : d === -1 ? 'yesterday' : d > 0 ? `in ${d} days` : `${-d} days ago`);
 
-/** Lleva a Pedidos mostrando solo los pedidos de esta tarjeta. */
-const focusOrders = (label: string, orders: number[], go: (r: string) => void) => () => {
-  sessionStorage.setItem('orders-focus', JSON.stringify({ label, orders: [...new Set(orders)] }));
-  go('orders');
-};
+type Tag = 'CONFIRM ORDER' | 'DATE CHANGE' | 'PRODUCTION DATE' | 'LATE' | 'SHIPMENT' | 'PRICE';
+interface Item { key: string; tag: Tag; tone: 'bad' | 'warn' | 'info'; ref: string; title: string; text: string; when?: string | null; act: () => void }
 
-/** Supplier start page: only what needs Jiulong's attention, most urgent first. */
+/** Supplier start page: everything TECASA is waiting on, most urgent first. */
 export function Home({ go }: { go: (r: string) => void }) {
   const store = useStore();
   const t = today();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
-  /** Abrir un pedido concreto, no la lista entera. */
-  const openOne = (docNum: number) => () => { sessionStorage.setItem('orders-open', String(docNum)); go('orders'); };
+  const orders = groupByPo(states);
+  const confirmed = (docNum: number) => store.confirmations.some((c) => c.sap_po_number === docNum);
+  const counts = countOrders(orders, confirmed);
 
-  // Dates TECASA did not accept and that still need a new date
+  const openOne = (docNum: number) => () => { sessionStorage.setItem('orders-open', String(docNum)); go('orders'); };
+  const focus = (label: string, docNums: number[]) => () => {
+    sessionStorage.setItem('orders-focus', JSON.stringify({ label, orders: [...new Set(docNums)] }));
+    go('orders');
+  };
+
+  const items: Item[] = [];
+
+  // 1. Orders with no confirmation uploaded yet
+  orders.filter((g) => !confirmed(g.doc_num)).forEach((g) => {
+    items.push({
+      key: 'c' + g.doc_num, tag: 'CONFIRM ORDER', tone: 'warn', ref: `PO ${g.doc_num}`, when: g.first,
+      title: `Confirm order ${g.doc_num}`,
+      text: `${g.lines.length} line${g.lines.length === 1 ? '' : 's'} · ${fmt(g.quantity)} units · upload your order confirmation`,
+      act: openOne(g.doc_num),
+    });
+  });
+
+  // 2. Dates TECASA did not accept: a new plan is needed
   const lastRejected = new Map<string, string>();
   store.dateRequests
     .filter((r) => r.kind === 'initial' && r.status === 'rejected' && r.sap_doc_entry != null)
     .forEach((r) => lastRejected.set(lineKey(r.sap_doc_entry!, r.sap_line_num!), r.requested_date));
-  const rejectedDates = states.filter((s) => s.remaining > 0 && lastRejected.has(lineKey(s.line.doc_entry, s.line.line_num)));
-  const rejectedPrices = store.prices.filter(isRejected);
-  const toConfirm = states.filter((s) => s.remaining > 0);
-  const overdueNoDate = toConfirm.filter((s) => s.line.due_date && s.line.due_date < t);
-  const shouldBeReady = store.plans.filter((p) => p.status === 'planned' && p.planned_ready_date < t && states.some((s) => s.batches.includes(p)));
-  const orders = groupByPo(states);
-  const noConfirmation = orders.filter((g) => !store.confirmations.some((c) => c.sap_po_number === g.doc_num));
-  const docsMissing = store.shipments.filter((s) => isOpenShipment(s) && !supplierDocsDone(s));
+  states.filter((s) => s.remaining > 0 && lastRejected.has(lineKey(s.line.doc_entry, s.line.line_num))).forEach((s) => {
+    items.push({
+      key: 'r' + lineKey(s.line.doc_entry, s.line.line_num), tag: 'DATE CHANGE', tone: 'bad',
+      ref: `PO ${s.line.doc_num} · ${s.line.item_code}`, when: s.line.due_date,
+      title: `TECASA did not accept ${fmtDate(lastRejected.get(lineKey(s.line.doc_entry, s.line.line_num)))} — send a new plan`,
+      text: `${fmt(s.remaining)} units requested for ${fmtDate(s.line.due_date)}`,
+      act: openOne(s.line.doc_num),
+    });
+  });
+
+  // 3. Batches that were due to be ready and have not shipped
+  states.forEach((s) => s.batches.filter((b) => (b.status === 'planned' || b.status === 'ready') && b.planned_ready_date < t).forEach((b) => {
+    items.push({
+      key: 'l' + b.id, tag: 'LATE', tone: 'bad', ref: `PO ${s.line.doc_num} · ${s.line.item_code}`, when: b.planned_ready_date,
+      title: `${fmt(b.planned_quantity)} units of ${s.line.item_code} are past your ready date`,
+      text: `You planned ${fmtDate(b.planned_ready_date)} and they have not shipped yet`,
+      act: openOne(s.line.doc_num),
+    });
+  }));
+
+  // 4. Lines still without a production date, the ones TECASA needs first
+  const sinFecha = (s: LineState) => s.remaining > 0 && !lastRejected.has(lineKey(s.line.doc_entry, s.line.line_num));
+  const pendientes = states.filter(sinFecha).sort((a, b) => String(a.line.due_date).localeCompare(String(b.line.due_date)));
+  pendientes.slice(0, 8).forEach((s) => {
+    items.push({
+      key: 'd' + lineKey(s.line.doc_entry, s.line.line_num), tag: 'PRODUCTION DATE',
+      tone: s.line.due_date && s.line.due_date < t ? 'bad' : 'warn',
+      ref: `PO ${s.line.doc_num} · ${s.line.item_code}`, when: s.line.due_date,
+      title: `Add a production date for ${s.line.item_code}`,
+      text: `${fmt(s.remaining)} units · TECASA asked for ${fmtDate(s.line.due_date)}`,
+      act: openOne(s.line.doc_num),
+    });
+  });
+
+  // 5. Shipments still missing the invoice or the packing list
+  store.shipments.filter((s) => isOpenShipment(s) && !supplierDocsDone(s)).forEach((s) => {
+    const falta = [!s.shipment_documents.some((d) => d.document_type === 'commercial_invoice') && 'Commercial Invoice', !s.shipment_documents.some((d) => d.document_type === 'packing_list') && 'Packing List'].filter(Boolean);
+    items.push({
+      key: 's' + s.id, tag: 'SHIPMENT', tone: 'warn', ref: s.invoice_number || s.shipment_number, when: s.estimated_departure_date,
+      title: `Complete shipment ${s.invoice_number || s.shipment_number}`,
+      text: `Missing: ${falta.join(' and ')}`,
+      act: () => go('shipments'),
+    });
+  });
+
+  // 6. Prices TECASA turned down
+  store.prices.filter(isRejected).forEach((p) => {
+    items.push({
+      key: 'p' + p.id, tag: 'PRICE', tone: 'bad', ref: p.item_code,
+      title: `Price change for ${p.item_code} was not accepted`,
+      text: 'Propose a new price',
+      act: () => go('prices'),
+    });
+  });
+
+  const peso = { bad: 0, warn: 1, info: 2 } as const;
+  items.sort((a, b) => peso[a.tone] - peso[b.tone] || String(a.when ?? '9999').localeCompare(String(b.when ?? '9999')));
+
+  // Right column
+  const in3w = new Date(Date.now() + 21 * DAY).toISOString().slice(0, 10);
+  const listo = states.flatMap((s) => s.batches.filter((b) => (b.status === 'planned' || b.status === 'ready') && b.planned_ready_date >= t && b.planned_ready_date <= in3w).map((b) => ({ s, b })))
+    .sort((x, y) => x.b.planned_ready_date.localeCompare(y.b.planned_ready_date)).slice(0, 8);
+  const moving = store.shipments.filter(isOpenShipment).sort((a, b) => String(a.estimated_departure_date).localeCompare(String(b.estimated_departure_date))).slice(0, 6);
   const waitingDates = store.dateRequests.filter((r) => r.status === 'pending').length;
   const waitingPrices = store.prices.filter((p) => p.change_status === 'pending').length;
 
-  const lateStates = states.filter((s) => s.batches.some((p) => shouldBeReady.includes(p)));
-  const cards: Card[] = [
-    { key: 'rd', label: 'Dates not accepted by TECASA', n: rejectedDates.length, text: 'Enter a new ready date for these articles', tone: 'bad', go: focusOrders('Dates TECASA did not accept', rejectedDates.map((s) => s.line.doc_num), go) },
-    { key: 'rp', label: 'Prices not accepted by TECASA', n: rejectedPrices.length, text: 'Propose a new price', tone: 'bad', go: () => go('prices') },
-    { key: 'late', label: 'Late', n: overdueNoDate.length + shouldBeReady.length, text: [overdueNoDate.length ? `${fmt(overdueNoDate.length)} past the requested date without a ready date` : '', shouldBeReady.length ? `${fmt(shouldBeReady.length)} past the ready date, not shipped` : ''].filter(Boolean).join(' · '), tone: 'bad', go: focusOrders('Late articles', [...overdueNoDate, ...lateStates].map((s) => s.line.doc_num), go) },
-    { key: 'tc', label: 'Articles to confirm', n: toConfirm.length, text: 'Accept the requested date or propose another', tone: 'warn', go: focusOrders('Articles to confirm', toConfirm.map((s) => s.line.doc_num), go) },
-    { key: 'nc', label: 'Order confirmations missing', n: noConfirmation.length, text: 'Upload your order confirmation / proforma invoice', tone: 'warn', go: focusOrders('Order confirmations missing', noConfirmation.map((g) => g.doc_num), go) },
-    { key: 'sd', label: 'Shipments missing documents', n: docsMissing.length, text: 'Upload the Commercial Invoice and Packing List', tone: 'warn', go: () => go('shipments') },
-  ];
-  const todo = cards.filter((c) => c.n > 0);
-
-  // Most urgent articles: requested date already passed, oldest first
-  const urgent = [...overdueNoDate].sort((a, b) => String(a.line.due_date).localeCompare(String(b.line.due_date))).slice(0, 8);
-
   return (
     <div className="stack-lg">
-      {todo.length === 0 ? (
-        <div className="sheet-empty">✓ Nothing needs your attention right now.</div>
-      ) : (
-        <section className="kpis">
-          {todo.map((c) => (
-            <button key={c.key} className={`kpi ${c.tone}`} onClick={c.go}>
-              <small>{c.label}</small>
-              <strong>{fmt(c.n)}</strong>
-              <span>{c.text}</span>
-            </button>
-          ))}
-        </section>
-      )}
+      <StatusBand
+        counts={counts}
+        onPick={(k) => focus(k === 'late' ? 'Late orders' : k === 'risk' ? 'Orders at risk' : k === 'new' ? 'New orders' : k === 'ok' ? 'Orders on time' : 'Shipped orders',
+          orders.filter((g) => countOrders([g], confirmed)[k] === 1).map((g) => g.doc_num))()}
+      />
 
       {(waitingDates > 0 || waitingPrices > 0) && (
         <div className="home-waiting">
@@ -75,27 +126,65 @@ export function Home({ go }: { go: (r: string) => void }) {
         </div>
       )}
 
-      {urgent.length > 0 && (
-        <section>
-          <h3 className="home-h">Most urgent</h3>
-          <div className="sheet-wrap">
-            <table className="sheet">
-              <thead><tr><th>Order</th><th>Reference</th><th className="num">Quantity</th><th>TECASA requested date</th><th /></tr></thead>
-              <tbody>
-                {urgent.map((s) => (
-                  <tr key={lineKey(s.line.doc_entry, s.line.line_num)}>
-                    <td><b>{s.line.doc_num}</b></td>
-                    <td><b>{s.line.item_code}</b></td>
-                    <td className="num">{fmt(s.remaining)}</td>
-                    <td className="st-bad">{fmtDate(s.line.due_date)}</td>
-                    <td className="c-act"><button className="mini-link" onClick={openOne(s.line.doc_num)}>Enter date →</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className="home-split">
+        <section className="card">
+          <div className="card-head">
+            <div><h3>Needs your attention</h3><small className="muted">Open an item to act on it. The most urgent come first.</small></div>
           </div>
+          {items.length === 0 ? (
+            <p className="muted pad">✓ Nothing needs your attention right now.</p>
+          ) : (
+            <ul className="todo-list">
+              {items.slice(0, 14).map((x) => (
+                <li key={x.key} className={'todo-item ' + x.tone} onClick={x.act} style={{ cursor: 'pointer' }}>
+                  <div className="grow">
+                    <div className="todo-tag"><b>{x.tag}</b><span>{x.ref}</span></div>
+                    <b>{x.title}</b><small>{x.text}</small>
+                  </div>
+                  {x.when && <div className="todo-when">{fmtDate(x.when)}<small>{inDays(daysFrom(t, x.when))}</small></div>}
+                  <div className="row-actions"><span className="mini-link">Open →</span></div>
+                </li>
+              ))}
+              {items.length > 14 && (
+                <li className="todo-item info" onClick={() => go('orders')} style={{ cursor: 'pointer' }}>
+                  <div className="grow"><b>{fmt(items.length - 14)} more open items</b><small>See them all in Orders</small></div>
+                  <div className="row-actions"><span className="mini-link">Orders →</span></div>
+                </li>
+              )}
+            </ul>
+          )}
         </section>
-      )}
+
+        <aside className="stack">
+          <section className="card">
+            <div className="card-head"><h3>Ready in the next 3 weeks</h3></div>
+            {listo.length ? (
+              <ul className="rows">
+                {listo.map(({ s, b }) => (
+                  <li className="row" key={b.id} onClick={openOne(s.line.doc_num)}>
+                    <div className="grow"><b>{s.line.item_code}</b><small>PO {s.line.doc_num} · {fmt(b.planned_quantity)} pcs</small></div>
+                    <div className="todo-when">{fmtDate(b.planned_ready_date)}<small>{inDays(daysFrom(t, b.planned_ready_date))}</small></div>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="muted pad">Nothing planned for the next three weeks.</p>}
+          </section>
+
+          <section className="card">
+            <div className="card-head"><h3>Shipments on the move</h3></div>
+            {moving.length ? (
+              <ul className="rows">
+                {moving.map((s) => (
+                  <li className="row" key={s.id} onClick={() => go('shipments')}>
+                    <div className="grow"><b>{s.invoice_number || s.shipment_number}</b><small>{supplierDocsDone(s) ? 'Documents complete' : 'Documents missing'}</small></div>
+                    <div className="todo-when">{s.estimated_departure_date ? 'ETD ' + fmtDate(s.estimated_departure_date) : 'No ETD'}<small>{s.estimated_arrival_date ? 'ETA ' + fmtDate(s.estimated_arrival_date) : 'no ETA'}</small></div>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="muted pad">No shipment is on the way right now.</p>}
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

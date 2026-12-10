@@ -34,7 +34,7 @@ export function OrderPage({ docNum, go }: { docNum: number; go: (r: string) => v
   const envios = store.shipments.filter((s) => s.shipment_lines.some((l) => planIds.has(l.plan_line_id) || l.production_plan_lines?.sap_po_number === docNum));
   const faltan = group.quantity - group.planned;
   const valor = group.lines.reduce((t, l) => t + (l.line.unit_price ?? 0) * l.line.open_quantity, 0);
-  const moneda = first.currency ?? 'EUR';
+  const moneda = first.currency?.trim() || 'EUR';
   const refs = new Set(group.refs);
   const necesidad = store.sales.filter((v) => refs.has(v.item_code) && v.due_date).map((v) => v.due_date!).sort()[0] ?? null;
 
@@ -149,7 +149,7 @@ export function OrderPage({ docNum, go }: { docNum: number; go: (r: string) => v
           <section className="card interno">
             <div className="card-head"><h3>Interno</h3><Badge tone="info">Solo TECASA</Badge></div>
             <div className="interno-grid">
-              <span><small>Coste unitario</small><b>{first.unit_price !== null ? money(first.unit_price, moneda, 'es-ES') : '—'}</b></span>
+              <span><small>Coste unitario</small><b>{first.unit_price ? money(first.unit_price, moneda, 'es-ES') : 'Sin precio en SAP'}</b></span>
               <span><small>Valor del pedido</small><b>{valor ? money(valor, moneda, 'es-ES') : '—'}</b></span>
               <span><small>Lo necesita un cliente</small><b>{necesidad ? fmtDate(necesidad, 'es-ES') : 'Sin demanda abierta'}</b></span>
               <span><small>Almacén</small><b>{first.warehouse_code ?? '—'}</b></span>
