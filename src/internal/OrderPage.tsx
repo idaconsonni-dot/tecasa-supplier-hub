@@ -6,7 +6,7 @@ import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { OrderDocs } from '../OrderDocs';
 import { OrderNotes } from '../OrderNotes';
-import { DateRail, RailLegend, StatusChip, lineStatus, orderStatus } from '../status';
+import { StatusChip, lineStatus, orderStatus } from '../status';
 import { fmt, fmtDate, fmtDateTime, money, today } from '../utils';
 
 const dias = (from: string | null, to: string | null) => (from && to ? Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) : 0);
@@ -62,7 +62,6 @@ export function OrderPage({ docNum, go }: { docNum: number; go: (r: string) => v
         <section className="stack">
           <div className="opage-bar">
             <h3>Líneas y fechas de fabricación</h3>
-            <RailLegend es need={Boolean(necesidad)} />
           </div>
           {group.lines.map((s, i) => {
             const planned = ultimaFecha(s);
@@ -79,11 +78,11 @@ export function OrderPage({ docNum, go }: { docNum: number; go: (r: string) => v
                   <DrawingEdition es value={s.line.drawing_edition} />
                   <small>{s.line.description}</small>
                 </div>
-                <DateRail es big due={s.line.due_date} planned={planned} need={necesidad} />
                 <div className="oline-foot">
                   <span><small>Fecha pedida</small><b>{fmtDate(s.line.due_date, 'es-ES')}</b></span>
                   <span><small>Fecha de Jiulong</small><b className={retraso ? 'bad-text' : ''}>{planned ? fmtDate(planned, 'es-ES') : 'Sin fecha'}{retraso ? ` (+${retraso} d)` : ''}</b></span>
-                  <span><small>Envíos</small><b>{enEnvio.length ? enEnvio.map((e) => e.invoice_number || e.shipment_number).join(', ') : 'Sin reservar'}</b></span>
+                  <span><small>Lo necesita un cliente</small><b>{necesidad ? fmtDate(necesidad, 'es-ES') : '—'}</b></span>
+          <span><small>Envíos</small><b>{enEnvio.length ? enEnvio.map((e) => e.invoice_number || e.shipment_number).join(', ') : 'Sin reservar'}</b></span>
                 </div>
 
                 {s.batches.length > 1 && (

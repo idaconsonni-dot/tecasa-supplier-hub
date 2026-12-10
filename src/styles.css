@@ -1102,7 +1102,7 @@ label.ar-batch:hover { border-color: var(--brand); }
 .plastic-card b { font-size: 15px; }
 
 /* Ficha de pedido: cada dato bajo su cabecera y los controles siempre en el mismo sitio */
-.oline-foot { grid-template-columns: repeat(4, minmax(150px, 1fr)); align-items: start; }
+.oline-foot { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: start; border-top: 0; padding-top: 4px; }
 .oline-foot > span { display: grid; gap: 3px; align-content: start; }
 .oline-foot > span > small:first-child { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
 .oline-foot .pl-price small { font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
