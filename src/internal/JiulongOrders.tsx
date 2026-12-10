@@ -6,14 +6,13 @@ import { DateRail, RailLegend, StatusChip, orderStatus, statusRank } from '../st
 import { fmt, fmtDate, matches } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { useSort } from '../sort';
-import { OrderSheet } from './OrderSheet';
 
 type F = 'all' | 'requests' | 'changes' | 'late' | 'risk' | 'nodate' | 'noconf';
 
 /** Inicio deja aquí el estado que quiere ver al pulsar una de sus cifras. */
 export const FILTRO_KEY = 'pedidos-filtro';
 
-export function JiulongOrders() {
+export function JiulongOrders({ go }: { go: (r: string) => void }) {
   const store = useStore();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const [q, setQ] = useState('');
@@ -23,7 +22,6 @@ export function JiulongOrders() {
     if (desde) return desde as F;
     return store.dateRequests.some((r) => r.status === 'pending') ? 'requests' : 'all';
   });
-  const [open, setOpen] = useState<number | null>(null);
   const groups = groupByPo(states.filter((s) => matches(q, s.line.doc_num, s.line.item_code, s.line.description)));
   const noDate = (g: (typeof groups)[number]) => g.lines.some((l) => l.batches.length === 0);
   const hasConf = (g: (typeof groups)[number]) => store.confirmations.some((c) => c.sap_po_number === g.doc_num);
@@ -72,30 +70,35 @@ export function JiulongOrders() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>{by('order', 'Pedido SAP')}</th><th>{by('date', 'Fecha pedido')}</th><th>{by('refs', 'Referencias')}</th><th className="num">{by('units', 'Unidades')}</th><th className="num">{by('planned', 'Con fecha')}</th><th>{by('due', 'Pedida → Jiulong')}</th><th>{by('status', 'Estado')}</th><th>Documentos</th></tr></thead>
+              <thead><tr><th>{by('order', 'Pedido SAP')}</th><th>{by('date', 'Fecha pedido')}</th><th>{by('refs', 'Referencias')}</th><th className="num">{by('units', 'Unidades')}</th><th>{by('status', 'Estado')}</th><th>{by('due', 'Pedida')}</th><th>{by('planned', 'Jiulong')}</th><th>Fechas</th><th className="c-act">Documentos</th></tr></thead>
               <tbody>
                 {sorted.map((g) => (
                   <Fragment key={g.doc_num}>
-                    <tr className="clickable" onClick={() => setOpen(open === g.doc_num ? null : g.doc_num)}>
-                      <td><b>{open === g.doc_num ? '▾' : '▸'} {g.doc_num}</b></td>
+                    <tr className="clickable" onClick={() => go('pedidos/' + g.doc_num)}>
+                      <td><b>{g.doc_num}</b></td>
                       <td>{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, 'es-ES') : <small className="muted">Pendiente de SAP</small>}</td>
                       <td className="clientes" title={g.refs.join(', ')}>
                         <small>{g.refs[0]}{g.refs.length > 1 ? ` +${g.refs.length - 1}` : ''}</small>
                       </td>
                       <td className="num">{fmt(g.quantity)}</td>
-                      <td className="num mono">{g.planned >= g.quantity ? 'todo' : `${fmt(g.planned)}/${fmt(g.quantity)}`}</td>
-                      <td><DateRail es due={g.first} planned={lastPlanned(g)} /></td>
                       <td className="estado">
                         <StatusChip es status={estado(g)} />
-                        {hasPendingRequest(g) && <Badge tone="bad">Fecha por aprobar</Badge>}
+                        {hasPendingRequest(g) && <Badge tone="bad">Por aprobar</Badge>}
                       </td>
-                      <td><OrderDocs poNumber={g.doc_num} es compact /></td>
+                      <td className="mono fecha-col">{fmtDate(g.first, 'es-ES')}</td>
+                      <td className="mono fecha-col">{(() => {
+                        const plan = lastPlanned(g);
+                        if (!plan) return <span className="bad-text">Sin fecha</span>;
+                        const d = g.first ? Math.round((new Date(plan).getTime() - new Date(g.first).getTime()) / 86400000) : 0;
+                        return <>
+                          <span className={d > 0 ? 'bad-text' : ''}>{fmtDate(plan, 'es-ES')}</span>
+                          {d > 0 && <small className="retraso"> +{d}d</small>}
+                          {g.planned < g.quantity && <small className="block warn-text">falta en parte</small>}
+                        </>;
+                      })()}</td>
+                      <td><DateRail es due={g.first} planned={lastPlanned(g)} /></td>
+                      <td className="c-act" onClick={(e) => e.stopPropagation()}><OrderDocs poNumber={g.doc_num} es compact /></td>
                     </tr>
-                    {(open === g.doc_num || f === 'requests') && (
-                      <tr className="detail-row">
-                        <td colSpan={8}><OrderSheet group={g} confirmed={hasConf(g)} /></td>
-                      </tr>
-                    )}
                   </Fragment>
                 ))}
               </tbody>

@@ -122,7 +122,7 @@ export function PurchasePlan() {
                 <thead>
                   <tr>
                     <th><input type="checkbox" checked={chosen.length === toBuy.length} onChange={(e) => setSel(Object.fromEntries(toBuy.map((x) => [x.code, e.target.checked])))} /></th>
-                    <th>{by('ref', 'Referencia')}</th><th>{by('cust', 'Clientes')}</th><th>Stock y demanda</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>{by('order', 'Cuándo pedir')}</th><th className="col-act">Quitar</th>
+                    <th>{by('ref', 'Referencia')}</th><th>{by('order', 'Prioridad')}</th><th>Cobertura</th><th className="num">{by('buy', 'A pedir')}</th><th className="num">{by('price', 'Precio')}</th><th>{by('order', 'Cuándo pedir')}</th><th className="col-act">Quitar</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -133,10 +133,11 @@ export function PurchasePlan() {
                         <td><input type="checkbox" checked={isOn(x.code)} onChange={(e) => setSel({ ...sel, [x.code]: e.target.checked })} /></td>
                         <td title={x.description}>
                           <b>{x.code}</b>
+                          <small className="block muted" title={x.customers.join(', ')}>{x.orders} ped. · {x.customers.join(', ')}</small>
                           {x.addedManually && <small className="block muted">añadida a mano</small>}
                         </td>
-                        <td className="clientes" title={x.customers.join(', ')}><small>{x.orders} ped. · {x.customers.join(', ')}</small></td>
-                        <td className="why"><small>{`${fmt(x.demand)} pedidas · ${fmt(x.fromStock)} en stock${x.openPo ? ` · ${fmt(x.openPo)} ya pedidas` : ''}`}</small></td>
+                        <td><Prioridad orderBy={x.orderBy} /></td>
+                        <td className="cob"><Cobertura stock={x.fromStock} pedido={x.openPo} necesario={x.demand} falta={x.suggested} /></td>
                         <td className="num"><input className="qty" type="number" min={0} value={q(x.code, x.suggested)} onChange={(e) => setQty({ ...qty, [x.code]: e.target.value })} /></td>
                         <td className="num">
                           {p?.change_status === 'pending' ? (
@@ -146,13 +147,8 @@ export function PurchasePlan() {
                           )}
                         </td>
                         <td className="when">
-                          {(() => {
-                            if (!x.orderBy) return <small className="muted">Sin fecha de cliente</small>;
-                            if (x.orderBy <= today()) return <Badge tone="bad">Pedir ya</Badge>;
-                            if (x.orderBy <= addDays(today(), 30)) return <Badge tone="warn">Este mes</Badge>;
-                            return <Badge tone="info">{fmtDate(x.orderBy, 'es-ES')}</Badge>;
-                          })()}
-                          <small className="muted">{x.firstNeed ? `lo necesitan el ${fmtDate(x.firstNeed, 'es-ES')}` : ''}</small>
+                          <b className="mono">{x.orderBy ? fmtDate(x.orderBy, 'es-ES') : '—'}</b>
+                          <small className="muted">{x.firstNeed ? `lo necesitan el ${fmtDate(x.firstNeed, 'es-ES')}` : 'sin fecha de cliente'}</small>
                         </td>
                         <td className="c-act">
                           <div className="row-actions">
@@ -303,5 +299,32 @@ function OtherNeeds() {
         </details>
       )}
     </section>
+  );
+}
+
+/** Alta si ya habría que haberlo pedido, media si toca este mes, baja si queda tiempo. */
+function Prioridad({ orderBy }: { orderBy: string | null }) {
+  if (!orderBy) return <span className="prio baja">Baja</span>;
+  if (orderBy <= today()) return <span className="prio alta">Alta</span>;
+  if (orderBy <= addDays(today(), 30)) return <span className="prio media">Media</span>;
+  return <span className="prio baja">Baja</span>;
+}
+
+/** Lo que hay (stock + ya pedido) frente a lo que hace falta, y lo que falta por cubrir. */
+function Cobertura({ stock, pedido, necesario, falta }: { stock: number; pedido: number; necesario: number; falta: number }) {
+  const total = Math.max(necesario, stock + pedido, 1);
+  const pct = (n: number) => `${(n / total) * 100}%`;
+  return (
+    <div className="cobertura">
+      <div className="cob-bar">
+        <i className="cob-stock" style={{ width: pct(stock) }} title={`${fmt(stock)} en stock`} />
+        <i className="cob-po" style={{ width: pct(pedido) }} title={`${fmt(pedido)} ya pedidas`} />
+        <i className="cob-falta" style={{ width: pct(falta) }} title={`faltan ${fmt(falta)}`} />
+      </div>
+      <small>
+        {fmt(stock)} stock + {fmt(pedido)} pedido<br />de {fmt(necesario)} necesario
+        {falta > 0 && <b className="bad-text"> · faltan {fmt(falta)}</b>}
+      </small>
+    </div>
   );
 }

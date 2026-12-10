@@ -135,7 +135,9 @@ function Layout({ asSupplier, internal, preview, togglePreview, onSignOut }: { a
   const store = useStore();
   const routes = asSupplier ? supplierRoutes : internalRoutes;
   const [route, go] = useRoute(routes[0].id);
-  const current = routes.find((r) => r.id === route) ?? routes[0];
+  // Una ruta puede llevar detalle detrás: "pedidos/2620031" sigue siendo la sección Pedidos.
+  const current = routes.find((r) => r.id === route.split('/')[0]) ?? routes[0];
+  const detalle = route.includes('/');
   const [account, setAccount] = useState<'name' | 'password' | null>(null);
   const es = !asSupplier;
   const lastSap = [...store.poLines, ...store.sales].map((x) => x.source_updated_at).filter(Boolean).sort().at(-1);
@@ -183,16 +185,18 @@ function Layout({ asSupplier, internal, preview, togglePreview, onSignOut }: { a
           </div>
         )}
         {store.demo && <div className="preview-bar demo">Demo · sample data, changes are not saved</div>}
-        <div className="page-head">
-          <h1>{current.title}</h1>
-          <p>{current.sub}</p>
-        </div>
+        {!detalle && (
+          <div className="page-head">
+            <h1>{current.title}</h1>
+            <p>{current.sub}</p>
+          </div>
+        )}
         {store.loading && !store.loadedAt ? (
           <div className="loading">{es ? 'Cargando datos…' : 'Loading…'}</div>
         ) : asSupplier ? (
           <SupplierApp route={current.id} go={go} />
         ) : (
-          <InternalApp route={current.id} go={go} />
+          <InternalApp route={route} go={go} />
         )}
       </main>
 

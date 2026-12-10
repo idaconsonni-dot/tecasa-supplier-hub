@@ -7,6 +7,7 @@ import { PurchasePlan } from './PurchasePlan';
 import { JiulongOrders } from './JiulongOrders';
 import { InternalShipments, shipmentRef } from './InternalShipments';
 import { PriceReview } from './PriceReview';
+import { OrderPage } from './OrderPage';
 import { orderStatus, statusLabel, type LineStatus } from '../status';
 import { FILTRO_KEY } from './JiulongOrders';
 
@@ -41,12 +42,13 @@ export function navCountsInternal(d: Data): Record<string, number> {
 }
 
 export function InternalApp({ route, go }: { route: string; go: (r: string) => void }) {
-  switch (route) {
+  const [base, detalle] = route.split('/');
+  switch (base) {
     case 'compra': return <PurchasePlan />;
-    case 'pedidos': return <JiulongOrders />;
+    case 'pedidos': return detalle ? <OrderPage docNum={Number(detalle)} go={go} /> : <JiulongOrders go={go} />;
     case 'envios': return <InternalShipments />;
     case 'precios': return <PriceReview />;
-    case 'documentos': return <JiulongOrders />;
+    case 'documentos': return <JiulongOrders go={go} />;
     default: return <Inicio go={go} />;
   }
 }
@@ -70,24 +72,45 @@ const BANDA: { key: LineStatus; filtro: string; pie: string }[] = [
   { key: 'risk', filtro: 'risk', pie: 'Sin fecha, o la fecha ya pasó y no ha salido' },
   { key: 'new', filtro: 'noconf', pie: 'Jiulong todavía no ha dicho nada' },
   { key: 'ok', filtro: 'all', pie: 'Con fecha de Jiulong y dentro de plazo' },
+  { key: 'shipped', filtro: 'all', pie: 'Ya ha salido de fábrica' },
 ];
+
+const ICONO: Record<LineStatus, string> = { late: '⏱', risk: '⚠', new: '●', ok: '✓', shipped: '⛴' };
 
 function Banda({ go, d }: { go: (r: string) => void; d: Data }) {
   const n = estadoPedidos(d);
+  const total = BANDA.reduce((t, x) => t + n[x.key], 0) || 1;
   return (
     <section className="band">
-      {BANDA.map((x) => (
-        <button key={x.key} className={'band-tile ' + x.key} onClick={() => { sessionStorage.setItem(FILTRO_KEY, x.filtro); go('pedidos'); }}>
-          <b className="mono">{n[x.key]}</b>
-          <span>{statusLabel(x.key, true)}</span>
-          <small>{x.pie}</small>
-        </button>
-      ))}
+      <div className="band-bar" role="img" aria-label="Reparto de los pedidos por estado">
+        {BANDA.filter((x) => n[x.key] > 0).map((x) => (
+          <i key={x.key} className={'band-seg ' + x.key} style={{ width: `${(n[x.key] / total) * 100}%` }} title={`${n[x.key]} ${statusLabel(x.key, true)}`} />
+        ))}
+      </div>
+      <div className="band-keys">
+        {BANDA.map((x) => (
+          <button key={x.key} className={'band-key ' + x.key} onClick={() => { sessionStorage.setItem(FILTRO_KEY, x.filtro); go('pedidos'); }} title={x.pie}>
+            <i aria-hidden>{ICONO[x.key]}</i>
+            <b className="mono">{n[x.key]}</b>
+            <span>{statusLabel(x.key, true)}</span>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }
 
-interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; title: string; text: string; actions?: React.ReactNode; go?: string }
+interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; tag: string; ref?: string; title: string; text: string; when?: string | null; actions?: React.ReactNode; go?: string }
+
+/** "hoy", "ayer", "en 3 días", "hace 5 días" — lo que de verdad dice cuánto corre prisa. */
+function cuando(fecha: string | null | undefined, t: string) {
+  if (!fecha) return null;
+  const d = daysFrom(t, fecha);
+  if (d === 0) return 'hoy';
+  if (d === 1) return 'mañana';
+  if (d === -1) return 'ayer';
+  return d > 0 ? `en ${d} días` : `hace ${-d} días`;
+}
 
 function Inicio({ go }: { go: (r: string) => void }) {
   const store = useStore();
@@ -103,8 +126,9 @@ function Inicio({ go }: { go: (r: string) => void }) {
   store.dateRequests.filter((r) => r.status === 'pending').forEach((r) => {
     const plan = planBy.get(r.plan_id);
     todos.push({
-      key: 'd' + r.id, tone: 'bad', title: `Fecha por aprobar · Pedido ${plan?.sap_po_number ?? ''} · ${plan?.item_code ?? ''}`,
-      text: `Pedíais ${fmtDate(r.old_date, 'es-ES')} → Jiulong propone ${fmtDate(r.requested_date, 'es-ES')} (+${daysFrom(r.old_date, r.requested_date)} días)`,
+      key: 'd' + r.id, tone: 'bad', tag: 'CAMBIO DE FECHA', ref: `Pedido ${plan?.sap_po_number ?? ''} · ${plan?.item_code ?? ''}`, when: r.old_date,
+      title: `Jiulong pide mover ${plan?.item_code ?? 'la línea'} al ${fmtDate(r.requested_date, 'es-ES')}`,
+      text: `Pedíais ${fmtDate(r.old_date, 'es-ES')} (+${daysFrom(r.old_date, r.requested_date)} días)`,
       actions: <>
         <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const x = await store.reviewPlanDateRequest(r, 'accepted'); toast(x.ok ? 'Fecha aceptada.' : x.error, x.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
         <ActionButton className="btn ghost sm" busyText="…" onClick={async () => { const x = await store.reviewPlanDateRequest(r, 'rejected'); toast(x.ok ? 'Rechazada. Jiulong ve el aviso.' : x.error, x.ok ? 'ok' : 'error'); }}>Rechazar</ActionButton>
@@ -114,7 +138,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
   store.prices.filter((p) => p.change_status === 'pending').forEach((p) => {
     const pct = p.previous_price && p.current_price !== null ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null;
     todos.push({
-      key: 'p' + p.id, tone: 'bad', title: `Precio por aprobar · ${p.item_code}`,
+      key: 'p' + p.id, tone: 'bad', tag: 'PRECIO', ref: p.item_code, title: `Precio por aprobar · ${p.item_code}`,
       text: p.previous_price ? `${money(p.previous_price, p.currency)} → ${money(p.current_price, p.currency)}${pct !== null ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)} %)` : ''}` : `Precio nuevo: ${money(p.current_price, p.currency)}`,
       actions: <>
         <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const x = await store.reviewPrice(p, 'accepted'); toast(x.ok ? 'Precio aceptado.' : x.error, x.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
@@ -140,16 +164,41 @@ function Inicio({ go }: { go: (r: string) => void }) {
     todos.push({
       key: 's' + s.id,
       tone: 'warn',
-      title: `${name} · ${falta.length > 1 ? 'faltan' : 'falta'} ${lista(falta)}`,
+      tag: 'ENVÍO',
+      ref: name,
+      when: s.estimated_arrival_date,
+      title: `${falta.length > 1 ? 'Faltan' : 'Falta'} ${lista(falta)}`,
       text: porque.join(' '),
       go: 'envios',
     });
   });
-  if (c.toBuy) todos.push({ key: 'buy', tone: 'info', title: `Comprar · ${plural(c.toBuy, 'referencia')}`, text: 'Hay demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
-  if (c.otherNeeds) todos.push({ key: 'other', tone: 'info', title: `Otras referencias con necesidad · ${plural(c.otherNeeds, 'referencia')}`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
+  if (c.toBuy) todos.push({ key: 'buy', tone: 'info', tag: 'COMPRAR', title: `Hay que pedir ${plural(c.toBuy, 'referencia')}`, text: 'Demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
+  if (c.otherNeeds) todos.push({ key: 'other', tone: 'info', tag: 'OTRAS REFERENCIAS', title: `${plural(c.otherNeeds, 'referencia')} con necesidad`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
+
+  // Lo que Jiulong dijo que estaría listo y no ha salido, de lo más antiguo a lo más nuevo
+  states.forEach((st) => st.batches.filter((b) => (b.status === 'planned' || b.status === 'ready') && b.planned_ready_date < t).forEach((b) => {
+    todos.push({
+      key: 'l' + b.id, tone: 'bad', tag: 'TARDE', ref: `Pedido ${st.line.doc_num} · ${st.line.item_code}`, when: b.planned_ready_date,
+      title: `${fmt(b.planned_quantity)} uds de ${st.line.item_code} tenían que estar listas`,
+      text: `Jiulong puso el ${fmtDate(b.planned_ready_date, 'es-ES')} y todavía no ha salido.`,
+      go: 'pedidos/' + st.line.doc_num,
+    });
+  }));
+  // Líneas sin ninguna fecha, empezando por las que antes se piden
+  states.filter((st) => st.batches.length === 0 && st.line.due_date).sort((a, b) => String(a.line.due_date).localeCompare(String(b.line.due_date))).slice(0, 6).forEach((st) => {
+    todos.push({
+      key: 'n' + st.line.doc_entry + '-' + st.line.line_num, tone: 'warn', tag: 'SIN FECHA', ref: `Pedido ${st.line.doc_num} · ${st.line.item_code}`, when: st.line.due_date,
+      title: `Jiulong no ha dado fecha para ${st.line.item_code}`,
+      text: `${fmt(st.line.open_quantity)} uds pedidas para el ${fmtDate(st.line.due_date, 'es-ES')}.`,
+      go: 'pedidos/' + st.line.doc_num,
+    });
+  });
 
   const arriving = open.filter((s) => s.estimated_arrival_date && s.estimated_arrival_date <= in7)
     .sort((a, b) => String(a.estimated_arrival_date).localeCompare(String(b.estimated_arrival_date)));
+
+  const peso: Record<Todo['tone'], number> = { bad: 0, warn: 1, info: 2 };
+  todos.sort((a, b) => peso[a.tone] - peso[b.tone] || String(a.when ?? '9999').localeCompare(String(b.when ?? '9999')));
 
   const orderDate = new Map(store.poLines.map((l) => [l.doc_num, l.order_date]));
   const docNums = [...new Set(store.poLines.map((l) => l.doc_num))];
@@ -171,8 +220,11 @@ function Inicio({ go }: { go: (r: string) => void }) {
           <ul className="todo-list">
             {todos.map((x) => (
               <li key={x.key} className={'todo-item ' + x.tone} onClick={x.go ? () => go(x.go!) : undefined} style={x.go ? { cursor: 'pointer' } : undefined}>
-                <span className="todo-dot" />
-                <div className="grow"><b>{x.title}</b><small>{x.text}</small></div>
+                <div className="grow">
+                  <div className="todo-tag"><b>{x.tag}</b>{x.ref && <span>{x.ref}</span>}</div>
+                  <b>{x.title}</b><small>{x.text}</small>
+                </div>
+                {x.when && <div className="todo-when">{fmtDate(x.when, 'es-ES')}<small>{cuando(x.when, t)}</small></div>}
                 <div className="row-actions" onClick={(e) => e.stopPropagation()}>{x.actions ?? (x.go && <button className="btn ghost sm" onClick={() => go(x.go!)}>Abrir →</button>)}</div>
               </li>
             ))}

@@ -984,46 +984,25 @@ label.ar-batch:hover { border-color: var(--brand); }
 .sheet-bar { flex-wrap: wrap; }
 .sheet-bar .rail-legend { margin-left: auto; padding-right: 4px; }
 
-/* ============ Ficha de pedido (fase 2) ============ */
-.osheet { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
-.osheet-head { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; padding: 16px 20px; border-bottom: 1px solid var(--rule); background: var(--paper); }
-.osheet-id small, .osheet-facts small { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 3px; }
-.osheet-id b { font-family: var(--mono); font-size: 22px; letter-spacing: -0.01em; }
-.osheet-facts { display: flex; gap: 28px; flex-wrap: wrap; margin-left: auto; }
-.osheet-facts > span { display: block; }
-.osheet-facts b { font-size: 15px; }
-
-.osheet-grid { display: grid; }
-.osheet-row { display: grid; grid-template-columns: minmax(190px, 1.1fr) 90px minmax(270px, 1.4fr) 120px minmax(240px, 1.3fr); gap: 20px; align-items: start; padding: 16px 20px; border-bottom: 1px solid var(--rule); }
-.osheet-row:last-child { border-bottom: 0; }
-.osheet-labels { padding-top: 10px; padding-bottom: 10px; background: var(--paper-2); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
-.osheet-ref b { font-size: 15px; }
-.osheet-ref small { display: block; margin-top: 3px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.osheet-row .num { text-align: right; font-size: 15px; }
-.osheet-row .rail.big { margin-top: 2px; }
-.osheet-plans { display: grid; gap: 10px; font-size: 13.5px; }
-.osheet-plans .internal-batch { display: grid; gap: 6px; }
-.osheet-foot { padding: 14px 20px; border-top: 1px solid var(--rule); }
-.osheet .notes { border-top: 1px solid var(--rule); }
-.detail-row > td { padding: 0 0 18px; background: none; }
-.osheet-ref { display: grid; gap: 4px; justify-items: start; align-content: start; }
-.osheet-ed { display: block; }
-.osheet-plans .internal-batch { gap: 5px; }
-.osheet-plan { white-space: nowrap; }
-.osheet-tags { display: flex; flex-wrap: wrap; gap: 5px; }
-
 /* ============ Cinta de estado de los pedidos (Inicio) ============ */
-.band { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.band-tile { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 14px 16px; background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--rule-strong); border-radius: var(--radius-sm); cursor: pointer; }
-.band-tile:hover { border-color: var(--ink-3); }
-.band-tile b { font-size: 30px; line-height: 1.05; letter-spacing: -0.02em; }
-.band-tile span { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-2); }
-.band-tile small { color: var(--ink-3); font-size: 12.5px; line-height: 1.35; }
-.band-tile.late { border-left-color: var(--late); } .band-tile.late b { color: var(--late); }
-.band-tile.risk { border-left-color: var(--risk); } .band-tile.risk b { color: var(--risk); }
-.band-tile.new { border-left-color: var(--new); } .band-tile.new b { color: var(--new); }
-.band-tile.ok { border-left-color: var(--ok); } .band-tile.ok b { color: var(--ok); }
-@media (max-width: 900px) { .band { grid-template-columns: repeat(2, 1fr); } }
+.band { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); padding: 16px 18px; display: grid; gap: 14px; }
+.band-bar { display: flex; height: 7px; border-radius: 99px; overflow: hidden; background: var(--paper-2); }
+.band-seg { display: block; height: 100%; }
+.band-seg.late { background: var(--late); } .band-seg.risk { background: var(--risk); }
+.band-seg.new { background: var(--new); } .band-seg.ok { background: var(--ok); }
+.band-seg.shipped { background: var(--ink-3); }
+.band-keys { display: flex; gap: 10px; flex-wrap: wrap; }
+.band-key { display: flex; align-items: baseline; gap: 7px; border: 0; background: none; padding: 4px 10px; border-radius: var(--radius-sm); cursor: pointer; color: var(--ink-2); }
+.band-key:hover { background: var(--paper); }
+.band-key i { font-style: normal; font-size: 12px; }
+.band-key b { font-family: var(--mono); font-size: 18px; }
+.band-key span { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3); }
+.band-key.late i, .band-key.late b { color: var(--late); }
+.band-key.risk i, .band-key.risk b { color: var(--risk); }
+.band-key.new i, .band-key.new b { color: var(--new); }
+.band-key.ok i, .band-key.ok b { color: var(--ok); }
+.band-key.shipped i, .band-key.shipped b { color: var(--ink-3); }
+
 
 /* Columnas de acciones: con cabecera y en una sola línea, para que la fila no crezca */
 .c-act { width: 1%; text-align: right; white-space: nowrap; }
@@ -1035,3 +1014,65 @@ label.ar-batch:hover { border-color: var(--brand); }
 .sheet td { white-space: nowrap; }
 .sheet td .receipt-note { white-space: normal; }
 .sheet th, .sheet td { padding-left: 9px; padding-right: 9px; }
+
+/* ============ Página de un pedido ============ */
+.opage { display: grid; gap: 16px; }
+.opage-head h1 { font-size: 28px; margin: 4px 0 0; display: flex; align-items: center; gap: 12px; }
+.opage-facts { display: flex; gap: 30px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.opage-facts small, .interno-grid small, .oline-foot small { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 3px; }
+.opage-facts b { font-size: 15px; }
+.opage-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.opage-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.opage-bar h3 { margin: 0; }
+
+.oline { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); padding: 16px 18px 18px; display: grid; gap: 12px; }
+.oline-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.oline-ref { display: grid; gap: 3px; justify-items: start; }
+.oline-ref b { font-size: 16px; }
+.oline-ref small { color: var(--ink-3); }
+.oline .rail.big { margin: 6px 0 2px; }
+.oline-foot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.oline-foot b { font-size: 14.5px; }
+.oline-lotes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.oline-lotes li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.card.interno { border-color: color-mix(in oklch, var(--new) 30%, var(--rule)); }
+.interno-grid { display: grid; gap: 12px; padding: 14px 18px 18px; }
+.interno-grid b { font-size: 14.5px; }
+.retraso { color: var(--late); font-weight: 700; }
+.warn-text { color: var(--risk); }
+.table td .block { display: block; }
+@media (max-width: 1100px) { .opage-body { grid-template-columns: minmax(0, 1fr); } }
+.opage .volver { justify-self: start; padding-left: 0; }
+.rail-legend .k-need { width: 8px; height: 8px; border: 1.5px solid var(--ink-3); transform: rotate(45deg); }
+
+/* ============ Avisos de Inicio con etiqueta y fecha ============ */
+.todo-item { display: flex; align-items: flex-start; gap: 16px; }
+.todo-tag { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; }
+.todo-tag b { font-weight: 700; }
+.todo-tag span { color: var(--ink-3); }
+.todo-item.bad .todo-tag b { color: var(--late); }
+.todo-item.warn .todo-tag b { color: var(--risk); }
+.todo-item.info .todo-tag b { color: var(--new); }
+.todo-when { text-align: right; white-space: nowrap; font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
+.todo-when small { display: block; font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+.todo-item.bad .todo-when small { color: var(--late); }
+.todo-item .todo-dot { display: none; }
+
+/* ============ Compras: prioridad y cobertura ============ */
+.prio { display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; padding: 3px 9px; border-radius: var(--radius-xs); border: 1px solid; }
+.prio.alta { color: var(--late); background: var(--late-soft); border-color: color-mix(in oklch, var(--late) 35%, transparent); }
+.prio.media { color: var(--risk); background: var(--risk-soft); border-color: color-mix(in oklch, var(--risk) 35%, transparent); }
+.prio.baja { color: var(--ink-3); background: var(--paper-2); border-color: var(--rule-strong); }
+.cob { width: 230px; }
+.cobertura { display: grid; gap: 5px; }
+.cob-bar { display: flex; height: 7px; border-radius: 99px; overflow: hidden; background: var(--paper-2); }
+.cob-bar i { display: block; height: 100%; }
+.cob-stock { background: var(--ink); }
+.cob-po { background: var(--ink-3); }
+.cob-falta { background: var(--late); }
+.cobertura small { font-family: var(--mono); font-size: 11px; line-height: 1.45; color: var(--ink-3); }
+.when b { display: block; }
+/* Las fechas de la lista de pedidos nunca parten en dos líneas */
+.table td.fecha-col, .table th { white-space: nowrap; }
+.table td.fecha-col small.block { margin-top: 2px; }

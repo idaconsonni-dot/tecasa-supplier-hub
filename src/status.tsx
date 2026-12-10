@@ -100,13 +100,14 @@ export function DateRail({ due, planned, need, big, es }: RailProps) {
   );
 }
 
-export function RailLegend({ es }: { es?: boolean }) {
+export function RailLegend({ es, need }: { es?: boolean; need?: boolean }) {
   return (
     <div className="rail-legend">
       <span><i className="k-req" />{es ? 'Pedida' : 'Requested'}</span>
       <span><i className="k-plan" />{es ? 'Jiulong' : 'Planned'}</span>
       <span><i className="k-late" />{es ? 'Retraso' : 'Delay'}</span>
       <span><i className="k-today" />{es ? 'Hoy' : 'Today'}</span>
+      {need && <span><i className="k-need" />{es ? 'Lo necesita un cliente' : 'Internal need'}</span>}
     </div>
   );
 }
