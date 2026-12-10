@@ -11,7 +11,7 @@ import { ShipmentPicker } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
-import { SortSelect, useSort } from '../sort';
+import { DateRail, StatusChip, daysLate, orderStatus, statusLabel, statusRank, type LineStatus } from '../status';
 
 /** A confirmed batch that is not in a shipment yet. */
 const shippable = (state: LineState) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready');
@@ -29,56 +29,44 @@ const isOld = (g: { lines: LineState[] }) => isOldOrder(g.lines[0]?.line.order_d
 export function Orders() {
   const store = useStore();
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
-  const [filter, setFilter] = useState<'pending' | 'done'>(() => {
-    const wanted = sessionStorage.getItem('orders-view');
-    sessionStorage.removeItem('orders-view');
-    return wanted === 'done' ? 'done' : 'pending';
+  const [initial] = useState(() => {
+    const order = Number(sessionStorage.getItem('orders-open')) || null;
+    const finished = sessionStorage.getItem('orders-view') === 'done';
+    const raw = sessionStorage.getItem('orders-focus');
+    let focus: { label: string; orders: number[] } | null = null;
+    try { if (raw) focus = JSON.parse(raw); } catch { /* Invalid navigation state. */ }
+    return { order, finished, focus };
   });
-  // Si venimos de Inicio, se abre solo ese pedido, o solo los de la tarjeta pulsada
-  const asked = (() => {
-    const v = sessionStorage.getItem('orders-open');
-    sessionStorage.removeItem('orders-open');
-    return v ? Number(v) : null;
-  })();
-  const askedFocus = (() => {
-    const v = sessionStorage.getItem('orders-focus');
-    sessionStorage.removeItem('orders-focus');
-    if (!v) return null;
-    try {
-      const parsed = JSON.parse(v) as { label: string; orders: number[] };
-      return parsed.orders?.length ? parsed : null;
-    } catch { return null; }
-  })();
-  const [query, setQuery] = useState(asked ? String(asked) : '');
-  const [openOrder, setOpenOrder] = useState<number | null>(asked ?? (askedFocus?.orders.length === 1 ? askedFocus.orders[0] : null));
-  const [focus, setFocus] = useState(askedFocus);
+  useEffect(() => {
+    for (const key of ['orders-open', 'orders-focus', 'orders-view']) sessionStorage.removeItem(key);
+  }, []);
+  const [filter, setFilter] = useState<LineStatus | 'all'>(initial.finished ? 'shipped' : 'all');
+  const [query, setQuery] = useState('');
+  const [openOrder, setOpenOrder] = useState(initial.order);
+  const [focus, setFocus] = useState(initial.focus);
   const [shipOpen, setShipOpen] = useState(false);
-
-  const shown = states.filter((state) => matches(query, state.line.doc_num, state.line.item_code, state.line.description));
-  const hasConf = (doc: number) => store.confirmations.some((c) => c.sap_po_number === doc);
-  const needsDate = (g: { lines: LineState[] }) => g.lines.filter((state) => state.remaining > 0).length;
-  const readyCount = (g: { lines: LineState[] }) => g.lines.reduce((n, state) => n + dueToShip(state).length, 0);
-  const makingCount = (g: { lines: LineState[] }) => g.lines.reduce((n, state) => n + (shippable(state).length - dueToShip(state).length), 0);
-
-  /** Finalizado: todos sus artículos tienen fecha y han salido en un envío. */
-  const finished = (g: { lines: LineState[] }) => g.lines.length > 0 && g.lines.every(isSent);
-  const grouped = groupByPo(shown)
-    .filter((g) => (filter === 'done') === finished(g))
-    .filter((g) => !focus || focus.orders.includes(g.doc_num));
-  const groupSort = useSort(grouped, {
-    due: (g) => g.first,
-    orderDate: (g) => g.lines[0]?.line.order_date,
-    order: (g) => g.doc_num,
-    missing: (g) => -needsDate(g),
-    conf: (g) => (hasConf(g.doc_num) ? 1 : 0),
-  }, { key: 'orderDate', dir: -1 });
-  const groups = groupSort.sorted;
-
-  const readyToShip = states.flatMap(dueToShip).filter((plan) => !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'));
-
-  const allGroups = groupByPo(states);
-  const doneOrders = allGroups.filter((g) => g.lines.length > 0 && g.lines.every(isSent)).length;
-  const pendingOrders = allGroups.length - doneOrders;
+  const rows = groupByPo(states).map((group) => {
+    const confirmed = store.confirmations.some((c) => c.sap_po_number === group.doc_num);
+    const status = orderStatus(group.lines, confirmed);
+    const dates = group.lines.map(({ line, batches }) => {
+      const planned = batches.map((p) => p.planned_ready_date).sort().at(-1) ?? null;
+      return { due: line.due_date, planned, delay: daysLate(line.due_date, planned) };
+    });
+    const datesByDelay = [...dates].sort((a, b) => b.delay - a.delay);
+    const representative = datesByDelay[0]?.delay > 0
+      ? datesByDelay[0]
+      : dates.find((date) => date.due === group.first) ?? dates[0];
+    return { group, status, date: representative };
+  }).sort((a, b) => statusRank(a.status) - statusRank(b.status)
+    || (a.group.first ?? '9999').localeCompare(b.group.first ?? '9999')
+    || a.group.doc_num - b.group.doc_num);
+  const matchesSearch = rows.filter(({ group }) => matches(query, group.doc_num,
+    ...group.lines.flatMap(({ line }) => [line.item_code, line.description]))
+    && (!focus || focus.orders.includes(group.doc_num)));
+  const visible = matchesSearch.filter(({ status }) => filter === 'all' || status === filter);
+  const selected = rows.find(({ group }) => group.doc_num === openOrder)?.group;
+  const readyToShip = states.flatMap(dueToShip).filter((plan) =>
+    !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'));
 
   return (
     <div className="production-page">
@@ -90,8 +78,11 @@ export function Orders() {
 
       <div className="production-toolbar">
         <div className="seg production-tabs">
-          <button className={filter === 'pending' ? 'active' : ''} onClick={() => setFilter('pending')}>Open orders <b>{pendingOrders}</b></button>
-          <button className={filter === 'done' ? 'active' : ''} onClick={() => setFilter('done')}>Finished <b>{doneOrders}</b></button>
+          {(['all', 'late', 'risk', 'new', 'ok', 'shipped'] as const).map((key) => (
+            <button key={key} aria-pressed={filter === key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>
+              {key === 'all' ? 'All' : statusLabel(key)} <b>{matchesSearch.filter((row) => key === 'all' || row.status === key).length}</b>
+            </button>
+          ))}
         </div>
         <div className="row-actions">
           {!store.readOnly && (
@@ -99,8 +90,7 @@ export function Orders() {
               {readyToShip.length > 0 ? `Create shipment · ${readyToShip.length} ready →` : '+ New shipment'}
             </button>
           )}
-          <Search value={query} onChange={setQuery} placeholder="Search order or reference" />
-          <SortSelect sort={groupSort.sort} onChange={groupSort.setSort} options={[['orderDate', 'Order date'], ['due', 'TECASA requested date'], ['order', 'Order number'], ['missing', 'Most to confirm'], ['conf', 'Confirmation missing first']]} />
+          <Search value={query} onChange={setQuery} placeholder="Search PO, reference or description" />
         </div>
       </div>
 
@@ -113,33 +103,33 @@ export function Orders() {
         </div>
       )}
 
-      {groups.length === 0 ? (
-        <div className="production-empty"><span>✓</span><b>{query ? 'Nothing found.' : filter === 'done' ? 'No finished orders yet.' : 'No open orders. Everything has shipped.'}</b></div>
-      ) : (
-        <div className="order-card-list">
-          {groups.map((group) => {
-            // Todos plegados salvo el que se abra a propósito, o el que llegue pedido desde Inicio
-            const open = openOrder === group.doc_num;
-            const missing = needsDate(group);
-            const ready = readyCount(group);
-            const making = makingCount(group);
-            return (
-              <section className={'production-order ' + (open ? 'open' : '')} key={group.doc_num}>
-                <button className="production-order-head" onClick={() => setOpenOrder(open ? -1 : group.doc_num)}>
-                  <span className="order-chevron">{open ? '▾' : '▸'}</span>
-                  <span className="order-main"><b>Order {group.doc_num}</b><small>{group.lines.length} {group.lines.length === 1 ? 'article' : 'articles'} · {fmt(group.quantity)} units</small></span>
-                  <span className="order-date"><small>Order date</small><b>{group.lines[0]?.line.order_date ? fmtDate(group.lines[0].line.order_date) : 'Pending SAP sync'}</b></span>
-                  <span className="order-date"><small>TECASA requested date</small><b className={group.pastDue ? 'st-bad' : ''}>{fmtDate(group.first)}</b></span>
-                  <span className={'order-conf ' + (hasConf(group.doc_num) ? 'ok' : isOld(group) ? 'muted' : 'warn')}>{hasConf(group.doc_num) ? '✓ Confirmation uploaded' : 'Confirmation missing'}</span>
-                  <span className={'order-status ' + (missing ? 'warn' : ready ? 'info' : making ? 'making' : 'ok')}>
-                    {missing
-                      ? `${missing} ${missing === 1 ? 'article needs' : 'articles need'} a date`
-                      : ready ? `${ready} ready to ship`
-                      : making ? `${making} being made`
-                      : '✓ Nothing to do'}
-                  </span>
-                </button>
-                {open && (
+      {!selected ? (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>PO</th><th>Items</th><th>Qty</th><th>Status</th><th>Requested</th><th>Planned</th><th>Date rail</th></tr></thead>
+            <tbody>{visible.map(({ group, status, date }) => (
+              <tr key={group.doc_num} className="clickable" onClick={() => setOpenOrder(group.doc_num)}>
+                <td><button className="mini-link" onClick={(event) => { event.stopPropagation(); setOpenOrder(group.doc_num); }}>PO {group.doc_num}</button></td>
+                <td>{group.refs.join(', ')}</td>
+                <td className="num">{fmt(group.quantity)}</td>
+                <td><StatusChip status={status} /></td>
+                <td>{fmtDate(date?.due)}</td>
+                <td className={date?.delay ? 'st-bad' : ''}>{date?.planned ? fmtDate(date.planned) : 'No date'}{date?.delay ? ` +${date.delay}d` : ''}</td>
+                <td style={{ minWidth: 130 }}><DateRail due={date?.due} planned={date?.planned ?? null} /></td>
+              </tr>
+            ))}{visible.length === 0 && <tr><td colSpan={7}>No matching orders.</td></tr>}</tbody>
+          </table>
+          <small>Requested ▫ · Planned ● · Today │</small>
+        </div>
+      ) : (() => {
+        const group = selected;
+        const missing = group.lines.filter((state) => state.remaining > 0).length;
+        return (
+          <section className="production-order open">
+            <div className="production-order-body">
+              <button className="mini-link" onClick={() => setOpenOrder(null)}>← All orders</button>
+              <h2>PO {group.doc_num}</h2>
+            </div>
                   <div className="production-order-body">
                     {!isOld(group) && group.lines.filter((state) => state.remaining > 0 && state.pastDue).length > 0 && (
                       <p className="order-past-note">{`${group.lines.filter((state) => state.remaining > 0 && state.pastDue).length} of these articles are past the date TECASA asked for — please enter the real ready date.`}</p>
@@ -179,13 +169,9 @@ export function Orders() {
                     })()}
                     <OrderNotes poNumber={group.doc_num} />
                   </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
-      )}
-
+          </section>
+        );
+      })()}
 
       {shipOpen && <ShipmentPicker onClose={() => setShipOpen(false)} onDone={() => { setShipOpen(false); window.location.hash = '/shipments'; }} />}
     </div>
