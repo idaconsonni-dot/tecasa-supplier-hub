@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PriceImport } from '../PriceImport';
 import { useStore } from '../store';
 import type { CatalogItem, Price } from '../types';
 import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
@@ -11,6 +12,7 @@ type Filter = 'all' | 'missing' | 'pending' | 'rejected';
 
 export function Prices() {
   const store = useStore();
+  const [importar, setImportar] = useState(false);
   const [q, setQ] = useState('');
   const byCode = new Map(store.prices.map((p) => [p.item_code, p]));
   // Only references that have been on a Jiulong order in the app
@@ -39,9 +41,11 @@ export function Prices() {
 
   return (
     <div className="stack">
+      {importar && <PriceImport onClose={() => setImportar(false)} />}
       <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Search reference or description" />
         <Chips<Filter> value={filter} onChange={setFilter} options={[['all', 'All', catalog.length], ['missing', 'No price yet', missing], ['pending', 'In review', pending], ['rejected', 'Change rejected', rejected]]} />
+        {!store.readOnly && <button className="btn" onClick={() => setImportar(true)}>⬆ Upload price Excel</button>}
       </div>
       <section className="card">
         {rows.length === 0 ? (

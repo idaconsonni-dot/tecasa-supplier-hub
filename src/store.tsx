@@ -50,6 +50,8 @@ interface Store extends Data {
   updateShipment: (id: string, patch: Partial<Pick<Shipment, 'booking_reference' | 'invoice_number' | 'invoice_date' | 'plastic_recycled_kg' | 'plastic_non_recycled_kg' | 'vessel_name' | 'estimated_departure_date' | 'estimated_arrival_date' | 'status'>>) => Promise<Result>;
   cancelShipment: (shipment: Shipment) => Promise<Result>;
   savePrice: (itemCode: string, price: number, currency: 'EUR' | 'USD') => Promise<Result>;
+  /** Varios precios de una vez (importación de Excel). Devuelve cuántos se guardaron. */
+  savePrices: (rows: { itemCode: string; price: number; currency: 'EUR' | 'USD' }[]) => Promise<Result & { saved?: number }>;
   reviewPrice: (price: Price, decision: 'accepted' | 'rejected') => Promise<Result>;
   addOrderNote: (poNumber: number, body: string) => Promise<Result>;
   markJiulongItem: (itemCode: string, yes: boolean) => Promise<Result>;
@@ -434,6 +436,23 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
+    /** Importación: un solo viaje para todas las filas, y una recarga al final. */
+    const savePrices: Store['savePrices'] = async (rows) => {
+      const b = blocked();
+      if (b) return b;
+      if (!rows.length) return { ...ok, saved: 0 };
+      const payload = rows.map((r) => {
+        const existing = data.prices.find((x) => x.item_code === r.itemCode);
+        const supplierId = p.supplier_id ?? existing?.supplier_id ?? data.catalog.find((c) => c.item_code === r.itemCode)?.supplier_id ?? data.catalog[0]?.supplier_id;
+        return { supplier_id: supplierId, item_code: r.itemCode, current_price: r.price, currency: r.currency, changed_by: userId };
+      }).filter((x) => x.supplier_id);
+      if (!payload.length) return fail('No se encontró el proveedor de estas referencias.');
+      const { error } = await supabase.from('supplier_prices').upsert(payload, { onConflict: 'supplier_id,item_code' });
+      if (error) return fail('No se pudieron guardar los precios: ' + error.message);
+      await reload();
+      return { ...ok, saved: payload.length };
+    };
+
     const reviewPrice: Store['reviewPrice'] = async (price, decision) => {
       const b = blocked();
       if (b) return b;
@@ -525,7 +544,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PriceImport } from '../PriceImport';
 import { useStore } from '../store';
 import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
 import { ReferenceLink } from '../ReferenceLink';
@@ -9,6 +10,7 @@ type F = 'pending' | 'all' | 'missing';
 
 export function PriceReview() {
   const store = useStore();
+  const [importar, setImportar] = useState(false);
   const toast = useToast();
   const byCode = new Map(store.prices.map((p) => [p.item_code, p]));
   // Only references that have been on a Jiulong order in the app
@@ -37,7 +39,9 @@ export function PriceReview() {
       <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar referencia o descripción" />
         <Chips<F> value={f} onChange={setF} options={[['pending', 'Por revisar', pending], ['all', 'Todas', catalog.length], ['missing', 'Sin precio', missing]]} />
+        {!store.readOnly && <button className="btn" onClick={() => setImportar(true)}>⬆ Subir Excel de precios</button>}
       </div>
+      {importar && <PriceImport es onClose={() => setImportar(false)} />}
       <section className="card">
         {rows.length === 0 ? (
           <Empty title={f === 'pending' ? 'No hay cambios de precio pendientes' : 'Sin resultados'} />
