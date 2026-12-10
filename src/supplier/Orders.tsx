@@ -4,14 +4,14 @@ import { groupByPo, lineStates, type LineState } from '../calc';
 import { useStore } from '../store';
 import type { Plan, PoLine } from '../types';
 import { ActionButton, Search, useToast } from '../ui';
-import { AUTO_ACCEPT_DAYS, daysBetween, fmt, fmtDate, lineKey, matches, needsApproval, today } from '../utils';
+import { AUTO_ACCEPT_DAYS, daysBetween, fmt, fmtDate, fmtShort, lineKey, matches, needsApproval, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { OrderNotes } from '../OrderNotes';
 import { ShipmentPicker } from './PrepareShipment';
 import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { RejectedNotice, isRejected } from '../RejectedNotice';
-import { DateRail, StatusChip, daysLate, lineStatus, orderStatus, railScale, statusLabel, statusRank, type LineStatus } from '../status';
+import { DateRail, StatusChip, daysLate, lineStatus, orderStatus, statusLabel, statusRank, type LineStatus } from '../status';
 
 /** A confirmed batch that is not in a shipment yet. */
 const shippable = (state: LineState) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready');
@@ -66,9 +66,6 @@ export function Orders() {
     && (!focus || focus.orders.includes(group.doc_num)));
   const visible = matchesSearch.filter(({ status }) => filter === 'all' || status === filter);
   const selected = rows.find(({ group }) => group.doc_num === openOrder);
-  // Un carril por fila con su propia escala hace que 6 días tarde y 45 se vean igual:
-  // todas las filas comparten la misma línea de tiempo.
-  const scale = railScale(visible.flatMap(({ date }) => [date?.due, date?.planned]));
   const readyToShip = states.flatMap(dueToShip).filter((plan) =>
     !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending'));
 
@@ -109,17 +106,12 @@ export function Orders() {
 
       {!selected ? (
         <div className="table-wrap">
-          <div className="rail-legend" style={{ padding: '0 0 10px 12px' }} aria-label="Date comparison legend">
-            <span><i className="k-req" aria-hidden="true" />TECASA requested</span>
-            <span><i className="k-plan" aria-hidden="true" />Jiulong planned</span>
-            <span><i className="k-late" aria-hidden="true" />Delay</span>
-            <span><i className="k-today" aria-hidden="true" />Today</span>
-          </div>
           <table className="table">
-            <thead><tr><th>PO</th><th>Items</th><th>Qty</th><th>Status</th><th>TECASA requested</th><th>Jiulong planned</th><th className="num">Late by</th><th>Date comparison</th><th scope="col">Open</th></tr></thead>
+            <thead><tr><th>PO</th><th>Order date</th><th>Items</th><th>Qty</th><th>Status</th><th>TECASA requested</th><th>Jiulong planned</th><th className="num">Late by</th><th scope="col">Open</th></tr></thead>
             <tbody>{visible.map(({ group, status, date }) => (
               <tr key={group.doc_num} className="clickable" onClick={() => setOpenOrder(group.doc_num)}>
                 <td style={{ whiteSpace: 'nowrap' }}><b>PO {group.doc_num}</b></td>
+                <td className="fecha-col mono">{fmtShort(group.lines[0]?.line.order_date)}</td>
                 <td>
                   <span>{group.refs.length} {group.refs.length === 1 ? 'reference' : 'references'}</span>
                   {date?.delay ? <small className="block st-bad">{date.item} · {date.delay} {date.delay === 1 ? 'day' : 'days'} late</small> : null}
@@ -129,7 +121,6 @@ export function Orders() {
                 <td className="fecha-col">{fmtDate(date?.due)}</td>
                 <td className={'fecha-col' + (date?.delay ? ' st-bad' : '')}>{date?.planned ? fmtDate(date.planned) : 'No date'}</td>
                 <td className="num">{date?.delay ? <b className="st-bad">{`${date.delay} d`}</b> : <span className="muted">—</span>}</td>
-                <td style={{ minWidth: 150 }}><DateRail due={date?.due} planned={date?.planned ?? null} scale={scale} /></td>
                 <td><button className="mini-link" aria-label={`Open PO ${group.doc_num}`} onClick={(event) => {
                   event.stopPropagation();
                   setOpenOrder(group.doc_num);

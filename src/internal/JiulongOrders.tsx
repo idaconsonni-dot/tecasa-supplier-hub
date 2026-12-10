@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
 import { Badge, Chips, Empty, Search } from '../ui';
-import { DateRail, RailLegend, StatusChip, daysLate, orderStatus, railScale, statusRank } from '../status';
+import { StatusChip, daysLate, orderStatus, statusRank } from '../status';
 import { fmt, fmtDate, matches } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { useSort } from '../sort';
@@ -52,7 +52,6 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
   ];
   // An empty filter is noise: keep it only if it is the one in use
   const filters = counts.filter(([key, , n]) => n > 0 || key === 'all' || key === f);
-  const escala = railScale(list.flatMap((g) => [g.first, lastPlanned(g)]));
   const { sorted, by } = useSort(list, {
     order: (g) => g.doc_num, date: (g) => g.lines[0]?.line.order_date, refs: (g) => g.refs.length, units: (g) => g.quantity,
     planned: (g) => (g.quantity ? g.planned / g.quantity : 0), due: (g) => g.first,
@@ -64,7 +63,6 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
       <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar pedido o referencia" />
         <Chips<F> value={f} onChange={setF} options={filters} />
-        <RailLegend es />
       </div>
       <section className="card">
         {list.length === 0 ? (
@@ -72,7 +70,7 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>{by('order', 'Pedido SAP')}</th><th>{by('date', 'Fecha pedido')}</th><th>{by('refs', 'Referencias')}</th><th className="num">{by('units', 'Unidades')}</th><th>{by('status', 'Estado')}</th><th>{by('due', 'Pedida')}</th><th>{by('planned', 'Jiulong')}</th><th className="num">{by('retraso', 'Retraso')}</th><th>Fechas</th><th className="c-act">Documentos</th></tr></thead>
+              <thead><tr><th>{by('order', 'Pedido SAP')}</th><th>{by('date', 'Fecha pedido')}</th><th>{by('refs', 'Referencias')}</th><th className="num">{by('units', 'Unidades')}</th><th>{by('status', 'Estado')}</th><th>{by('due', 'Pedida')}</th><th>{by('planned', 'Jiulong')}</th><th className="num">{by('retraso', 'Retraso')}</th><th className="c-act">Documentos</th></tr></thead>
               <tbody>
                 {sorted.map((g) => (
                   <Fragment key={g.doc_num}>
@@ -98,7 +96,6 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
                         </>;
                       })()}</td>
                       <td className="num">{(() => { const d = daysLate(g.first, lastPlanned(g)); return d ? <b className="bad-text">{`${d} d`}</b> : <span className="muted">—</span>; })()}</td>
-                      <td><DateRail es due={g.first} planned={lastPlanned(g)} scale={escala} /></td>
                       <td className="c-act" onClick={(e) => e.stopPropagation()}><OrderDocs poNumber={g.doc_num} es compact /></td>
                     </tr>
                   </Fragment>
