@@ -1,7 +1,8 @@
 import { Fragment, useMemo, useState } from 'react';
 import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
-import { ActionButton, Badge, Chips, Empty, Progress, Search, useToast } from '../ui';
+import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
+import { DateRail, RailLegend, StatusChip, lineStatus, orderStatus, statusRank } from '../status';
 import { ReferenceLink } from '../ReferenceLink';
 import { DrawingEdition } from '../DrawingEdition';
 import { fmt, fmtDate, matches } from '../utils';
@@ -37,16 +38,20 @@ export function JiulongOrders() {
   // An empty filter is noise: keep it only if it is the one in use
   const filters = counts.filter(([key, , n]) => n > 0 || key === 'all' || key === f);
 
-  const statusRank = (g: (typeof groups)[number]) => (hasPendingRequest(g) ? 0 : noDate(g) ? 1 : g.pastDue ? 2 : g.late ? 3 : 4);
+  /** La fecha más tardía que ha dado Jiulong en el pedido: es la que marca cuándo estará todo. */
+  const lastPlanned = (g: (typeof groups)[number]) => g.lines.flatMap((l) => l.batches.map((b) => b.planned_ready_date)).sort().at(-1) ?? null;
+  const estado = (g: (typeof groups)[number]) => orderStatus(g.lines, hasConf(g));
   const { sorted, by } = useSort(list, {
     order: (g) => g.doc_num, date: (g) => g.lines[0]?.line.order_date, refs: (g) => g.refs.length, units: (g) => g.quantity,
-    planned: (g) => (g.quantity ? g.planned / g.quantity : 0), due: (g) => g.first, status: statusRank,
+    planned: (g) => (g.quantity ? g.planned / g.quantity : 0), due: (g) => g.first,
+    status: (g) => (hasPendingRequest(g) ? -1 : statusRank(estado(g))),
   });
   return (
     <div className="stack">
       <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar pedido o referencia" />
         <Chips<F> value={f} onChange={setF} options={filters} />
+        <RailLegend es />
       </div>
       <section className="card">
         {list.length === 0 ? (
@@ -54,7 +59,7 @@ export function JiulongOrders() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>{by('order', 'Pedido SAP')}</th><th>{by('date', 'Fecha pedido')}</th><th>{by('refs', 'Referencias')}</th><th className="num">{by('units', 'Unidades')}</th><th>{by('planned', 'Planificado por Jiulong')}</th><th>{by('due', 'Fecha solicitada')}</th><th>{by('status', 'Estado')}</th><th>Documentos</th></tr></thead>
+              <thead><tr><th>{by('order', 'Pedido SAP')}</th><th>{by('date', 'Fecha pedido')}</th><th>{by('refs', 'Referencias')}</th><th className="num">{by('units', 'Unidades')}</th><th className="num">{by('planned', 'Con fecha')}</th><th>{by('due', 'Pedida → Jiulong')}</th><th>{by('status', 'Estado')}</th><th>Documentos</th></tr></thead>
               <tbody>
                 {sorted.map((g) => (
                   <Fragment key={g.doc_num}>
@@ -65,30 +70,26 @@ export function JiulongOrders() {
                         <small>{g.refs[0]}{g.refs.length > 1 ? ` +${g.refs.length - 1}` : ''}</small>
                       </td>
                       <td className="num">{fmt(g.quantity)}</td>
-                      <td style={{ minWidth: 140 }}>
-                        {g.planned >= g.quantity
-                          ? <small className="ok-text">✓ Todo con fecha</small>
-                          : <><small>{fmt(g.planned)} de {fmt(g.quantity)}</small><Progress value={g.planned} max={g.quantity} /></>}
+                      <td className="num mono">{g.planned >= g.quantity ? 'todo' : `${fmt(g.planned)}/${fmt(g.quantity)}`}</td>
+                      <td><DateRail es due={g.first} planned={lastPlanned(g)} /></td>
+                      <td className="estado">
+                        <StatusChip es status={estado(g)} />
+                        {hasPendingRequest(g) && <Badge tone="bad">Fecha por aprobar</Badge>}
                       </td>
-                      <td className={g.pastDue ? 'bad-text' : ''}>{fmtDate(g.first, 'es-ES')}{g.last !== g.first && <small className="block muted">a {fmtDate(g.last, 'es-ES')}</small>}</td>
-                      <td>{hasPendingRequest(g)
-                        ? <Badge tone="bad">Fecha por aprobar</Badge>
-                        : noDate(g)
-                          ? <Badge tone="warn">{g.planned > 0 ? 'Falta fecha en parte' : 'Sin fecha de Jiulong'}</Badge>
-                          : g.late ? <Badge tone="info">Fecha más tarde de la pedida</Badge> : <Badge tone="ok">Fecha aceptada</Badge>}</td>
                       <td><OrderDocs poNumber={g.doc_num} es compact /></td>
                     </tr>
                     {(open === g.doc_num || f === 'requests') && (
                       <tr className="detail-row">
                         <td colSpan={8}>
                           <table className="table compact">
-                            <thead><tr><th>Referencia</th><th className="num">Abierto</th><th>Fecha solicitada</th><th>Respuesta de Jiulong</th></tr></thead>
+                            <thead><tr><th>Referencia</th><th className="num">Abierto</th><th>Fecha pedida</th><th>Estado</th><th>Respuesta de Jiulong</th></tr></thead>
                             <tbody>
                               {g.lines.map((s) => (
                                 <tr key={s.line.line_num}>
                                   <td title={s.line.description ?? ''}><b><ReferenceLink itemCode={s.line.item_code}>{s.line.item_code}</ReferenceLink></b> <DrawingEdition es value={s.line.drawing_edition} /></td>
                                   <td className="num">{fmt(s.line.open_quantity)}</td>
                                   <td>{fmtDate(s.line.due_date, 'es-ES')}</td>
+                                  <td className="estado"><StatusChip es status={lineStatus(s, hasConf(g))} /></td>
                                   <td>
                                     {s.batches.length === 0 ? <span className="muted">Sin fecha</span> : s.batches.map((b) => {
                                       const changes = store.planChanges.filter((change) => change.plan_id === b.id);

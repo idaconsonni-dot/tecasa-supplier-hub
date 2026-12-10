@@ -136,49 +136,44 @@ function Layout({ asSupplier, internal, preview, togglePreview, onSignOut }: { a
   const routes = asSupplier ? supplierRoutes : internalRoutes;
   const [route, go] = useRoute(routes[0].id);
   const current = routes.find((r) => r.id === route) ?? routes[0];
-  const [menu, setMenu] = useState(false);
   const [account, setAccount] = useState<'name' | 'password' | null>(null);
   const es = !asSupplier;
   const lastSap = [...store.poLines, ...store.sales].map((x) => x.source_updated_at).filter(Boolean).sort().at(-1);
 
   return (
     <div className={`app ${asSupplier ? 'supplier' : 'internal'}`}>
-      <header className="topbar">
-        <div className="brand">
-          <img src="/assets/tecasa-logo.jpg" alt="TECASA" />
-          <span>{asSupplier ? 'Supplier portal' : 'Supplier Hub'}</span>
+      <aside className="sidebar">
+        <div className="side-top">
+          <img className="side-logo" src="/assets/tecasa-logo.jpg" alt="TECASA" />
+          <div className="side-eyebrow">{asSupplier ? 'Supplier portal' : 'TECASA'}</div>
+          <div className="side-who">
+            <b>{store.profile.full_name}</b>
+            <small>{asSupplier ? 'GD Jiulong' : 'Compras y planificación'}</small>
+          </div>
         </div>
-        <nav className="tabs">
+
+        <nav className="side-nav">
           {routes.map((r) => (
-            <button key={r.id} className={`tab ${r.id === current.id ? 'active' : ''}`} onClick={() => go(r.id)}>
-              {r.label}
+            <button key={r.id} className={`side-item ${r.id === current.id ? 'active' : ''}`} onClick={() => go(r.id)}>
+              <span>{r.label}</span>
               <NavCount id={r.id} supplier={asSupplier} />
             </button>
           ))}
         </nav>
-        <div className="top-right">
+
+        <div className="side-foot">
           {asSupplier && <LangSwitch />}
           <span className="sync-info" title={es ? 'Última actualización de SAP' : 'Last SAP update'}>
             <span className={`dot ${store.loading ? 'busy' : ''}`} />
             {store.demo ? 'Demo' : fmtDateTime(lastSap, es ? 'es-ES' : 'en-GB')}
+            {!store.demo && <ActionButton className="icon-btn" busyText="…" onClick={store.reload}>↻</ActionButton>}
           </span>
-          {!store.demo && (
-            <ActionButton className="icon-btn" busyText="…" onClick={store.reload}>↻</ActionButton>
-          )}
-          <div className="profile-wrap">
-            <button className="avatar" onClick={() => setMenu((m) => !m)} title={store.profile.full_name}>{initials(store.profile.full_name)}</button>
-            {menu && (
-              <div className="menu" onMouseLeave={() => setMenu(false)}>
-                <div className="menu-who"><b>{store.profile.full_name}</b><small>{internal ? (preview ? 'Vista previa Jiulong' : 'TECASA') : 'GD Jiulong'}</small></div>
-                {internal && <button onClick={() => { setMenu(false); togglePreview(); }}>{preview ? '← Volver a TECASA' : 'Ver portal de Jiulong'}</button>}
-                <button onClick={() => { setMenu(false); setAccount('name'); }}>{es ? 'Cambiar nombre' : 'Edit display name'}</button>
-                <button onClick={() => { setMenu(false); setAccount('password'); }}>{es ? 'Cambiar contraseña' : 'Change password'}</button>
-                <button className="danger" onClick={onSignOut}>{es ? 'Cerrar sesión' : 'Sign out'}</button>
-              </div>
-            )}
-          </div>
+          {internal && <button className="side-link" onClick={togglePreview}>{preview ? '← Volver a TECASA' : 'Ver como Jiulong'}</button>}
+          <button className="side-link" onClick={() => setAccount('name')}>{es ? 'Cambiar nombre' : 'Edit display name'}</button>
+          <button className="side-link" onClick={() => setAccount('password')}>{es ? 'Cambiar contraseña' : 'Change password'}</button>
+          <button className="side-link danger" onClick={onSignOut}>{es ? 'Cerrar sesión' : 'Sign out'}</button>
         </div>
-      </header>
+      </aside>
 
       <main className="main">
         {preview && (
@@ -216,7 +211,6 @@ function LangSwitch() {
   );
 }
 
-const initials = (n: string) => n.replace(/[^\p{L}\s]/gu, '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join('') || '·';
 
 function NavCount({ id, supplier }: { id: string; supplier: boolean }) {
   const n = useNavCounts(supplier)[id];

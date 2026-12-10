@@ -1,0 +1,109 @@
+import type { LineState } from './calc';
+import { addDays, fmtDate, today } from './utils';
+
+/** Estado de una línea de pedido, en el orden que manda. */
+export type LineStatus = 'shipped' | 'new' | 'late' | 'risk' | 'ok';
+
+const AT_RISK_DAYS = 45;
+
+/** Una línea está enviada cuando SAP ya la cerró, o cuando todo lo planificado salió en un envío. */
+export const isShipped = (state: LineState) =>
+  state.line.open_quantity <= 0 ||
+  (state.remaining === 0 && state.batches.length > 0 && state.batches.every((p) => p.status !== 'planned' && p.status !== 'ready'));
+
+export function lineStatus(state: LineState, confirmed: boolean): LineStatus {
+  if (isShipped(state)) return 'shipped';
+  // "Nuevo" solo mientras Jiulong no ha dicho nada: sin confirmación y sin ninguna fecha.
+  if (!confirmed && state.batches.length === 0) return 'new';
+  const planned = state.batches.map((p) => p.planned_ready_date).sort().at(-1) ?? null;
+  const due = state.line.due_date ?? null;
+  if (state.remaining > 0 || !planned) return due && due <= addDays(today(), AT_RISK_DAYS) ? 'risk' : 'ok';
+  if (due && planned > due) return 'late';
+  const inShipment = state.batches.every((p) => p.status !== 'planned' && p.status !== 'ready');
+  if (planned < today() && !inShipment) return 'risk';
+  return 'ok';
+}
+
+const ORDER: LineStatus[] = ['late', 'risk', 'new', 'ok', 'shipped'];
+
+/** El estado de un pedido es el peor de sus líneas. */
+export function orderStatus(lines: LineState[], confirmed: boolean): LineStatus {
+  const all = lines.map((l) => lineStatus(l, confirmed));
+  return ORDER.find((s) => all.includes(s)) ?? 'ok';
+}
+
+export const statusRank = (s: LineStatus) => ORDER.indexOf(s);
+
+const LABEL: Record<LineStatus, { es: string; en: string; icon: string; cls: string }> = {
+  late: { es: 'Tarde', en: 'Late', icon: '⏱', cls: 'st-late' },
+  risk: { es: 'En riesgo', en: 'At risk', icon: '⚠', cls: 'st-risk' },
+  new: { es: 'Nuevo', en: 'New', icon: '●', cls: 'st-new' },
+  ok: { es: 'En plazo', en: 'On time', icon: '✓', cls: 'st-ok' },
+  shipped: { es: 'Enviado', en: 'Shipped', icon: '⛴', cls: 'st-shipped' },
+};
+
+export function StatusChip({ status, es }: { status: LineStatus; es?: boolean }) {
+  const l = LABEL[status];
+  return <span className={`st ${l.cls}`}><span aria-hidden>{l.icon}</span>{es ? l.es : l.en}</span>;
+}
+
+export const statusLabel = (s: LineStatus, es?: boolean) => (es ? LABEL[s].es : LABEL[s].en);
+
+/** Días de retraso de la fecha planificada respecto a la pedida. */
+export const daysLate = (due: string | null | undefined, planned: string | null) => {
+  if (!due || !planned || planned <= due) return 0;
+  return Math.round((new Date(planned).getTime() - new Date(due).getTime()) / 86400000);
+};
+
+interface RailProps { due: string | null | undefined; planned: string | null; need?: string | null; big?: boolean; es?: boolean }
+
+/** Carril de fechas: pedida (rectángulo), planificada (punto), hoy (línea naranja), necesidad interna (rombo). */
+export function DateRail({ due, planned, need, big, es }: RailProps) {
+  const t = today();
+  const dates = [due, planned, need, t].filter(Boolean) as string[];
+  if (!dates.length) return <div className={'rail' + (big ? ' big' : '')}><div className="rail-line" /></div>;
+  const ms = (d: string) => new Date(d + 'T12:00:00Z').getTime();
+  const lo = Math.min(...dates.map(ms));
+  const hi = Math.max(...dates.map(ms));
+  const pad = Math.max((hi - lo) * 0.12, 86400000);
+  const from = lo - pad;
+  const to = hi + pad;
+  const at = (d: string) => `${(((ms(d) - from) / (to - from)) * 100).toFixed(2)}%`;
+  const late = Boolean(due && planned && planned > due);
+  const span = due && planned ? { left: at(planned < due ? planned : due), width: `calc(${at(planned > due ? planned : due)} - ${at(planned < due ? planned : due)})` } : null;
+
+  return (
+    <div className={'rail' + (big ? ' big' : '')}>
+      <div className="rail-line" />
+      {span && <div className={'rail-span ' + (late ? 'late' : 'ok')} style={span} />}
+      <div className="rail-today" style={{ left: at(t) }} title={es ? 'Hoy' : 'Today'} />
+      {need && <div className="rail-need" style={{ left: at(need) }} title={es ? 'Fecha que necesita TECASA' : 'TECASA internal need'} />}
+      {due && <div className="rail-req" style={{ left: at(due) }} title={(es ? 'Fecha pedida ' : 'Requested ') + fmtDate(due, es ? 'es-ES' : 'en-GB')} />}
+      <div
+        className={'rail-dot' + (planned ? (late ? ' late' : '') : ' none')}
+        style={{ left: planned ? at(planned) : '92%' }}
+        title={planned ? (es ? 'Fecha de Jiulong ' : 'Planned ') + fmtDate(planned, es ? 'es-ES' : 'en-GB') : es ? 'Sin fecha' : 'No plan'}
+      />
+      {big && due && (
+        <div className="rail-label" style={{ left: at(due), top: 38 }}>{es ? 'PEDIDA' : 'REQUESTED'}<b>{fmtDate(due, es ? 'es-ES' : 'en-GB')}</b></div>
+      )}
+      {big && (
+        <div className="rail-label" style={{ left: planned ? at(planned) : '92%', top: 0 }}>
+          {planned ? (es ? 'JIULONG' : 'PLANNED') : es ? 'SIN FECHA' : 'NO PLAN'}
+          {planned && <b>{fmtDate(planned, es ? 'es-ES' : 'en-GB')}</b>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function RailLegend({ es }: { es?: boolean }) {
+  return (
+    <div className="rail-legend">
+      <span><i className="k-req" />{es ? 'Pedida' : 'Requested'}</span>
+      <span><i className="k-plan" />{es ? 'Jiulong' : 'Planned'}</span>
+      <span><i className="k-late" />{es ? 'Retraso' : 'Delay'}</span>
+      <span><i className="k-today" />{es ? 'Hoy' : 'Today'}</span>
+    </div>
+  );
+}
