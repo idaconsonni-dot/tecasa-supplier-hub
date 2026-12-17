@@ -20,11 +20,16 @@ export default async (req: Request) => {
   const quien = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: ANON, Authorization: `Bearer ${token}` } });
   if (!quien.ok) return json({ error: 'No autenticado.' }, 401);
   const usuario = (await quien.json()) as { id: string };
+  // Con su propio token: cada uno puede leer su perfil, así que no hace falta la clave de servicio.
   const perfil = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=role&user_id=eq.${usuario.id}`, {
-    headers: { apikey: service, Authorization: `Bearer ${service}` },
+    headers: { apikey: ANON, Authorization: `Bearer ${token}` },
   });
-  const filas = (await perfil.json()) as { role: string }[];
-  if (filas?.[0]?.role !== 'internal') return json({ error: 'Solo TECASA puede revisar el correo.' }, 403);
+  const texto = await perfil.text();
+  let rol: string | undefined;
+  try { rol = (JSON.parse(texto) as { role: string }[])?.[0]?.role; } catch { /* abajo se explica */ }
+  if (rol !== 'internal') {
+    return json({ error: `Solo TECASA puede revisar el correo. (perfil ${perfil.status}: ${texto.slice(0, 160)})` }, 403);
+  }
 
   try {
     return json(await run());
