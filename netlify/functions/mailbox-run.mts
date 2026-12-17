@@ -1,0 +1,36 @@
+import type { Config } from '@netlify/functions';
+import { run } from '../lib/mailbox.mts';
+
+// "Revisar el correo ahora", desde la pantalla de Envíos. Hace lo mismo que la
+// pasada automática, pero cuando TECASA lo pide. Solo para usuarios internos.
+
+const SUPABASE_URL = 'https://kubxeorwsncccsofddlp.supabase.co';
+const ANON = 'sb_publishable_mnu7Q4MPfQ-e1q0deXBJ6w_bJCj8_6e';
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+export default async (req: Request) => {
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!service) return json({ error: 'Falta SUPABASE_SERVICE_ROLE_KEY en las variables de entorno de Netlify.' }, 500);
+
+  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '');
+  if (!token) return json({ error: 'No autenticado.' }, 401);
+  const quien = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: ANON, Authorization: `Bearer ${token}` } });
+  if (!quien.ok) return json({ error: 'No autenticado.' }, 401);
+  const usuario = (await quien.json()) as { id: string };
+  const perfil = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=role&user_id=eq.${usuario.id}`, {
+    headers: { apikey: service, Authorization: `Bearer ${service}` },
+  });
+  const filas = (await perfil.json()) as { role: string }[];
+  if (filas?.[0]?.role !== 'internal') return json({ error: 'Solo TECASA puede revisar el correo.' }, 403);
+
+  try {
+    return json(await run());
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+  }
+};
+
+export const config: Config = { path: '/api/mailbox-scan' };

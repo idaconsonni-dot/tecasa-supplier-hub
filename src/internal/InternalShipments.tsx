@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Field } from '../App';
 import { hasDoc, isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
+import { supabase } from '../supabase';
 import { useStore } from '../store';
 import type { DocType, MailboxDocument, MailboxFinding, Shipment, ShipmentStatus } from '../types';
 import { ActionButton, Modal, useToast } from '../ui';
@@ -65,7 +66,10 @@ export function InternalShipments() {
             <button key={k} className={f === k ? 'active' : ''} onClick={() => setF(k)}>{l} <b>{n}</b></button>
           ))}
         </div>
-        <button className="btn ghost sm" onClick={() => setPlastics({ s: null })} title="Plásticos y gases fluorados, para cualquier importación">Declaraciones para aduana</button>
+        <div className="row-actions">
+          <RevisarCorreo />
+          <button className="btn ghost sm" onClick={() => setPlastics({ s: null })} title="Plásticos y gases fluorados, para cualquier importación">Declaraciones para aduana</button>
+        </div>
       </div>
       {list.length === 0 ? (
         <div className="sheet-empty">No hay envíos.</div>
@@ -144,6 +148,28 @@ export function InternalShipments() {
       {edit && <EditDialog s={edit} onClose={() => setEdit(null)} />}
       {plastics && <Declarations s={plastics.s} onClose={() => setPlastics(null)} />}
     </div>
+  );
+}
+
+/** Lanza ahora la revisión del buzón, sin esperar a la pasada de la hora. */
+function RevisarCorreo() {
+  const store = useStore();
+  const toast = useToast();
+  if (store.demo || store.readOnly) return null;
+  return (
+    <ActionButton className="btn ghost sm" busyText="Mirando el correo…" title="Mira ahora el buzón de TECASA: facturas de Jiulong y avisos de embarque" onClick={async () => {
+      const { data } = await supabase.auth.getSession();
+      const res = await fetch('/api/mailbox-scan', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } });
+      const r = await res.json() as { error?: string; documentos?: number; pendientes?: number; propuestas?: number; nuestros?: number };
+      if (r.error) return toast(r.error, 'error');
+      const partes = [
+        r.documentos ? `${r.documentos} documento${r.documentos === 1 ? '' : 's'} colgado${r.documentos === 1 ? '' : 's'}` : '',
+        r.pendientes ? `${r.pendientes} sin asignar` : '',
+        r.propuestas ? `${r.propuestas} fecha${r.propuestas === 1 ? '' : 's'} por confirmar` : '',
+      ].filter(Boolean);
+      toast(partes.length ? partes.join(' · ') : 'Nada nuevo en el correo.', 'ok');
+      await store.reload();
+    }}>Revisar el correo</ActionButton>
   );
 }
 
