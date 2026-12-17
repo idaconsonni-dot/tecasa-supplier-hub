@@ -1,34 +1,33 @@
 import type { LineState } from './calc';
-import { addDays, fmtDate, today } from './utils';
+import { fmtDate, today } from './utils';
 
 /** Estado de una línea de pedido, en el orden que manda. */
-export type LineStatus = 'shipped' | 'new' | 'late' | 'risk' | 'ok';
-
-const AT_RISK_DAYS = 45;
+export type LineStatus = 'shipped' | 'nodate' | 'late' | 'off' | 'ok';
 
 /** Una línea está enviada cuando SAP ya la cerró, o cuando todo lo planificado salió en un envío. */
 export const isShipped = (state: LineState) =>
   state.line.open_quantity <= 0 ||
   (state.remaining === 0 && state.batches.length > 0 && state.batches.every((p) => p.status !== 'planned' && p.status !== 'ready'));
 
-export function lineStatus(state: LineState, confirmed: boolean): LineStatus {
+export function lineStatus(state: LineState): LineStatus {
   if (isShipped(state)) return 'shipped';
-  // "Nuevo" solo mientras Jiulong no ha dicho nada: sin confirmación y sin ninguna fecha.
-  if (!confirmed && state.batches.length === 0) return 'new';
   const planned = state.batches.map((p) => p.planned_ready_date).sort().at(-1) ?? null;
   const due = state.line.due_date ?? null;
-  if (state.remaining > 0 || !planned) return due && due <= addDays(today(), AT_RISK_DAYS) ? 'risk' : 'ok';
-  if (due && planned > due) return 'late';
+  // Mientras quede algo sin fecha, lo que hace falta es la fecha.
+  if (state.remaining > 0 || !planned) return 'nodate';
   const inShipment = state.batches.every((p) => p.status !== 'planned' && p.status !== 'ready');
-  if (planned < today() && !inShipment) return 'risk';
+  // Tarde = la fecha que dio Jiulong ya pasó y la mercancía no ha salido.
+  if (planned < today() && !inShipment) return 'late';
+  // Fuera de plazo = hay fecha, todavía no ha llegado, pero es posterior a la pedida.
+  if (due && planned > due) return 'off';
   return 'ok';
 }
 
-const ORDER: LineStatus[] = ['late', 'risk', 'new', 'ok', 'shipped'];
+const ORDER: LineStatus[] = ['late', 'nodate', 'off', 'ok', 'shipped'];
 
 /** El estado de un pedido es el peor de sus líneas. */
-export function orderStatus(lines: LineState[], confirmed: boolean): LineStatus {
-  const all = lines.map((l) => lineStatus(l, confirmed));
+export function orderStatus(lines: LineState[]): LineStatus {
+  const all = lines.map((l) => lineStatus(l));
   return ORDER.find((s) => all.includes(s)) ?? 'ok';
 }
 
@@ -36,8 +35,8 @@ export const statusRank = (s: LineStatus) => ORDER.indexOf(s);
 
 const LABEL: Record<LineStatus, { es: string; en: string; icon: string; cls: string }> = {
   late: { es: 'Tarde', en: 'Late', icon: '⏱', cls: 'st-late' },
-  risk: { es: 'En riesgo', en: 'At risk', icon: '⚠', cls: 'st-risk' },
-  new: { es: 'Nuevo', en: 'New', icon: '●', cls: 'st-new' },
+  nodate: { es: 'Sin fecha', en: 'No date', icon: '●', cls: 'st-new' },
+  off: { es: 'Fuera de plazo', en: 'Off schedule', icon: '⚠', cls: 'st-risk' },
   ok: { es: 'En plazo', en: 'On time', icon: '✓', cls: 'st-ok' },
   shipped: { es: 'Enviado', en: 'Shipped', icon: '⛴', cls: 'st-shipped' },
 };
@@ -115,8 +114,8 @@ export function DateRail({ due, planned, need, big, es, scale }: RailProps) {
   );
 }
 
-const BAND_ORDER: LineStatus[] = ['late', 'risk', 'new', 'ok', 'shipped'];
-const BAND_ICON: Record<LineStatus, string> = { late: '⏱', risk: '⚠', new: '●', ok: '✓', shipped: '⛴' };
+const BAND_ORDER: LineStatus[] = ['late', 'nodate', 'off', 'ok', 'shipped'];
+const BAND_CLS: Record<LineStatus, string> = { late: 'late', nodate: 'new', off: 'risk', ok: 'ok', shipped: 'shipped' };
 
 /** Cuántos pedidos hay en cada estado, pintados como una sola cinta. */
 export function StatusBand({ counts, es, onPick, hint }: { counts: Record<LineStatus, number>; es?: boolean; onPick?: (s: LineStatus) => void; hint?: Partial<Record<LineStatus, string>> }) {
@@ -125,13 +124,13 @@ export function StatusBand({ counts, es, onPick, hint }: { counts: Record<LineSt
     <section className="band">
       <div className="band-bar" role="img" aria-label={es ? 'Reparto de los pedidos por estado' : 'Orders by status'}>
         {BAND_ORDER.filter((k) => counts[k] > 0).map((k) => (
-          <i key={k} className={'band-seg ' + k} style={{ width: `${(counts[k] / total) * 100}%` }} title={`${counts[k]} ${statusLabel(k, es)}`} />
+          <i key={k} className={'band-seg ' + BAND_CLS[k]} style={{ width: `${(counts[k] / total) * 100}%` }} title={`${counts[k]} ${statusLabel(k, es)}`} />
         ))}
       </div>
       <div className="band-keys">
         {BAND_ORDER.map((k) => (
-          <button key={k} className={'band-key ' + k} onClick={() => onPick?.(k)} title={hint?.[k]} disabled={!onPick}>
-            <i aria-hidden>{BAND_ICON[k]}</i>
+          <button key={k} className={'band-key ' + BAND_CLS[k]} onClick={() => onPick?.(k)} title={hint?.[k]} disabled={!onPick}>
+            <i aria-hidden>{LABEL[k].icon}</i>
             <b className="mono">{counts[k]}</b>
             <span>{statusLabel(k, es)}</span>
           </button>
@@ -142,9 +141,9 @@ export function StatusBand({ counts, es, onPick, hint }: { counts: Record<LineSt
 }
 
 /** El estado de cada pedido, contado. */
-export function countOrders(groups: { lines: LineState[]; doc_num: number }[], confirmed: (docNum: number) => boolean) {
-  const out: Record<LineStatus, number> = { late: 0, risk: 0, new: 0, ok: 0, shipped: 0 };
-  groups.forEach((g) => { out[orderStatus(g.lines, confirmed(g.doc_num))]++; });
+export function countOrders(groups: { lines: LineState[]; doc_num: number }[]) {
+  const out: Record<LineStatus, number> = { late: 0, nodate: 0, off: 0, ok: 0, shipped: 0 };
+  groups.forEach((g) => { out[orderStatus(g.lines)]++; });
   return out;
 }
 

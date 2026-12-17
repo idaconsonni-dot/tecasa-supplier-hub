@@ -14,7 +14,7 @@ import { FILTRO_KEY } from './JiulongOrders';
 
 export const internalRoutes: RouteDef[] = [
   { id: 'inicio', icon: '⌂', label: 'Inicio', title: 'Hoy', sub: 'Lo que necesita tu atención, de la compra a la llegada.' },
-  { id: 'compra', icon: '★', label: 'Compras', title: 'Compras', sub: 'Solo lo que falta pedir. Los retrasos se revisan aparte.' },
+  { id: 'compra', icon: '★', label: 'Compras', title: 'Compras', sub: 'Solo lo que falta pedir. Los retrasos se ven en Pedidos.' },
   { id: 'pedidos', icon: '≡', label: 'Pedidos', title: 'Pedidos', sub: 'Cada pedido con sus fechas, documentos (PDF y confirmación de Jiulong) y seguimiento.' },
   { id: 'precios', icon: '€', label: 'Precios', title: 'Precios', sub: 'Solicitudes de cambio de precio pendientes de aprobar o rechazar.' },
   { id: 'envios', icon: '◇', label: 'Envíos', title: 'Envíos', sub: 'Salidas, llegadas y documentación de cada envío.' },
@@ -64,20 +64,19 @@ const lista = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1
 
 /** Cuántos pedidos hay en cada estado: es lo primero que quiere ver la oficina. */
 function estadoPedidos(d: Data): Record<LineStatus, number> {
-  const conf = new Set(d.confirmations.map((c) => c.sap_po_number));
-  const out: Record<LineStatus, number> = { late: 0, risk: 0, new: 0, ok: 0, shipped: 0 };
-  groupByPo(lineStates(d.poLines, d.plans)).forEach((g) => { out[orderStatus(g.lines, conf.has(g.doc_num))]++; });
+  const out: Record<LineStatus, number> = { late: 0, nodate: 0, off: 0, ok: 0, shipped: 0 };
+  groupByPo(lineStates(d.poLines, d.plans)).forEach((g) => { out[orderStatus(g.lines)]++; });
   return out;
 }
 
 const PIE: Partial<Record<LineStatus, string>> = {
-  late: 'Jiulong da una fecha posterior a la pedida',
-  risk: 'Sin fecha, o la fecha ya pasó y no ha salido',
-  new: 'Jiulong todavía no ha dicho nada',
+  late: 'La fecha de Jiulong ya pasó y no ha salido',
+  nodate: 'Jiulong todavía no ha dado fecha',
+  off: 'Hay fecha, pero es posterior a la pedida',
   ok: 'Con fecha de Jiulong y dentro de plazo',
   shipped: 'Ya ha salido de fábrica',
 };
-const FILTRO: Record<LineStatus, string> = { late: 'late', risk: 'risk', new: 'noconf', ok: 'all', shipped: 'all' };
+const FILTRO: Record<LineStatus, string> = { late: 'late', nodate: 'nodate', off: 'off', ok: 'pend', shipped: 'all' };
 
 interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; tag: string; ref?: string; title: string; text: string; when?: string | null; actions?: React.ReactNode; go?: string }
 

@@ -62,9 +62,8 @@ export function PurchasePlan() {
   const all = needs.filter((x) => x.suggested > 0);
   const toBuy = all.filter((x) => !dismissed.hidden(x.code, x.suggested));
   const hiddenRows = all.filter((x) => dismissed.hidden(x.code, x.suggested));
-  const delays = needs.filter((x) => x.suggested === 0 && x.latePos.length);
   const other = store.otherNeeds;
-  const [tab, setTab] = useState<'new' | 'late' | 'other'>('new');
+  const [tab, setTab] = useState<'new' | 'other'>('new');
   const priceBy = new Map(store.prices.map((p) => [p.item_code, p]));
   const [sel, setSel] = useState<Record<string, boolean>>({});
   const [qty, setQty] = useState<Record<string, string>>({});
@@ -93,10 +92,10 @@ export function PurchasePlan() {
   return (
     <div className="stack">
       <div className="sheet-bar">
-        <Chips value={tab} onChange={setTab} options={[['new', 'Pedido nuevo', toBuy.length], ['late', 'Ya pedido, llega tarde', delays.length], ['other', 'Otras referencias con necesidad', other.filter((x) => !dismissed.hidden(x.item_code, x.suggested_purchase_quantity)).length]]} />
+        <Chips value={tab} onChange={setTab} options={[['new', 'Pedido nuevo', toBuy.length], ['other', 'Otras referencias con necesidad', other.filter((x) => !dismissed.hidden(x.item_code, x.suggested_purchase_quantity)).length]]} />
       </div>
 
-      {tab === 'other' ? <OtherNeeds /> : tab === 'new' ? (
+      {tab === 'other' ? <OtherNeeds /> : (
         <section className="card">
           <div className="card-head">
             <div>
@@ -179,37 +178,6 @@ export function PurchasePlan() {
                 </tbody>
               </table>
             </details>
-          )}
-        </section>
-      ) : (
-        <section className="card">
-          <div className="card-head">
-            <div>
-              <h3>No volver a pedir: reclamar fecha</h3>
-              <small className="muted">Hay cantidad suficiente pedida, pero el pedido de compra llega después de la necesidad del cliente.</small>
-            </div>
-          </div>
-          {delays.length === 0 ? (
-            <Empty title="Ningún pedido llega tarde" />
-          ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Referencia</th><th>Pedido compra</th><th className="num">Cantidad</th><th>Cliente la necesita</th><th>Llega (SAP)</th></tr></thead>
-                <tbody>
-                  {delays.flatMap((x) =>
-                    x.latePos.map((p) => (
-                      <tr key={`${x.code}-${p.doc_entry}-${p.line_num}`}>
-                        <td><b>{x.code}</b><small className="block muted">{x.orders} pedidos de cliente</small></td>
-                        <td>{p.doc_num} <small className="muted">{p.supplier_name}</small></td>
-                        <td className="num">{fmt(p.open_quantity)}</td>
-                        <td>{fmtDate(x.firstNeed, 'es-ES')}</td>
-                        <td><Badge tone="bad">{p.due_date ? fmtDate(p.due_date, 'es-ES') : 'Sin fecha'}</Badge></td>
-                      </tr>
-                    )),
-                  )}
-                </tbody>
-              </table>
-            </div>
           )}
         </section>
       )}

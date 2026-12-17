@@ -7,7 +7,7 @@ import { fmt, fmtDate, matches } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { useSort } from '../sort';
 
-type F = 'all' | 'requests' | 'changes' | 'late' | 'risk' | 'nodate' | 'noconf';
+type F = 'pend' | 'all' | 'requests' | 'changes' | 'late' | 'off' | 'nodate' | 'noconf';
 
 /** Inicio deja aquí el estado que quiere ver al pulsar una de sus cifras. */
 export const FILTRO_KEY = 'pedidos-filtro';
@@ -20,7 +20,7 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
     const desde = sessionStorage.getItem(FILTRO_KEY);
     sessionStorage.removeItem(FILTRO_KEY);
     if (desde) return desde as F;
-    return store.dateRequests.some((r) => r.status === 'pending') ? 'requests' : 'all';
+    return store.dateRequests.some((r) => r.status === 'pending') ? 'requests' : 'pend';
   });
   const groups = groupByPo(states.filter((s) => matches(q, s.line.doc_num, s.line.item_code, s.line.description)));
   const noDate = (g: (typeof groups)[number]) => g.lines.some((l) => l.batches.length === 0);
@@ -37,29 +37,33 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
   const retrasoDe = (g: (typeof groups)[number]) => Math.max(0, ...abiertas(g).map((l) => daysLate(l.line.due_date, l.batches.map((b) => b.planned_ready_date).sort().at(-1) ?? null)));
   /** Unidades que siguen sin fecha. */
   const sinFechaDe = (g: (typeof groups)[number]) => abiertas(g).reduce((n, l) => n + l.remaining, 0);
-  const estado = (g: (typeof groups)[number]) => orderStatus(g.lines, hasConf(g));
+  const estado = (g: (typeof groups)[number]) => orderStatus(g.lines);
+  /** Pendiente = todavía queda algo por salir de fábrica. */
+  const pendiente = (g: (typeof groups)[number]) => estado(g) !== 'shipped';
 
   const cumple = (g: (typeof groups)[number]) =>
     f === 'all' ? true
+    : f === 'pend' ? pendiente(g)
     : f === 'requests' ? hasPendingRequest(g)
     : f === 'changes' ? hasChanges(g)
     : f === 'late' ? estado(g) === 'late'
-    : f === 'risk' ? estado(g) === 'risk'
-    : f === 'noconf' ? !hasConf(g)
-    : noDate(g);
+    : f === 'off' ? estado(g) === 'off'
+    : f === 'noconf' ? !hasConf(g) && pendiente(g)
+    : noDate(g) && pendiente(g);
   const list = groups.filter(cumple);
 
   const counts: [F, string, number][] = [
     ['requests', 'Fechas por aprobar', groups.filter(hasPendingRequest).length],
-    ['all', 'Todos', groups.length],
+    ['pend', 'Pendientes', groups.filter(pendiente).length],
     ['late', 'Tarde', groups.filter((g) => estado(g) === 'late').length],
-    ['risk', 'En riesgo', groups.filter((g) => estado(g) === 'risk').length],
-    ['nodate', 'Sin fecha de Jiulong', groups.filter(noDate).length],
-    ['noconf', 'Sin confirmación', groups.filter((g) => !hasConf(g)).length],
+    ['off', 'Fuera de plazo', groups.filter((g) => estado(g) === 'off').length],
+    ['nodate', 'Sin fecha de Jiulong', groups.filter((g) => noDate(g) && pendiente(g)).length],
     ['changes', 'Fechas cambiadas', groups.filter(hasChanges).length],
+    ['noconf', 'Sin confirmación', groups.filter((g) => !hasConf(g) && pendiente(g)).length],
+    ['all', 'Todos', groups.length],
   ];
   // An empty filter is noise: keep it only if it is the one in use
-  const filters = counts.filter(([key, , n]) => n > 0 || key === 'all' || key === f);
+  const filters = counts.filter(([key, , n]) => n > 0 || key === 'all' || key === 'pend' || key === f);
   const { sorted, by } = useSort(list, {
     order: (g) => g.doc_num, date: (g) => g.lines[0]?.line.order_date, refs: (g) => g.refs.length, units: (g) => g.quantity,
     planned: (g) => (g.quantity ? g.planned / g.quantity : 0), due: (g) => g.first,
@@ -97,14 +101,15 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
                       <td className="mono fecha-col">{(() => {
                         const plan = lastPlanned(g);
                         const falta = sinFechaDe(g);
-                        if (!plan) return <span className="bad-text">Sin fecha</span>;
+                        if (!plan) return <span className="warn-text">Sin fecha</span>;
                         const d = retrasoDe(g);
+                        const tarde = estado(g) === 'late';
                         return <>
-                          <span className={d > 0 ? 'bad-text' : ''}>{fmtDate(plan, 'es-ES')}</span>
+                          <span className={tarde ? 'bad-text' : d > 0 ? 'warn-text' : ''}>{fmtDate(plan, 'es-ES')}</span>
                           {falta > 0 && <small className="block warn-text">falta en parte</small>}
                         </>;
                       })()}</td>
-                      <td className="num">{(() => { const d = retrasoDe(g); return d ? <b className="bad-text">{`${d} d`}</b> : <span className="muted">—</span>; })()}</td>
+                      <td className="num">{(() => { const d = retrasoDe(g); return d ? <b className={estado(g) === 'late' ? 'bad-text' : 'warn-text'}>{`${d} d`}</b> : <span className="muted">—</span>; })()}</td>
                       <td className="c-act" onClick={(e) => e.stopPropagation()}><OrderDocs poNumber={g.doc_num} es compact /></td>
                     </tr>
                   </Fragment>

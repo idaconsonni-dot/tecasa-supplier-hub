@@ -40,14 +40,13 @@ export function Orders() {
   useEffect(() => {
     for (const key of ['orders-open', 'orders-focus', 'orders-view']) sessionStorage.removeItem(key);
   }, []);
-  const [filter, setFilter] = useState<LineStatus | 'all' | 'nodate'>(initial.finished ? 'shipped' : 'all');
+  const [filter, setFilter] = useState<LineStatus | 'all' | 'needs'>(initial.finished ? 'shipped' : 'all');
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState(initial.order);
   const [focus, setFocus] = useState(initial.focus);
   const [shipOpen, setShipOpen] = useState(false);
   const rows = groupByPo(states).map((group) => {
-    const confirmed = store.confirmations.some((c) => c.sap_po_number === group.doc_num);
-    const status = orderStatus(group.lines, confirmed);
+    const status = orderStatus(group.lines);
     // Una línea ya enviada no dice nada de cómo va el pedido: solo cuenta lo abierto
     const abiertas = group.lines.filter((l) => !isShipped(l));
     const dates = (abiertas.length ? abiertas : group.lines).map(({ line, batches }) => {
@@ -86,12 +85,12 @@ export function Orders() {
 
       <div className="production-toolbar">
         {!selected && <div className="seg production-tabs">
-          {(['all', 'late', 'risk', 'new', 'ok', 'shipped'] as const).map((key) => (
+          {(['all', 'late', 'nodate', 'off', 'ok', 'shipped'] as const).map((key) => (
             <button key={key} aria-pressed={filter === key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>
               {key === 'all' ? 'All' : statusLabel(key)} <b>{matchesSearch.filter((row) => key === 'all' || row.status === key).length}</b>
             </button>
           ))}
-          <button aria-pressed={filter === 'nodate'} className={filter === 'nodate' ? 'active' : ''} onClick={() => setFilter('nodate')}>
+          <button aria-pressed={filter === 'needs'} className={filter === 'needs' ? 'active' : ''} onClick={() => setFilter('needs')}>
             Needs a date <b>{noDateLines.length}</b>
           </button>
         </div>}
@@ -114,7 +113,7 @@ export function Orders() {
         </div>
       )}
 
-      {!selected && filter === 'nodate' ? (
+      {!selected && filter === 'needs' ? (
         <div className="stack">
           {noDateLines.length === 0 ? (
             <div className="production-empty"><span>✓</span><b>Every article has a ready date.</b></div>
@@ -328,7 +327,7 @@ function OrderConfirm({ states }: { states: LineState[] }) {
 }
 
 /** One article of the order: the date it still owes, then one line per confirmed batch. */
-function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean }) {
+function ArticleRow({ state }: { state: LineState; confirmed?: boolean }) {
   const store = useStore();
   const done = state.remaining === 0;
   /** Una sola tanda que cubre todo el artículo: cabe en la columna, no hace falta línea aparte. */
@@ -345,7 +344,7 @@ function ArticleRow({ state, confirmed }: { state: LineState; confirmed: boolean
     <article className={'oline ' + (state.pastDue ? 'late' : '') + (done ? ' done' : '')}>
       <div className="oline-top">
         <span className="side-eyebrow">{`${fmt(state.line.open_quantity)} open units`}</span>
-        <StatusChip status={lineStatus(state, confirmed)} />
+        <StatusChip status={lineStatus(state)} />
       </div>
       <div className="oline-ref">
         <b><ReferenceLink itemCode={state.line.item_code}>{state.line.item_code}</ReferenceLink></b>

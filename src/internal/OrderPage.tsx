@@ -44,7 +44,7 @@ export function OrderPage({ docNum, go }: { docNum: number; go: (r: string) => v
 
       <header className="opage-head">
         <div className="side-eyebrow">PEDIDO DE COMPRA · {first.supplier_name ?? 'Jiulong'}{first.supplier_code ? ` (${first.supplier_code})` : ''}</div>
-        <h1>Pedido {docNum} <StatusChip es status={orderStatus(group.lines, confirmado)} /></h1>
+        <h1>Pedido {docNum} <StatusChip es status={orderStatus(group.lines)} /></h1>
         <div className="opage-facts">
           <span><small>Fecha del pedido</small><b>{first.order_date ? fmtDate(first.order_date, 'es-ES') : 'Pendiente de SAP'}</b></span>
           <span><small>Líneas</small><b>{group.lines.length}</b></span>
@@ -71,7 +71,7 @@ export function OrderPage({ docNum, go }: { docNum: number; go: (r: string) => v
               <article className="oline" key={s.line.line_num}>
                 <div className="oline-top">
                   <span className="side-eyebrow">L{i + 1} · {fmt(s.line.open_quantity)} uds</span>
-                  <StatusChip es status={lineStatus(s, confirmado)} />
+                  <StatusChip es status={lineStatus(s)} />
                 </div>
                 <div className="oline-ref">
                   <b><ReferenceLink itemCode={s.line.item_code}>{s.line.item_code}</ReferenceLink></b>

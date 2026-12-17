@@ -1137,3 +1137,10 @@ label.ar-batch:hover { border-color: var(--brand); }
 .ask > p { margin: 0; color: var(--muted); line-height: 1.5; }
 .ask .field input { max-width: 220px; }
 .ask .row-actions.end { margin-top: 2px; }
+
+/* ---------- Estado del envío, cambiable desde la lista ---------- */
+.estado-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; background: none; padding: 2px 6px 2px 4px; margin-left: -4px; border-radius: 8px; cursor: pointer; font: inherit; color: inherit; text-align: left; }
+.estado-btn:hover { border-color: var(--line); background: #fff; }
+.estado-caret { color: var(--muted); font-size: 11px; }
+.estado-menu { width: 200px; top: auto; right: auto; }
+.estado-menu button.activo { background: var(--bg); color: var(--brand); }

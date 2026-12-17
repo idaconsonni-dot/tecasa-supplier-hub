@@ -6,7 +6,7 @@ import { ReferenceLink } from '../ReferenceLink';
 import { fmtDate, matches, money } from '../utils';
 import { useSort } from '../sort';
 
-type F = 'pending' | 'all' | 'missing';
+type F = 'with' | 'missing' | 'pending' | 'all';
 
 export function PriceReview() {
   const store = useStore();
@@ -18,10 +18,16 @@ export function PriceReview() {
   const isPending = (code: string) => { const p = byCode.get(code); return p?.change_status === 'pending'; };
   const pending = catalog.filter((c) => isPending(c.item_code)).length;
   const missing = catalog.filter((c) => !byCode.has(c.item_code)).length;
+  const withPrice = catalog.length - missing;
   const [f, setF] = useState<F>(pending ? 'pending' : 'all');
   const [q, setQ] = useState('');
   const rows = store.catalog
-    .filter((c) => (f === 'all' || (f === 'pending' ? isPending(c.item_code) : !byCode.has(c.item_code))) && matches(q, c.item_code, c.description))
+    .filter((c) => (
+      f === 'all' ? true
+      : f === 'pending' ? isPending(c.item_code)
+      : f === 'with' ? byCode.has(c.item_code)
+      : !byCode.has(c.item_code)
+    ) && matches(q, c.item_code, c.description))
     .sort((a, b) => Number(isPending(b.item_code)) - Number(isPending(a.item_code)));
   const pctOf = (code: string) => { const p = byCode.get(code); return p?.previous_price && p.current_price !== null ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null; };
   const { sorted, by } = useSort(rows, {
@@ -38,7 +44,7 @@ export function PriceReview() {
     <div className="stack">
       <div className="sheet-bar">
         <Search value={q} onChange={setQ} placeholder="Buscar referencia o descripción" />
-        <Chips<F> value={f} onChange={setF} options={[['pending', 'Por revisar', pending], ['all', 'Todas', catalog.length], ['missing', 'Sin precio', missing]]} />
+        <Chips<F> value={f} onChange={setF} options={[['with', 'Con precio', withPrice], ['missing', 'Sin precio', missing], ['pending', 'Por revisar', pending], ['all', 'Todas', catalog.length]]} />
         {!store.readOnly && <button className="btn" onClick={() => setImportar(true)}>⬆ Subir Excel de precios</button>}
       </div>
       {importar && <PriceImport es onClose={() => setImportar(false)} />}

@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Field } from '../App';
 import { hasDoc, isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { useStore } from '../store';
@@ -8,7 +8,7 @@ import { fmt, fmtDate, fmtShort, today } from '../utils';
 import { useSort } from '../sort';
 import { DocCell } from '../supplier/Shipments';
 import { Declarations } from './Declarations';
-import { ShipmentProgress } from '../ShipmentProgress';
+import { ShipmentProgress, shipmentStatusText } from '../ShipmentProgress';
 
 export const statusEs: Record<ShipmentStatus, string> = {
   draft: 'En preparación', submitted: 'Enviado a TECASA', booked: 'Transporte reservado', shipped: 'En tránsito', arrived: 'Recibido', closed: 'Completado', cancelled: 'Cancelado',
@@ -89,7 +89,7 @@ export function InternalShipments() {
                       <td><DocCell s={s} type="packing_list" readOnly es /></td>
                       <td><DocCell s={s} type="bill_of_lading" es /></td>
                       <td className={old ? 'st-warn' : ''} title={s.sap_receipt_numbers ? 'Entradas de mercancía en SAP: ' + s.sap_receipt_numbers : old ? 'La ETA ya pasó: ¿cerrar el envío?' : ''}>
-                        <ShipmentProgress shipment={s} es />{old && !s.received_at ? <small className="block warn-text">¿llegó?</small> : null}
+                        <EstadoEnvio s={s} />{old && !s.received_at ? <small className="block warn-text">¿llegó?</small> : null}
                         {s.received_at && <small className="receipt-note">Recibido en SAP {fmtDate(s.received_at, 'es-ES')}</small>}
                         {!s.received_at && s.sap_receipt_numbers && <small className="receipt-note partial">Recibido en parte en SAP</small>}
                       </td>
@@ -142,6 +142,74 @@ export function InternalShipments() {
       {edit && <EditDialog s={edit} onClose={() => setEdit(null)} />}
       {plastics && <Declarations s={plastics.s} onClose={() => setPlastics(null)} />}
     </div>
+  );
+}
+
+/** Los estados por los que pasa un envío, en orden. TECASA puede ponerlos a mano desde la lista. */
+const PASOS: ShipmentStatus[] = ['draft', 'submitted', 'booked', 'shipped', 'arrived', 'closed'];
+
+/** El estado del envío, cambiable con un clic: no hace falta entrar en Editar. */
+function EstadoEnvio({ s }: { s: Shipment }) {
+  const store = useStore();
+  const toast = useToast();
+  const [abierto, setAbierto] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const ref = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    const fuera = () => setAbierto(false);
+    window.addEventListener('scroll', fuera, true);
+    window.addEventListener('resize', fuera);
+    document.addEventListener('mousedown', fuera);
+    return () => {
+      window.removeEventListener('scroll', fuera, true);
+      window.removeEventListener('resize', fuera);
+      document.removeEventListener('mousedown', fuera);
+    };
+  }, [abierto]);
+
+  if (store.readOnly || s.status === 'cancelled') return <ShipmentProgress shipment={s} es />;
+
+  const abrir = () => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setPos({ top: r.bottom + 4, left: r.left });
+    setAbierto(true);
+  };
+
+  const poner = async (estado: ShipmentStatus) => {
+    setAbierto(false);
+    if (estado === s.status) return;
+    const extra = estado === 'arrived' || estado === 'closed' ? { estimated_arrival_date: s.estimated_arrival_date ?? today() } : {};
+    const r = await store.updateShipment(s.id, { status: estado, ...extra });
+    if (!r.ok) return toast(r.error, 'error');
+    toast(estado === 'arrived' || estado === 'closed'
+      ? `Envío marcado como ${shipmentStatusText(estado, true).toLowerCase()}. Pasa al historial.`
+      : `Estado cambiado a ${shipmentStatusText(estado, true).toLowerCase()}.`, 'ok');
+  };
+
+  return (
+    <>
+      <button
+        ref={ref}
+        className="estado-btn"
+        title="Cambiar el estado del envío"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={abrir}
+      >
+        <ShipmentProgress shipment={s} es />
+        <span className="estado-caret" aria-hidden>▾</span>
+      </button>
+      {abierto && pos && (
+        <div className="menu estado-menu" style={{ position: 'fixed', top: pos.top, left: pos.left }} onMouseDown={(e) => e.stopPropagation()}>
+          {PASOS.map((k) => (
+            <button key={k} className={k === s.status ? 'activo' : ''} onClick={() => poner(k)}>
+              {shipmentStatusText(k, true)}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

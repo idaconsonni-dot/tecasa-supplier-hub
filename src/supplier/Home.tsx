@@ -19,7 +19,7 @@ export function Home({ go }: { go: (r: string) => void }) {
   const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
   const orders = groupByPo(states);
   const confirmed = (docNum: number) => store.confirmations.some((c) => c.sap_po_number === docNum);
-  const counts = countOrders(orders, confirmed);
+  const counts = countOrders(orders);
 
   const openOne = (docNum: number) => () => { sessionStorage.setItem('orders-open', String(docNum)); go('orders'); };
   const focus = (label: string, docNums: number[]) => () => {
@@ -114,8 +114,8 @@ export function Home({ go }: { go: (r: string) => void }) {
     <div className="stack-lg">
       <StatusBand
         counts={counts}
-        onPick={(k) => focus(k === 'late' ? 'Late orders' : k === 'risk' ? 'Orders at risk' : k === 'new' ? 'New orders' : k === 'ok' ? 'Orders on time' : 'Shipped orders',
-          orders.filter((g) => countOrders([g], confirmed)[k] === 1).map((g) => g.doc_num))()}
+        onPick={(k) => focus(k === 'late' ? 'Late orders' : k === 'off' ? 'Orders off schedule' : k === 'nodate' ? 'Orders without a date' : k === 'ok' ? 'Orders on time' : 'Shipped orders',
+          orders.filter((g) => countOrders([g])[k] === 1).map((g) => g.doc_num))()}
       />
 
       {(waitingDates > 0 || waitingPrices > 0) && (

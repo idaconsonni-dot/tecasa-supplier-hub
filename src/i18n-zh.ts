@@ -406,6 +406,9 @@ export const ZH: Record<string, string> = {
   'yesterday': '昨天',
   'On time': '准时',
   'At risk': '有风险',
+  'Off schedule': '超出要求日期',
+  'Orders without a date': '无日期的订单',
+  'Orders off schedule': '超出要求日期的订单',
   'New': '新订单',
 };
 
