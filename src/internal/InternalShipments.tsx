@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Field } from '../App';
 import { hasDoc, isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { useStore } from '../store';
-import type { Shipment, ShipmentStatus } from '../types';
+import type { DocType, MailboxDocument, MailboxFinding, Shipment, ShipmentStatus } from '../types';
 import { ActionButton, Modal, useToast } from '../ui';
 import { fmt, fmtDate, fmtShort, today } from '../utils';
 import { useSort } from '../sort';
@@ -58,6 +58,7 @@ export function InternalShipments() {
           </span>
         </div>
       )}
+      <SinAsignar />
       <div className="sheet-bar">
         <div className="seg">
           {([['open', 'Abiertos', open.length], ['history', 'Historial', store.shipments.filter((s) => !isOpenShipment(s) && s.status !== 'cancelled').length]] as const).map(([k, l, n]) => (
@@ -115,6 +116,7 @@ export function InternalShipments() {
                         </div>
                       </td>
                     </tr>
+                    <DelCorreo s={s} />
                     {expanded === s.id && (
                       <tr className="sheet-detail">
                         <td colSpan={10}>
@@ -142,6 +144,119 @@ export function InternalShipments() {
       {edit && <EditDialog s={edit} onClose={() => setEdit(null)} />}
       {plastics && <Declarations s={plastics.s} onClose={() => setPlastics(null)} />}
     </div>
+  );
+}
+
+const TIPO_DOC: [DocType, string][] = [['commercial_invoice', 'Factura'], ['packing_list', 'PL'], ['bill_of_lading', 'BL'], ['other', 'Otro']];
+
+/** Los PDF que han llegado por correo y todavía no cuelgan de ningún envío. */
+function SinAsignar() {
+  const store = useStore();
+  const toast = useToast();
+  const pend = store.mailDocs.filter((d) => d.status === 'pending');
+  if (!pend.length) return null;
+  return (
+    <section className="inbox-card">
+      <div className="inbox-head">
+        <span aria-hidden>📥</span> Del correo, sin asignar <b>{pend.length}</b>
+        <small>Llegaron por correo y no se ha podido saber de qué envío son. Elige el envío y quedan colgados.</small>
+      </div>
+      <table className="sheet inbox-table">
+        <thead>
+          <tr><th>Fichero</th><th>De</th><th>Llegó</th><th>Factura</th><th>Documento</th><th>Envío</th><th className="c-act">Acciones</th></tr>
+        </thead>
+        <tbody>
+          {pend.map((d) => <FilaSinAsignar key={d.id} d={d} onDone={(m, ok) => toast(m, ok ? 'ok' : 'error')} />)}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function FilaSinAsignar({ d, onDone }: { d: MailboxDocument; onDone: (m: string, ok: boolean) => void }) {
+  const store = useStore();
+  const [tipo, setTipo] = useState<DocType>(d.guessed_type ?? 'commercial_invoice');
+  const [envio, setEnvio] = useState(d.shipment_id ?? '');
+  const abiertos = store.shipments.filter(isOpenShipment);
+  return (
+    <tr>
+      <td>
+        <button className="mini-link strong" onClick={() => store.openDoc(d.storage_path)} title="Abrir el PDF">{d.file_name}</button>
+        {d.reason && <small className="block muted">{d.reason}</small>}
+      </td>
+      <td><small>{d.from_address}</small></td>
+      <td className="mono">{fmtShort(d.received_at.slice(0, 10), 'es-ES')}</td>
+      <td className="mono">{d.guessed_invoice ?? <span className="muted">—</span>}</td>
+      <td>
+        <select value={tipo} onChange={(e) => setTipo(e.target.value as DocType)}>
+          {TIPO_DOC.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+      </td>
+      <td>
+        <select value={envio} onChange={(e) => setEnvio(e.target.value)}>
+          <option value="">Elegir envío…</option>
+          {abiertos.map((s) => <option key={s.id} value={s.id}>{s.invoice_number || s.booking_reference || s.shipment_number}</option>)}
+        </select>
+      </td>
+      <td className="c-act">
+        <div className="row-actions end">
+          <ActionButton className="btn sm primary" busyText="…" disabled={!envio} onClick={async () => {
+            const r = await store.fileMailDoc(d, { shipmentId: envio, type: tipo });
+            onDone(r.ok ? 'Documento colgado del envío.' : r.error, r.ok);
+          }}>Colgar del envío</ActionButton>
+          <ActionButton className="btn sm ghost" busyText="…" confirmar={{ title: '¿Descartar este documento?', message: 'Se quita de la lista. El fichero sigue guardado.', confirmText: 'Descartar', cancelText: 'Dejarlo', danger: true }} onClick={async () => {
+            const r = await store.fileMailDoc(d, null);
+            onDone(r.ok ? 'Descartado.' : r.error, r.ok);
+          }}>Descartar</ActionButton>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+const CAMPO: Record<MailboxFinding['field'], string> = {
+  estimated_departure_date: 'Salida', estimated_arrival_date: 'Llegada', vessel_name: 'Buque',
+};
+
+/** Lo que la app ha leído en un correo del transitario y todavía nadie ha confirmado. */
+function DelCorreo({ s }: { s: Shipment }) {
+  const store = useStore();
+  const toast = useToast();
+  const mias = store.mailFindings.filter((f) => f.shipment_id === s.id && f.status === 'pending');
+  if (!mias.length) return null;
+  const actual = (f: MailboxFinding) => {
+    const v = s[f.field];
+    return v ? (f.field === 'vessel_name' ? String(v) : fmtDate(String(v), 'es-ES')) : null;
+  };
+  const nuevo = (f: MailboxFinding) => (f.field === 'vessel_name' ? f.value : fmtDate(f.value, 'es-ES'));
+  const decidir = async (f: MailboxFinding, aceptar: boolean) => {
+    const r = await store.decideFinding(f, aceptar);
+    toast(r.ok ? (aceptar ? `${CAMPO[f.field]} guardada en el envío.` : 'Descartado.') : r.error, r.ok ? 'ok' : 'error');
+  };
+  return (
+    <tr className="mail-row">
+      <td colSpan={10}>
+        <div className="mail-head"><span aria-hidden>✉</span> Del correo, sin confirmar</div>
+        <table className="mail-table">
+          <tbody>
+            {mias.map((f) => (
+              <tr key={f.id}>
+                <td className="mail-campo">{CAMPO[f.field]}</td>
+                <td className="mail-antes mono">{actual(f) ?? '—'}</td>
+                <td className="mail-flecha" aria-hidden>→</td>
+                <td className="mail-nuevo mono"><b>{nuevo(f)}</b></td>
+                <td className="mail-act">
+                  <div className="row-actions end">
+                    <ActionButton className="btn sm primary" busyText="…" onClick={() => decidir(f, true)}>Guardar</ActionButton>
+                    <ActionButton className="btn sm ghost" busyText="…" onClick={() => decidir(f, false)}>Descartar</ActionButton>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </td>
+    </tr>
   );
 }
 

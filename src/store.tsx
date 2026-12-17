@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOCS_BUCKET, JIULONG_SAP_CODE, supabase } from './supabase';
-import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed, Dismissal, OrderNote } from './types';
+import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed, Dismissal, OrderNote, MailboxFinding, MailboxDocument } from './types';
 import { demoData } from './demo';
 
 export interface Data {
@@ -19,9 +19,11 @@ export interface Data {
   catalog: CatalogItem[];
   confirmations: PoConfirmation[];
   orderDocuments: PoDocument[];
+  mailFindings: MailboxFinding[];
+  mailDocs: MailboxDocument[];
 }
 
-const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], otherNeeds: [], dismissals: [], notes: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [] };
+const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], otherNeeds: [], dismissals: [], notes: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [], mailFindings: [], mailDocs: [] };
 
 type Result = { ok: true } | { ok: false; error: string };
 const ok: Result = { ok: true };
@@ -58,6 +60,8 @@ interface Store extends Data {
   deleteOrderNote: (id: string) => Promise<Result>;
   dismissPurchase: (itemCode: string, quantity: number) => Promise<Result>;
   undismissPurchase: (itemCode: string) => Promise<Result>;
+  decideFinding: (finding: MailboxFinding, accept: boolean) => Promise<Result>;
+  fileMailDoc: (doc: MailboxDocument, to: { shipmentId: string; type: DocType } | null) => Promise<Result>;
   updateName: (name: string) => Promise<Result>;
   changePassword: (password: string) => Promise<Result>;
 }
@@ -79,7 +83,7 @@ const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
 
 async function loadAll(profile: Profile): Promise<Data> {
   const internal = profile.role === 'internal';
-  const [po, plans, ships, prices, catalog, sales, needs, otherNeeds, confs, poDocs, changes, dateRequests, dismissals, notes] = await Promise.all([
+  const [po, plans, ships, prices, catalog, sales, needs, otherNeeds, confs, poDocs, changes, dateRequests, dismissals, notes, mailFindings, mailDocs] = await Promise.all([
     internal
       ? supabase.from('sap_purchase_supply').select(PO_FIELDS).order('due_date', { ascending: true }).limit(5000)
       : supabase.from('sap_purchase_supply').select(PO_FIELDS).eq('supplier_code', JIULONG_SAP_CODE).order('due_date', { ascending: true }).limit(2000),
@@ -112,6 +116,12 @@ async function loadAll(profile: Profile): Promise<Data> {
       ? supabase.from('purchase_dismissals').select('item_code,dismissed_quantity,note,dismissed_at').limit(2000)
       : Promise.resolve({ data: [] as Dismissal[] }),
     supabase.from('order_notes').select('id,sap_po_number,body,author_side,author_name,created_at').order('created_at', { ascending: true }).limit(2000),
+    internal
+      ? supabase.from('mailbox_findings').select('id,graph_id,shipment_id,field,value,status,created_at').eq('status', 'pending').order('created_at', { ascending: false }).limit(500)
+      : Promise.resolve({ data: [] as MailboxFinding[] }),
+    internal
+      ? supabase.from('mailbox_documents').select('id,file_name,storage_path,guessed_type,guessed_invoice,from_address,subject,received_at,status,shipment_id,reason').eq('status', 'pending').order('received_at', { ascending: false }).limit(200)
+      : Promise.resolve({ data: [] as MailboxDocument[] }),
   ]);
   const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'unit_price', 'doc_entry', 'line_num']);
   return {
@@ -134,6 +144,8 @@ async function loadAll(profile: Profile): Promise<Data> {
     otherNeeds: num<OtherNeed>(otherNeeds.data as OtherNeed[] | null, ['sales_demand', 'on_hand', 'all_open_po', 'suggested_purchase_quantity']),
     dismissals: num<Dismissal>(dismissals.data as Dismissal[] | null, ['dismissed_quantity']),
     notes: num<OrderNote>(notes.data as OrderNote[] | null, ['sap_po_number']),
+    mailFindings: (mailFindings.data as MailboxFinding[] | null) ?? [],
+    mailDocs: (mailDocs.data as MailboxDocument[] | null) ?? [],
   };
 }
 
@@ -530,6 +542,40 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
+    /** Acepta lo que la app ha leído en un correo del transitario, o lo descarta. */
+    const decideFinding: Store['decideFinding'] = async (finding, accept) => {
+      const b = blocked();
+      if (b) return b;
+      if (accept) {
+        const { error } = await supabase.from('shipments').update({ [finding.field]: finding.value }).eq('id', finding.shipment_id);
+        if (error) return fail('No se pudo guardar en el envío.');
+      }
+      const { error } = await supabase.from('mailbox_findings')
+        .update({ status: accept ? 'applied' : 'dismissed', decided_at: new Date().toISOString(), decided_by: userId })
+        .eq('id', finding.id);
+      if (error) return fail('No se pudo guardar la decisión.');
+      await reload();
+      return ok;
+    };
+
+    /** Cuelga de un envío un PDF que llegó por correo, o lo descarta. El fichero ya está guardado. */
+    const fileMailDoc: Store['fileMailDoc'] = async (doc, to) => {
+      const b = blocked();
+      if (b) return b;
+      if (to) {
+        const old = data.shipments.find((s) => s.id === to.shipmentId)?.shipment_documents.filter((d) => d.document_type === to.type).at(-1);
+        const row = { shipment_id: to.shipmentId, document_type: to.type, file_name: doc.file_name, storage_path: doc.storage_path, uploaded_by: userId };
+        const { error } = old ? await supabase.from('shipment_documents').update(row).eq('id', old.id) : await supabase.from('shipment_documents').insert(row);
+        if (error) return fail('No se pudo colgar el documento del envío.');
+      }
+      const { error } = await supabase.from('mailbox_documents')
+        .update({ status: to ? 'filed' : 'dismissed', shipment_id: to?.shipmentId ?? null, decided_at: new Date().toISOString(), decided_by: userId })
+        .eq('id', doc.id);
+      if (error) return fail('No se pudo guardar la decisión.');
+      await reload();
+      return ok;
+    };
+
     const updateName: Store['updateName'] = async (name) => {
       if (demo) return fail('Changes are disabled in the demo.');
       const { error } = await supabase.from('profiles').update({ full_name: name }).eq('user_id', userId);
@@ -544,7 +590,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, decideFinding, fileMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 

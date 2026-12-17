@@ -217,3 +217,29 @@ export interface PoConfirmation {
   storage_path: string;
   created_at: string;
 }
+
+/** Lo que la app ha sacado de un correo del transitario y espera que TECASA confirme. */
+export interface MailboxFinding {
+  id: string;
+  graph_id: string | null;
+  shipment_id: string;
+  field: 'estimated_departure_date' | 'estimated_arrival_date' | 'vessel_name';
+  value: string;
+  status: 'pending' | 'applied' | 'dismissed';
+  created_at: string;
+}
+
+/** Un PDF que ha llegado por correo y todavía no está colgado de ningún envío. */
+export interface MailboxDocument {
+  id: string;
+  file_name: string;
+  storage_path: string;
+  guessed_type: DocType | null;
+  guessed_invoice: string | null;
+  from_address: string | null;
+  subject: string | null;
+  received_at: string;
+  status: 'pending' | 'filed' | 'dismissed';
+  shipment_id: string | null;
+  reason: string | null;
+}

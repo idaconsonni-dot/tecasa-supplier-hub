@@ -1144,3 +1144,22 @@ label.ar-batch:hover { border-color: var(--brand); }
 .estado-caret { color: var(--muted); font-size: 11px; }
 .estado-menu { width: 200px; top: auto; right: auto; }
 .estado-menu button.activo { background: var(--bg); color: var(--brand); }
+
+/* ---------- Lo que la app ha leído en un correo y falta confirmar ---------- */
+.mail-row > td { background: #fffdf5; border-top: 0; padding: 10px 14px 12px; }
+.mail-head { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--warn); margin-bottom: 6px; }
+.mail-table { border-collapse: collapse; }
+.mail-table td { padding: 3px 0; vertical-align: middle; border: 0; }
+.mail-campo { width: 90px; color: var(--muted); font-size: 13px; }
+.mail-antes { width: 110px; color: var(--muted); }
+.mail-flecha { width: 28px; text-align: center; color: var(--muted); }
+.mail-nuevo { width: 150px; }
+.mail-act { padding-left: 16px !important; }
+
+/* ---------- Bandeja: PDF llegados por correo sin asignar ---------- */
+.inbox-card { background: #fff; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
+.inbox-head { padding: 12px 16px 10px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inbox-head b { background: var(--warn); color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.inbox-head small { flex: 1 1 100%; font-weight: 400; color: var(--muted); }
+.inbox-table select { min-width: 130px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; color: var(--text, #1d2939); }
+.inbox-table td { vertical-align: middle; }

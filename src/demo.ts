@@ -51,6 +51,14 @@ export function demoData(): Data {
         shipment_documents: [{ id: 'd1', document_type: 'commercial_invoice', file_name: 'Invoice JL-2026-1007.pdf', storage_path: '' }],
       },
     ],
+    mailDocs: [
+      { id: 'md1', file_name: 'CI20261220(BY SEA).pdf', storage_path: '', guessed_type: 'commercial_invoice' as const, guessed_invoice: '20261220', from_address: 'export@gd-jiulong.com', subject: 'CI&PL for PO 2620036', received_at: now, status: 'pending' as const, shipment_id: null, reason: 'Todavía no hay ningún envío con la factura 20261220.' },
+      { id: 'md2', file_name: 'TECASA PL(BY SEA).pdf', storage_path: '', guessed_type: 'packing_list' as const, guessed_invoice: '20261220', from_address: 'export@gd-jiulong.com', subject: 'CI&PL for PO 2620036', received_at: now, status: 'pending' as const, shipment_id: null, reason: 'Todavía no hay ningún envío con la factura 20261220.' },
+    ],
+    mailFindings: [
+      { id: 'mf1', graph_id: null, shipment_id: 's1', field: 'estimated_arrival_date', value: addDays(41), status: 'pending', created_at: now },
+      { id: 'mf2', graph_id: null, shipment_id: 's1', field: 'vessel_name', value: 'MSC ALTAIR', status: 'pending', created_at: now },
+    ],
     prices: [
       { id: 'pr1', supplier_id: 'demo', item_code: 'NT252AR/2', current_price: 1.42, previous_price: 1.35, currency: 'EUR', change_status: 'pending', review_decision: null, changed_at: now },
       { id: 'pr2', supplier_id: 'demo', item_code: 'NT253VI', current_price: null, previous_price: null, currency: 'EUR', change_status: 'reviewed', review_decision: 'rejected', changed_at: now, rejected_price: 1.25, rejected_at: now },
