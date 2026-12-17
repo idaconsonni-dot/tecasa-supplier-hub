@@ -31,8 +31,10 @@ export default async (req: Request) => {
     return json({ error: `Solo TECASA puede revisar el correo. (perfil ${perfil.status}: ${texto.slice(0, 160)})` }, 403);
   }
 
+  const cuerpo = await req.json().catch(() => ({})) as { days?: number };
+  const desdeDias = Number(cuerpo.days) > 0 ? Math.min(Number(cuerpo.days), 400) : undefined;
   try {
-    return json(await run());
+    return json(await run({ desdeDias }));
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
   }

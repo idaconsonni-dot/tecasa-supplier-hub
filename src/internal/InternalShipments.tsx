@@ -4,7 +4,7 @@ import { hasDoc, isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import type { DocType, MailboxDocument, MailboxFinding, Shipment, ShipmentStatus } from '../types';
-import { ActionButton, Modal, useToast } from '../ui';
+import { ActionButton, Modal, useAsk, useToast } from '../ui';
 import { fmt, fmtDate, fmtShort, today } from '../utils';
 import { useSort } from '../sort';
 import { DocCell } from '../supplier/Shipments';
@@ -155,21 +155,38 @@ export function InternalShipments() {
 function RevisarCorreo() {
   const store = useStore();
   const toast = useToast();
+  const ask = useAsk();
   if (store.demo || store.readOnly) return null;
+
+  const revisar = async (days?: number) => {
+    const { data } = await supabase.auth.getSession();
+    const res = await fetch('/api/mailbox-scan', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(days ? { days } : {}),
+    });
+    const r = await res.json() as { error?: string; documentos?: number; pendientes?: number; propuestas?: number; leidos?: number; remitentes?: string[] };
+    if (r.error) return toast(r.error, 'error');
+    const partes = [
+      r.documentos ? `${r.documentos} documento${r.documentos === 1 ? '' : 's'} colgado${r.documentos === 1 ? '' : 's'}` : '',
+      r.pendientes ? `${r.pendientes} sin asignar` : '',
+      r.propuestas ? `${r.propuestas} fecha${r.propuestas === 1 ? '' : 's'} por confirmar` : '',
+    ].filter(Boolean);
+    if (partes.length) toast(partes.join(' · '), 'ok');
+    else if (r.remitentes?.length) toast(`Nada nuevo. De ${r.leidos} correos mirados, los remitentes más frecuentes son: ${r.remitentes.join(', ')}.`, 'ok');
+    else toast('Nada nuevo en el correo.', 'ok');
+    await store.reload();
+  };
+
   return (
-    <ActionButton className="btn ghost sm" busyText="Mirando el correo…" title="Mira ahora el buzón de TECASA: facturas de Jiulong y avisos de embarque" onClick={async () => {
-      const { data } = await supabase.auth.getSession();
-      const res = await fetch('/api/mailbox-scan', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } });
-      const r = await res.json() as { error?: string; documentos?: number; pendientes?: number; propuestas?: number; nuestros?: number };
-      if (r.error) return toast(r.error, 'error');
-      const partes = [
-        r.documentos ? `${r.documentos} documento${r.documentos === 1 ? '' : 's'} colgado${r.documentos === 1 ? '' : 's'}` : '',
-        r.pendientes ? `${r.pendientes} sin asignar` : '',
-        r.propuestas ? `${r.propuestas} fecha${r.propuestas === 1 ? '' : 's'} por confirmar` : '',
-      ].filter(Boolean);
-      toast(partes.length ? partes.join(' · ') : 'Nada nuevo en el correo.', 'ok');
-      await store.reload();
-    }}>Revisar el correo</ActionButton>
+    <>
+      <ActionButton className="btn ghost sm" busyText="Mirando el correo…" title="Mira ahora el buzón de TECASA: facturas de Jiulong y avisos de embarque" onClick={() => revisar()}>Revisar el correo</ActionButton>
+      <ActionButton className="btn ghost sm" busyText="Buscando…" title="Mirar también correos antiguos" onClick={async () => {
+        const dias = await ask({ title: '¿Hasta cuándo miramos?', message: 'Días hacia atrás en el buzón. Lo ya revisado no se repite.', input: { label: 'Días', type: 'text', value: '90' }, confirmText: 'Buscar', cancelText: 'Dejarlo' });
+        if (typeof dias !== 'string' || !Number(dias)) return;
+        await revisar(Number(dias));
+      }}>Más atrás…</ActionButton>
+    </>
   );
 }
 

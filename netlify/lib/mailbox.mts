@@ -142,22 +142,36 @@ const referencesIn = (text: string) => [...new Set(text.match(/\b\d{6,12}\b/g) ?
 
 // ---------- El trabajo ----------
 
-export const run = async () => {
+export const run = async (opciones: { desdeDias?: number } = {}) => {
   for (const k of ['GRAPH_TENANT_ID', 'GRAPH_CLIENT_ID', 'GRAPH_CLIENT_SECRET', 'MAILBOX_ADDRESS', 'SUPABASE_SERVICE_ROLE_KEY']) {
     if (!env(k)) throw new Error(`Falta la variable ${k} en Netlify.`);
   }
   const mailbox = env('MAILBOX_ADDRESS');
   const token = await graphToken();
 
-  // Desde el último correo leído, o 7 días atrás la primera vez.
+  // Desde el último correo leído, 7 días atrás la primera vez, o lo que pidan.
   const last = await sbJson<{ received_at: string }[]>('/rest/v1/mailbox_messages?select=received_at&order=received_at.desc&limit=1');
-  const since = last[0]?.received_at ?? new Date(Date.now() - 7 * 864e5).toISOString();
+  const since = opciones.desdeDias
+    ? new Date(Date.now() - opciones.desdeDias * 864e5).toISOString()
+    : last[0]?.received_at ?? new Date(Date.now() - 7 * 864e5).toISOString();
 
-  const url = `${GRAPH}/users/${encodeURIComponent(mailbox)}/messages`
+  // Graph devuelve 50 por página: se siguen hasta 10, que sobra para unos meses.
+  const messages: GraphMessage[] = [];
+  let url: string | undefined = `${GRAPH}/users/${encodeURIComponent(mailbox)}/messages`
     + `?$filter=receivedDateTime gt ${new Date(since).toISOString()}`
     + `&$select=id,subject,receivedDateTime,hasAttachments,webLink,from,bodyPreview,body`
     + `&$orderby=receivedDateTime desc&$top=50`;
-  const { value: messages } = await graph<{ value: GraphMessage[] }>(token, url);
+  for (let pagina = 0; url && pagina < 10; pagina++) {
+    const res: { value: GraphMessage[]; '@odata.nextLink'?: string } = await graph(token, url);
+    messages.push(...res.value);
+    url = res['@odata.nextLink'];
+  }
+
+  // Lo ya procesado no se vuelve a tocar, aunque se pida mirar otra vez hacia atrás.
+  const vistos = new Set((await sbJson<{ graph_id: string }[]>('/rest/v1/mailbox_messages?select=graph_id&limit=5000')).map((x) => x.graph_id));
+
+  // De quién llega el correo: si no reconocemos a nadie, esto dice a quién añadir.
+  const porDominio = new Map<string, number>();
 
   const [shipments, docs] = await Promise.all([
     sbJson<Shipment[]>('/rest/v1/shipments?select=id,supplier_id,invoice_number,booking_reference,estimated_departure_date,estimated_arrival_date,vessel_name'),
@@ -178,6 +192,8 @@ export const run = async () => {
   for (const m of messages) {
     const from = m.from?.emailAddress?.address ?? '';
     const dominio = domainOf(from);
+    if (dominio) porDominio.set(dominio, (porDominio.get(dominio) ?? 0) + 1);
+    if (vistos.has(m.id)) continue;
     const deFabrica = FACTORY().some((d) => dominio === d || dominio.endsWith('.' + d));
     const deTransitario = FORWARDER().some((d) => dominio === d || dominio.endsWith('.' + d));
     if (!deFabrica && !deTransitario) continue;
@@ -266,6 +282,7 @@ export const run = async () => {
   if (findings.length) await sb('/rest/v1/mailbox_findings', { method: 'POST', body: JSON.stringify(findings) });
   if (pendientes.length) await sb('/rest/v1/mailbox_documents', { method: 'POST', body: JSON.stringify(pendientes) });
 
-  return { leidos: messages.length, nuestros: seen.length, documentos: guardados, pendientes: pendientes.length, propuestas: findings.length };
+  const remitentes = [...porDominio.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([d, n]) => `${d} (${n})`);
+  return { leidos: messages.length, nuestros: seen.length, documentos: guardados, pendientes: pendientes.length, propuestas: findings.length, remitentes };
 };
 
