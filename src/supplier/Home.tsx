@@ -108,7 +108,7 @@ export function Home({ go }: { go: (r: string) => void }) {
     .sort((x, y) => x.b.planned_ready_date.localeCompare(y.b.planned_ready_date)).slice(0, 8);
   const moving = store.shipments.filter(isOpenShipment).sort((a, b) => String(a.estimated_departure_date).localeCompare(String(b.estimated_departure_date))).slice(0, 6);
   const waitingDates = store.dateRequests.filter((r) => r.status === 'pending').length;
-  const waitingPrices = store.prices.filter((p) => p.change_status === 'pending').length;
+  const waitingPrices = store.prices.filter((p) => p.proposed_price != null).length;
 
   return (
     <div className="stack-lg">

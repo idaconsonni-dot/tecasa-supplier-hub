@@ -16,7 +16,7 @@ export const internalRoutes: RouteDef[] = [
   { id: 'inicio', icon: '⌂', label: 'Inicio', title: 'Hoy', sub: 'Lo que necesita tu atención, de la compra a la llegada.' },
   { id: 'compra', icon: '★', label: 'Compras', title: 'Compras', sub: 'Solo lo que falta pedir. Los retrasos se ven en Pedidos.' },
   { id: 'pedidos', icon: '≡', label: 'Pedidos', title: 'Pedidos', sub: 'Cada pedido con sus fechas, documentos (PDF y confirmación de Jiulong) y seguimiento.' },
-  { id: 'precios', icon: '€', label: 'Precios', title: 'Precios', sub: 'Solicitudes de cambio de precio pendientes de aprobar o rechazar.' },
+  { id: 'precios', icon: '€', label: 'Precios', title: 'Precios', sub: 'El precio que vale es el que ponéis vosotros. Jiulong solo puede pedir un cambio.' },
   { id: 'envios', icon: '◇', label: 'Envíos', title: 'Envíos', sub: 'Salidas, llegadas y documentación de cada envío.' },
   { id: 'usuarios', icon: '☺', label: 'Usuarios', title: 'Usuarios', sub: 'Quién puede entrar: la oficina de TECASA y la gente de cada proveedor.' },
 ];
@@ -34,7 +34,7 @@ function counts(d: Data) {
     recentDelays: d.planChanges.filter((change) => change.is_delay && Date.now() - new Date(change.changed_at).getTime() < 14 * 86400000).length,
     noDate: states.filter((s) => s.batches.length === 0).length,
     shipAttention: d.shipments.filter((s) => isOpenShipment(s) && (!s.estimated_arrival_date || !supplierDocsDone(s) || !hasDoc(s, 'bill_of_lading'))).length,
-    prices: d.prices.filter((p) => p.change_status === 'pending').length,
+    prices: d.prices.filter((p) => p.proposed_price != null).length,
   };
 }
 
@@ -113,11 +113,11 @@ function Inicio({ go }: { go: (r: string) => void }) {
       </>,
     });
   });
-  store.prices.filter((p) => p.change_status === 'pending').forEach((p) => {
-    const pct = p.previous_price && p.current_price !== null ? ((p.current_price - p.previous_price) / p.previous_price) * 100 : null;
+  store.prices.filter((p) => p.proposed_price != null).forEach((p) => {
+    const pct = p.current_price && p.proposed_price != null ? ((p.proposed_price - p.current_price) / p.current_price) * 100 : null;
     todos.push({
       key: 'p' + p.id, tone: 'bad', tag: 'PRECIO', ref: p.item_code, title: `Precio por aprobar · ${p.item_code}`,
-      text: p.previous_price ? `${money(p.previous_price, p.currency)} → ${money(p.current_price, p.currency)}${pct !== null ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)} %)` : ''}` : `Precio nuevo: ${money(p.current_price, p.currency)}`,
+      text: p.current_price ? `${money(p.current_price, p.currency)} → ${money(p.proposed_price, p.currency)}${pct !== null ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)} %)` : ''}` : `Pide ${money(p.proposed_price, p.currency)}, sin precio acordado`,
       actions: <>
         <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const x = await store.reviewPrice(p, 'accepted'); toast(x.ok ? 'Precio aceptado.' : x.error, x.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
         <ActionButton className="btn ghost sm" busyText="…" onClick={async () => { const x = await store.reviewPrice(p, 'rejected'); toast(x.ok ? 'Rechazado. Jiulong ve el aviso.' : x.error, x.ok ? 'ok' : 'error'); }}>Rechazar</ActionButton>

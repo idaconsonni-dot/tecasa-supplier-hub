@@ -97,7 +97,7 @@ async function loadAll(profile: Profile): Promise<Data> {
       .from('shipments')
       .select('id,supplier_id,shipment_number,booking_reference,invoice_number,invoice_date,plastic_recycled_kg,plastic_non_recycled_kg,vessel_name,status,estimated_departure_date,estimated_arrival_date,created_at,received_at,sap_receipt_numbers,shipment_lines(shipped_quantity,plan_line_id,production_plan_lines(sap_po_number,item_code,planned_quantity)),shipment_documents(id,document_type,file_name,storage_path,created_at)')
       .order('created_at', { ascending: false }),
-    supabase.from('supplier_prices').select('id,supplier_id,item_code,current_price,previous_price,currency,change_status,review_decision,changed_at,rejected_price,rejected_at').order('changed_at', { ascending: false }),
+    supabase.from('supplier_prices').select('id,supplier_id,item_code,current_price,previous_price,currency,change_status,review_decision,changed_at,rejected_price,rejected_at,proposed_price,proposed_at').order('changed_at', { ascending: false }),
     supabase.from('supplier_catalog').select('supplier_id,item_code,description,drawing_url,first_ordered_at').eq('active', true).order('item_code').limit(2000),
     internal
       ? supabase.from('sap_sales_demand').select('doc_entry,line_num,doc_num,customer_code,customer_name,item_code,description,due_date,open_quantity,source_updated_at').order('due_date', { ascending: true }).limit(5000)
@@ -135,7 +135,7 @@ async function loadAll(profile: Profile): Promise<Data> {
       shipment_lines: (s.shipment_lines ?? []).map((l) => ({ ...l, shipped_quantity: Number(l.shipped_quantity) })),
       shipment_documents: s.shipment_documents ?? [],
     })),
-    prices: num<Price>(prices.data as Price[] | null, ['current_price', 'previous_price', 'rejected_price']),
+    prices: num<Price>(prices.data as Price[] | null, ['current_price', 'previous_price', 'rejected_price', 'proposed_price']),
     catalog: (catalog.data as CatalogItem[] | null) ?? [],
     sales: num<SalesLine>(sales.data as SalesLine[] | null, ['open_quantity']),
     confirmations: (confs.data as PoConfirmation[] | null) ?? [],
@@ -439,11 +439,19 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       const existing = data.prices.find((x) => x.item_code === itemCode);
       const supplierId = p.supplier_id ?? existing?.supplier_id ?? data.catalog.find((c) => c.item_code === itemCode)?.supplier_id ?? data.catalog[0]?.supplier_id;
       if (!supplierId) return fail('No se encontró el proveedor de esta referencia.');
-      const payload = { supplier_id: supplierId, item_code: itemCode, current_price: price, currency, changed_by: userId };
+      // TECASA pone el precio que vale; el proveedor solo solicita uno.
+      const payload: Record<string, unknown> = p.role === 'internal'
+        ? {
+            supplier_id: supplierId, item_code: itemCode, current_price: price, currency, changed_by: userId,
+            previous_price: existing?.current_price ?? null, changed_at: new Date().toISOString(),
+            proposed_price: null, proposed_at: null, change_status: 'reviewed', review_decision: null,
+            rejected_price: null, rejected_at: null,
+          }
+        : { supplier_id: supplierId, item_code: itemCode, proposed_price: price, currency, changed_by: userId, change_status: 'pending' };
       const { error } = existing
         ? await supabase.from('supplier_prices').update(payload).eq('id', existing.id)
         : await supabase.from('supplier_prices').insert(payload);
-      if (error) return fail('The price could not be saved.');
+      if (error) return fail(p.role === 'internal' ? 'No se pudo guardar el precio.' : 'The price could not be sent.');
       await reload();
       return ok;
     };
@@ -456,7 +464,10 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       const payload = rows.map((r) => {
         const existing = data.prices.find((x) => x.item_code === r.itemCode);
         const supplierId = p.supplier_id ?? existing?.supplier_id ?? data.catalog.find((c) => c.item_code === r.itemCode)?.supplier_id ?? data.catalog[0]?.supplier_id;
-        return { supplier_id: supplierId, item_code: r.itemCode, current_price: r.price, currency: r.currency, changed_by: userId };
+        const fila: Record<string, unknown> = p.role === 'internal'
+          ? { supplier_id: supplierId, item_code: r.itemCode, current_price: r.price, currency: r.currency, changed_by: userId, previous_price: existing?.current_price ?? null, proposed_price: null, change_status: 'reviewed' }
+          : { supplier_id: supplierId, item_code: r.itemCode, proposed_price: r.price, currency: r.currency, changed_by: userId, change_status: 'pending' };
+        return fila;
       }).filter((x) => x.supplier_id);
       if (!payload.length) return fail('No se encontró el proveedor de estas referencias.');
       const { error } = await supabase.from('supplier_prices').upsert(payload, { onConflict: 'supplier_id,item_code' });
@@ -469,20 +480,17 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       const b = blocked();
       if (b) return b;
       const now = new Date().toISOString();
-      if (decision === 'accepted') {
-        const { error } = await supabase.from('supplier_prices').update({ change_status: 'reviewed', review_decision: 'accepted', reviewed_at: now, rejected_price: null, rejected_at: null }).eq('id', price.id);
-        if (error) return fail('No se pudo guardar la decisión.');
-      } else {
-        // 1) go back to the last approved price (none for a first price)
-        const { error } = await supabase.from('supplier_prices').update({ current_price: price.previous_price }).eq('id', price.id);
-        if (error) return fail('No se pudo guardar la decisión.');
-        // 2) record the rejection so Jiulong sees a notice until they propose another price
-        const { error: e2 } = await supabase
-          .from('supplier_prices')
-          .update({ change_status: 'reviewed', review_decision: 'rejected', reviewed_at: now, rejected_price: price.current_price, rejected_at: now, previous_price: null })
-          .eq('id', price.id);
-        if (e2) return fail('No se pudo guardar la decisión.');
-      }
+      const pedido = price.proposed_price ?? null;
+      const fila: Record<string, unknown> = decision === 'accepted'
+        // Lo que pedía Jiulong pasa a ser el precio en vigor; el de antes queda a la vista.
+        ? { current_price: pedido, previous_price: price.current_price, changed_at: now,
+            proposed_price: null, proposed_at: null, change_status: 'reviewed', review_decision: 'accepted',
+            reviewed_at: now, rejected_price: null, rejected_at: null }
+        // El precio en vigor no se toca. Queda constancia de lo que pedían, que Jiulong ve.
+        : { proposed_price: null, proposed_at: null, change_status: 'reviewed', review_decision: 'rejected',
+            reviewed_at: now, rejected_price: pedido, rejected_at: now };
+      const { error } = await supabase.from('supplier_prices').update(fila).eq('id', price.id);
+      if (error) return fail('No se pudo guardar la decisión.');
       await reload();
       return ok;
     };

@@ -2,7 +2,7 @@ import type { Price } from './types';
 import { fmtDate, money } from './utils';
 
 /** True while TECASA's rejection is the latest word on this price (cleared when the supplier proposes again). */
-export const isRejected = (p?: Price | null) => Boolean(p && p.change_status !== 'pending' && p.rejected_price !== null && p.rejected_price !== undefined);
+export const isRejected = (p?: Price | null) => Boolean(p && p.proposed_price == null && p.rejected_price !== null && p.rejected_price !== undefined);
 
 export function RejectedNotice({ price, compact }: { price: Price; compact?: boolean }) {
   if (!isRejected(price)) return null;

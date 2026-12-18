@@ -378,6 +378,11 @@ export const ZH: Record<string, string> = {
   'late': '延误',
   'early': '提前',
   'Search PO or item': '搜索订单号或产品',
+  // Precios: solo solicitud
+  'Request a price →': '申请价格 →',
+  'Request from TECASA': '向 TECASA 申请',
+  'Request': '申请',
+  'Requested. The agreed price stays until TECASA approves it.': '已提交申请。在 TECASA 批准之前，仍按原约定价格执行。',
   // Ventanas de confirmar
   'Change the ready date': '修改完成日期',
   'New ready date': '新的完成日期',

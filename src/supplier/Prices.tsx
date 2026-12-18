@@ -17,21 +17,18 @@ export function Prices() {
   const byCode = new Map(store.prices.map((p) => [p.item_code, p]));
   // Only references that have been on a Jiulong order in the app
   const catalog = store.catalog.filter((c) => c.first_ordered_at || byCode.has(c.item_code));
-  const missing = catalog.filter((c) => {
-    const price = byCode.get(c.item_code);
-    return price?.current_price == null && price?.change_status !== 'pending';
-  }).length;
+  const missing = catalog.filter((c) => byCode.get(c.item_code)?.current_price == null).length;
   const rejected = catalog.filter((c) => isRejected(byCode.get(c.item_code))).length;
-  const pending = store.prices.filter((p) => p.change_status === 'pending').length;
+  const pending = store.prices.filter((p) => p.proposed_price != null).length;
   const [filter, setFilter] = useState<Filter>('all');
   const rows = catalog.filter((c) => {
     const p = byCode.get(c.item_code);
-    if (filter === 'missing' && (p?.current_price != null || p?.change_status === 'pending')) return false;
+    if (filter === 'missing' && p?.current_price != null) return false;
     if (filter === 'rejected' && !isRejected(p)) return false;
-    if (filter === 'pending' && !(p?.change_status === 'pending')) return false;
+    if (filter === 'pending' && p?.proposed_price == null) return false;
     return matches(q, c.item_code, c.description);
   });
-  const statusRank = (code: string) => { const p = byCode.get(code); return !p || p.current_price === null ? 0 : isRejected(p) ? 1 : p.change_status === 'pending' ? 2 : 3; };
+  const statusRank = (code: string) => { const p = byCode.get(code); return !p || p.current_price === null ? 0 : isRejected(p) ? 1 : p.proposed_price != null ? 2 : 3; };
   const { sorted, by } = useSort(rows, {
     ref: (c) => c.item_code,
     desc: (c) => c.description,
@@ -54,7 +51,7 @@ export function Prices() {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>{by('ref', 'Reference')}</th><th>{by('desc', 'Description')}</th><th>{by('price', 'Agreed price')}</th><th>{by('status', 'Status')}</th><th>Proposal</th></tr>
+                <tr><th>{by('ref', 'Reference')}</th><th>{by('desc', 'Description')}</th><th>{by('price', 'Agreed price')}</th><th>{by('status', 'Status')}</th><th>Request</th></tr>
               </thead>
               <tbody>
                 {sorted.slice(0, 400).map((c) => <PriceRow key={c.item_code} item={c} price={byCode.get(c.item_code)} />)}
@@ -71,21 +68,21 @@ export function Prices() {
 function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
   const store = useStore();
   const toast = useToast();
-  const base = price?.current_price !== null && price?.current_price !== undefined ? String(price.current_price) : '';
+  // The agreed price never changes on its own: only TECASA can set it.
+  const agreed = price?.current_price ?? null;
+  const base = agreed === null ? '' : String(agreed);
   const [value, setValue] = useState(base);
   const [cur, setCur] = useState<'EUR' | 'USD'>(price?.currency ?? 'EUR');
   const dirty = value !== base || cur !== (price?.currency ?? 'EUR');
-  const waiting = price?.change_status === 'pending';
-  const agreed = waiting ? price?.previous_price : price?.current_price;
-  const agreedCurrency = waiting ? undefined : price?.currency;
+  const waiting = price?.proposed_price != null;
   const [editing, setEditing] = useState(false);
 
   return (
     <tr className={isRejected(price) ? 'attn' : ''}>
       <td><b><ReferenceLink itemCode={item.item_code}>{item.item_code}</ReferenceLink></b></td>
       <td className="muted truncate">{item.description}</td>
-      <td>{agreed == null ? '—' : agreedCurrency ? money(agreed, agreedCurrency) : String(agreed)}</td>
-      <td>{waiting ? <span className="stack-xs"><Badge tone="warn">In review</Badge><small>{money(price?.current_price, price?.currency)} proposed</small></span>
+      <td>{agreed == null ? '—' : money(agreed, price?.currency)}</td>
+      <td>{waiting ? <span className="stack-xs"><Badge tone="warn">Waiting for TECASA</Badge><small>{money(price?.proposed_price, price?.currency)} requested</small></span>
         : isRejected(price) ? <span className="stack-xs"><Badge tone="bad">Change rejected</Badge>{price && <RejectedNotice price={price} compact />}</span>
         : agreed == null ? <Badge tone="muted">No price yet</Badge>
         : <Badge tone="ok">Agreed</Badge>}</td>
@@ -105,15 +102,15 @@ function PriceRow({ item, price }: { item: CatalogItem; price?: Price }) {
                 const n = Number(value);
                 if (value === '' || !Number.isFinite(n) || n < 0) return toast('Enter a valid price.', 'error');
                 const r = await store.savePrice(item.item_code, n, cur);
-                toast(r.ok ? 'Sent to TECASA for approval.' : r.error, r.ok ? 'ok' : 'error');
+                toast(r.ok ? 'Requested. The agreed price stays until TECASA approves it.' : r.error, r.ok ? 'ok' : 'error');
                 if (r.ok) setEditing(false);
               }}
             >
-              Send to TECASA
+              Request from TECASA
             </ActionButton>
           )}
           <button className="mini-link" onClick={() => setEditing(false)}>Cancel</button>
-        </div> : !store.readOnly && !waiting && <button className="btn sm" onClick={() => { setValue(base); setCur(price?.currency ?? 'EUR'); setEditing(true); }}>Propose price →</button>}
+        </div> : !store.readOnly && !waiting && <button className="btn sm" onClick={() => { setValue(base); setCur(price?.currency ?? 'EUR'); setEditing(true); }}>Request a price →</button>}
       </td>
     </tr>
   );

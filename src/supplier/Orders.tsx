@@ -460,10 +460,10 @@ function PriceCell({ line }: { line: PoLine }) {
   const store = useStore();
   const toast = useToast();
   const listed = store.prices.find((p) => p.item_code === line.item_code);
-  const pending = listed?.change_status === 'pending';
+  const pending = listed?.proposed_price != null;
   const sap = line.unit_price && line.unit_price > 0 ? { value: line.unit_price, currency: (line.currency === 'USD' ? 'USD' : 'EUR') as 'EUR' | 'USD' } : null;
   const listedValid = listed && listed.current_price !== null ? { value: listed.current_price, currency: listed.currency } : null;
-  const shown = pending && listed!.current_price !== null ? { value: listed!.current_price, currency: listed!.currency } : sap ?? listedValid;
+  const shown = listedValid ?? sap;
   const initial = shown ? String(shown.value) : '';
   const [value, setValue] = useState(initial);
   const [cur, setCur] = useState<'EUR' | 'USD'>(shown?.currency ?? 'EUR');

@@ -3,6 +3,7 @@ import { groupByPo, lineStates, type LineState } from '../calc';
 import { useStore } from '../store';
 import { ActionButton, Badge, Empty, useToast } from '../ui';
 import { ReferenceLink } from '../ReferenceLink';
+import { PriceEdit } from './PriceReview';
 import { DrawingEdition } from '../DrawingEdition';
 import { OrderDocs } from '../OrderDocs';
 import { OrderNotes } from '../OrderNotes';
@@ -14,6 +15,18 @@ export const ultimaFecha = (s: LineState) => s.batches.map((b) => b.planned_read
 
 /** Ficha completa de un pedido: sus líneas con fechas a la izquierda, y a la derecha
  *  envíos, documentos, lo que solo ve TECASA y las notas. */
+/** El precio acordado de la referencia, editable aquí mismo. */
+function PrecioLinea({ itemCode }: { itemCode: string }) {
+  const store = useStore();
+  const p = store.prices.find((x) => x.item_code === itemCode);
+  return (
+    <b>
+      <PriceEdit key={`${itemCode}-${p?.current_price}-${p?.currency}`} itemCode={itemCode} current={p?.current_price ?? null} currency={p?.currency ?? 'EUR'} compact />
+      {p?.proposed_price != null && <a href="#/precios" className="mini-link block">Jiulong pide {p.proposed_price} {p.currency}</a>}
+    </b>
+  );
+}
+
 export function OrderPage({ docNum, go }: { docNum: number; go: (r: string) => void }) {
   const store = useStore();
   const toast = useToast();
@@ -82,7 +95,11 @@ export function OrderPage({ docNum, go }: { docNum: number; go: (r: string) => v
                   <span><small>Fecha pedida</small><b>{fmtDate(s.line.due_date, 'es-ES')}</b></span>
                   <span><small>Fecha de Jiulong</small><b className={retraso ? 'bad-text' : ''}>{planned ? fmtDate(planned, 'es-ES') : 'Sin fecha'}{retraso ? ` (+${retraso} d)` : ''}</b></span>
                   <span><small>Lo necesita un cliente</small><b>{necesidad ? fmtDate(necesidad, 'es-ES') : '—'}</b></span>
-          <span><small>Envíos</small><b>{enEnvio.length ? enEnvio.map((e) => e.invoice_number || e.shipment_number).join(', ') : 'Sin reservar'}</b></span>
+                  <span><small>Envíos</small><b>{enEnvio.length ? enEnvio.map((e) => e.invoice_number || e.shipment_number).join(', ') : 'Sin reservar'}</b></span>
+                  <span>
+                    <small>Precio acordado</small>
+                    <PrecioLinea itemCode={s.line.item_code} />
+                  </span>
                 </div>
 
                 {s.batches.length > 1 && (

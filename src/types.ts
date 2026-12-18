@@ -144,6 +144,9 @@ export interface Price {
   change_status: 'pending' | 'reviewed';
   review_decision: 'accepted' | 'rejected' | null;
   changed_at: string;
+  /** Lo que pide el proveedor. No es el precio en vigor hasta que TECASA lo acepta. */
+  proposed_price?: number | null;
+  proposed_at?: string | null;
   /** Price TECASA did not accept; shown to the supplier until they propose a new one */
   rejected_price?: number | null;
   rejected_at?: string | null;
