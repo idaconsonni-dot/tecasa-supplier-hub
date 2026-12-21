@@ -36,7 +36,7 @@ const fecha = (texto: string) => {
     const mes = MESES[conMes[2].slice(0, 3).toLowerCase()];
     if (mes) return iso(Number(conMes[1]), mes, Number(conMes[3]));
   }
-  const numerica = texto.match(/Date\s*[:：]?\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})/i);
+  const numerica = texto.match(/Date\s*[:;：]?\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})/i);
   if (numerica) return iso(Number(numerica[1]), Number(numerica[2]), Number(numerica[3]));
   return null;
 };
@@ -73,7 +73,7 @@ export function readInvoice(text: string): InvoiceData {
   }
 
   return {
-    invoiceNumber: plano.match(/Invoice\s*No\.?\s*[:：]\s*([A-Z0-9-]{4,20})/i)?.[1] ?? null,
+    invoiceNumber: plano.match(/Invoice\s*No\.?\s*[:;：]?\s*([A-Z0-9-]{4,20})/i)?.[1] ?? null,
     invoiceDate: fecha(plano),
     incoterm: incoterm?.[1] ?? null,
     portOfLoading: incoterm?.[2]?.trim().replace(/[ ,]+$/, '') ?? null,

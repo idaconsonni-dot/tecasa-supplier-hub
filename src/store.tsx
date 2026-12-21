@@ -49,6 +49,8 @@ interface Store extends Data {
   uploadConfirmation: (poNumber: number, file: File) => Promise<Result>;
   uploadPoDocument: (poNumber: number, file: File) => Promise<Result>;
   openDoc: (path: string) => Promise<void>;
+  /** Baja un documento del almacén para trabajar con él aquí (p. ej. reconocer su texto). */
+  downloadDoc: (path: string) => Promise<{ data: Blob | null; error: unknown }>;
   updateShipment: (id: string, patch: Partial<Pick<Shipment, 'booking_reference' | 'invoice_number' | 'invoice_date' | 'plastic_recycled_kg' | 'plastic_non_recycled_kg' | 'vessel_name' | 'estimated_departure_date' | 'estimated_arrival_date' | 'status'>>) => Promise<Result>;
   cancelShipment: (shipment: Shipment) => Promise<Result>;
   /** Mete en un envío los artículos que van en él. */
@@ -411,6 +413,8 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return missed ? fail('Shipment created, but a document failed to upload. Add it again in Shipments.') : ok;
     };
 
+    const downloadDoc: Store['downloadDoc'] = async (path) => await supabase.storage.from(DOCS_BUCKET).download(path);
+
     const openDoc: Store['openDoc'] = async (path) => {
       const w = window.open('', '_blank');
       const { data: signed } = await supabase.storage.from(DOCS_BUCKET).createSignedUrl(path, 300);
@@ -665,7 +669,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, addShipmentGoods, removeShipmentGoods, decideFinding, fileMailDoc, shipmentFromMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, downloadDoc, updateShipment, cancelShipment, addShipmentGoods, removeShipmentGoods, decideFinding, fileMailDoc, shipmentFromMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 

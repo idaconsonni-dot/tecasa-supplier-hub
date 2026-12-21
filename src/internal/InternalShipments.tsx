@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Field } from '../App';
+import { OcrFactura } from './OcrFactura';
 import { hasDoc, isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
@@ -403,6 +404,7 @@ function Mercancia({ s }: { s: Shipment }) {
   const toast = useToast();
   const [q, setQ] = useState('');
   const [cant, setCant] = useState<Record<string, string>>({});
+  const [ocr, setOcr] = useState<string | null>(null);
 
   const planById = new Map(store.plans.map((p) => [p.id, p]));
   const dentro = s.shipment_lines.map((l) => ({ l, plan: planById.get(l.plan_line_id) }));
@@ -410,6 +412,7 @@ function Mercancia({ s }: { s: Shipment }) {
 
   // Lo que dice la factura, si se ha podido leer
   const factura = store.mailDocs.find((d) => d.shipment_id === s.id && d.extracted?.lines?.length)?.extracted ?? null;
+  const facturaPath = s.shipment_documents.filter((d) => d.document_type === 'commercial_invoice').at(-1)?.storage_path ?? '';
 
   const candidatas = q.trim().length < 2 ? [] : store.poLines
     .filter((l) => l.open_quantity > 0 && matches(q, l.item_code, l.description ?? '', String(l.doc_num)))
@@ -446,9 +449,13 @@ function Mercancia({ s }: { s: Shipment }) {
       <div className="merca-top">
         <span className="side-eyebrow">Mercancía del envío {total ? `· ${fmt(total)} uds` : ''}</span>
         {!store.demo && !store.readOnly && hasDoc(s, 'commercial_invoice') && (
-          <ActionButton className="btn ghost sm" busyText="Leyendo la factura…" title="Lee la factura colgada y mete lo que dice: pedido, referencia y unidades" onClick={releer}>Releer la factura</ActionButton>
+          <div className="row-actions">
+            <ActionButton className="btn ghost sm" busyText="Leyendo la factura…" title="Lee la factura colgada y mete lo que dice: pedido, referencia y unidades" onClick={releer}>Releer la factura</ActionButton>
+            <button className="btn ghost sm" title="Si la factura es un escaneo, reconoce su texto aquí mismo" onClick={() => setOcr(facturaPath)}>Si está escaneada…</button>
+          </div>
         )}
       </div>
+      {ocr && <OcrFactura s={s} path={ocr} onClose={() => setOcr(null)} />}
       {dentro.length ? (
         <table className="merca-tabla">
           <thead><tr><th>Referencia</th><th>Pedido</th><th className="num">Unidades</th><th className="c-act"></th></tr></thead>

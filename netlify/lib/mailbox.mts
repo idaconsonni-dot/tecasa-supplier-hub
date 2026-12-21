@@ -12,7 +12,7 @@
 // factura, lo deja anotado y sigue. Todo lo visto queda en mailbox_messages, también
 // lo que no ha sabido interpretar, para poder afinar las reglas con casos reales.
 
-import { leerPdf, pdfText, readInvoice, type InvoiceData } from './invoice.mts';
+import { leerPdf, pdfText, readInvoice, type InvoiceData } from '../../src/invoice.ts';
 
 const SUPABASE_URL = 'https://kubxeorwsncccsofddlp.supabase.co';
 const BUCKET = 'shipment-documents';
