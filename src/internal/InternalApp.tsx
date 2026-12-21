@@ -78,7 +78,7 @@ const PIE: Partial<Record<LineStatus, string>> = {
 };
 const FILTRO: Record<LineStatus, string> = { late: 'late', nodate: 'nodate', off: 'off', ok: 'pend', shipped: 'all' };
 
-interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; tag: string; ref?: string; title: string; text: string; when?: string | null; actions?: React.ReactNode; go?: string }
+interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; tag: string; ref?: string; title: string; text: string; when?: string | null; actions?: React.ReactNode; go?: string; filtro?: string }
 
 /** "hoy", "ayer", "en 3 días", "hace 5 días" — lo que de verdad dice cuánto corre prisa. */
 function cuando(fecha: string | null | undefined, t: string) {
@@ -153,24 +153,35 @@ function Inicio({ go }: { go: (r: string) => void }) {
   if (c.toBuy) todos.push({ key: 'buy', tone: 'info', tag: 'COMPRAR', title: `Hay que pedir ${plural(c.toBuy, 'referencia')}`, text: 'Demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
   if (c.otherNeeds) todos.push({ key: 'other', tone: 'info', tag: 'OTRAS REFERENCIAS', title: `${plural(c.otherNeeds, 'referencia')} con necesidad`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
 
-  // Lo que Jiulong dijo que estaría listo y no ha salido, de lo más antiguo a lo más nuevo
-  states.forEach((st) => st.batches.filter((b) => (b.status === 'planned' || b.status === 'ready') && b.planned_ready_date < t).forEach((b) => {
+  // Un solo aviso con todo lo que Jiulong dijo que estaría listo y no ha salido
+  const tarde = states
+    .flatMap((st) => st.batches.filter((b) => (b.status === 'planned' || b.status === 'ready') && b.planned_ready_date < t).map((b) => ({ st, b })))
+    .sort((a, b) => a.b.planned_ready_date.localeCompare(b.b.planned_ready_date));
+  if (tarde.length) {
+    const prim = tarde[0];
+    const uds = tarde.reduce((n, x) => n + Number(x.b.planned_quantity), 0);
+    const pedidos = new Set(tarde.map((x) => x.st.line.doc_num)).size;
     todos.push({
-      key: 'l' + b.id, tone: 'bad', tag: 'TARDE', ref: `Pedido ${st.line.doc_num} · ${st.line.item_code}`, when: b.planned_ready_date,
-      title: `${fmt(b.planned_quantity)} uds de ${st.line.item_code} tenían que estar listas`,
-      text: `Jiulong puso el ${fmtDate(b.planned_ready_date, 'es-ES')} y todavía no ha salido.`,
-      go: 'pedidos/' + st.line.doc_num,
+      key: 'tarde', tone: 'bad', tag: 'TARDE', when: prim.b.planned_ready_date,
+      title: `${plural(tarde.length, 'lote')} con la fecha pasada y sin salir`,
+      text: `${fmt(uds)} uds en ${plural(pedidos, 'pedido')}. El más antiguo: ${prim.st.line.item_code} del pedido ${prim.st.line.doc_num}, para el ${fmtDate(prim.b.planned_ready_date, 'es-ES')}.`,
+      go: 'pedidos', filtro: 'late',
     });
-  }));
-  // Líneas sin ninguna fecha, empezando por las que antes se piden
-  states.filter((st) => st.batches.length === 0 && st.line.due_date).sort((a, b) => String(a.line.due_date).localeCompare(String(b.line.due_date))).slice(0, 6).forEach((st) => {
+  }
+  // Un solo aviso con todas las líneas sin ninguna fecha
+  const sinFecha = states.filter((st) => st.batches.length === 0 && st.line.due_date)
+    .sort((a, b) => String(a.line.due_date).localeCompare(String(b.line.due_date)));
+  if (sinFecha.length) {
+    const prim = sinFecha[0];
+    const uds = sinFecha.reduce((n, x) => n + Number(x.line.open_quantity), 0);
+    const pedidos = new Set(sinFecha.map((x) => x.line.doc_num)).size;
     todos.push({
-      key: 'n' + st.line.doc_entry + '-' + st.line.line_num, tone: 'warn', tag: 'SIN FECHA', ref: `Pedido ${st.line.doc_num} · ${st.line.item_code}`, when: st.line.due_date,
-      title: `Jiulong no ha dado fecha para ${st.line.item_code}`,
-      text: `${fmt(st.line.open_quantity)} uds pedidas para el ${fmtDate(st.line.due_date, 'es-ES')}.`,
-      go: 'pedidos/' + st.line.doc_num,
+      key: 'sinfecha', tone: 'warn', tag: 'SIN FECHA', when: prim.line.due_date,
+      title: `${plural(sinFecha.length, 'línea')} sin fecha de Jiulong`,
+      text: `${fmt(uds)} uds en ${plural(pedidos, 'pedido')}. La más antigua: ${prim.line.item_code} del pedido ${prim.line.doc_num}, pedida para el ${fmtDate(prim.line.due_date, 'es-ES')}.`,
+      go: 'pedidos', filtro: 'nodate',
     });
-  });
+  }
 
   const arriving = open.filter((s) => s.estimated_arrival_date && s.estimated_arrival_date <= in7)
     .sort((a, b) => String(a.estimated_arrival_date).localeCompare(String(b.estimated_arrival_date)));
@@ -186,6 +197,9 @@ function Inicio({ go }: { go: (r: string) => void }) {
   const lateNotShipped = states.flatMap((st) => st.batches).filter((b) => (b.status === 'planned' || b.status === 'ready') && b.planned_ready_date < t);
   const autoChanges = store.dateRequests.filter((r) => r.auto_accepted && Date.now() - new Date(r.created_at).getTime() < 7 * DAY);
 
+  /** Las tareas agrupadas llevan a Pedidos con su pestaña ya puesta. */
+  const abrir = (x: Todo) => { if (x.filtro) sessionStorage.setItem(FILTRO_KEY, x.filtro); go(x.go!); };
+
   return (
     <div className="stack-lg">
       <StatusBand es counts={estadoPedidos(store)} hint={PIE} onPick={(k) => { sessionStorage.setItem(FILTRO_KEY, FILTRO[k]); go('pedidos'); }} />
@@ -197,13 +211,13 @@ function Inicio({ go }: { go: (r: string) => void }) {
         {todos.length ? (
           <ul className="todo-list">
             {todos.map((x) => (
-              <li key={x.key} className={'todo-item ' + x.tone} onClick={x.go ? () => go(x.go!) : undefined} style={x.go ? { cursor: 'pointer' } : undefined}>
+              <li key={x.key} className={'todo-item ' + x.tone} onClick={x.go ? () => abrir(x) : undefined} style={x.go ? { cursor: 'pointer' } : undefined}>
                 <div className="grow">
                   <div className="todo-tag"><b>{x.tag}</b>{x.ref && <span>{x.ref}</span>}</div>
                   <b>{x.title}</b><small>{x.text}</small>
                 </div>
                 {x.when && <div className="todo-when">{fmtDate(x.when, 'es-ES')}<small>{cuando(x.when, t)}</small></div>}
-                <div className="row-actions" onClick={(e) => e.stopPropagation()}>{x.actions ?? (x.go && <button className="btn ghost sm" onClick={() => go(x.go!)}>Abrir →</button>)}</div>
+                <div className="row-actions" onClick={(e) => e.stopPropagation()}>{x.actions ?? (x.go && <button className="btn ghost sm" onClick={() => abrir(x)}>{x.filtro ? 'Ver todos →' : 'Abrir →'}</button>)}</div>
               </li>
             ))}
           </ul>
