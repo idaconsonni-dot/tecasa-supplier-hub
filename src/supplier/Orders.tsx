@@ -35,12 +35,13 @@ export function Orders() {
     const raw = sessionStorage.getItem('orders-focus');
     let focus: { label: string; orders: number[] } | null = null;
     try { if (raw) focus = JSON.parse(raw); } catch { /* Invalid navigation state. */ }
-    return { order, finished, focus };
+    const tab = sessionStorage.getItem('orders-tab');
+    return { order, finished, focus, tab };
   });
   useEffect(() => {
-    for (const key of ['orders-open', 'orders-focus', 'orders-view']) sessionStorage.removeItem(key);
+    for (const key of ['orders-open', 'orders-focus', 'orders-view', 'orders-tab']) sessionStorage.removeItem(key);
   }, []);
-  const [filter, setFilter] = useState<LineStatus | 'all' | 'needs' | 'open'>(initial.finished ? 'shipped' : 'open');
+  const [filter, setFilter] = useState<LineStatus | 'all' | 'needs' | 'open'>((initial.tab as LineStatus | 'all' | 'needs' | 'open' | null) ?? (initial.finished ? 'shipped' : 'open'));
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState(initial.order);
   const [focus, setFocus] = useState(initial.focus);

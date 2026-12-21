@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { groupByPo, isOpenShipment, lineStates, supplierDocsDone, type LineState } from '../calc';
+import { groupByPo, isOpenShipment, lineStates, supplierDocsDone } from '../calc';
 import { isRejected } from '../RejectedNotice';
 import { useStore } from '../store';
 import { StatusBand, countOrders } from '../status';
@@ -30,77 +30,121 @@ export function Home({ go }: { go: (r: string) => void }) {
     go('orders');
   };
 
+  const tab = (key: string) => () => { sessionStorage.setItem('orders-tab', key); go('orders'); };
   const items: Item[] = [];
+  const masAntiguo = <T,>(xs: T[], fecha: (x: T) => string | null | undefined) =>
+    [...xs].sort((a, b) => String(fecha(a) ?? '9999').localeCompare(String(fecha(b) ?? '9999')))[0];
+  const veces = (n: number, one: string) => `${fmt(n)} ${n === 1 ? one : one + 's'}`;
 
   // 1. Orders with no confirmation uploaded yet
-  orders.filter((g) => !confirmed(g.doc_num)).forEach((g) => {
+  const sinConfirmar = orders.filter((g) => !confirmed(g.doc_num));
+  if (sinConfirmar.length) {
+    const prim = masAntiguo(sinConfirmar, (g) => g.first);
+    const uno = sinConfirmar.length === 1;
     items.push({
-      key: 'c' + g.doc_num, firma: `${g.lines.length}:${g.quantity}`, tag: 'CONFIRM ORDER', tone: 'warn', ref: `PO ${g.doc_num}`, when: g.first,
-      title: `Confirm order ${g.doc_num}`,
-      text: `${g.lines.length} line${g.lines.length === 1 ? '' : 's'} · ${fmt(g.quantity)} units · upload your order confirmation`,
-      act: openOne(g.doc_num),
+      key: 'confirm', firma: sinConfirmar.map((g) => g.doc_num).sort().join(','),
+      tag: 'CONFIRM ORDER', tone: 'warn', when: prim.first,
+      ref: uno ? `PO ${prim.doc_num}` : veces(sinConfirmar.length, 'order'),
+      title: uno ? `Confirm order ${prim.doc_num}` : `Confirm ${veces(sinConfirmar.length, 'order')}`,
+      text: `${veces(sinConfirmar.reduce((n, g) => n + g.lines.length, 0), 'line')} · ${fmt(sinConfirmar.reduce((n, g) => n + g.quantity, 0))} units · upload your order confirmation${uno ? '' : ` · oldest: PO ${prim.doc_num}`}`,
+      act: uno ? openOne(prim.doc_num) : focus('Orders to confirm', sinConfirmar.map((g) => g.doc_num)),
     });
-  });
+  }
 
   // 2. Dates TECASA did not accept: a new plan is needed
   const lastRejected = new Map<string, string>();
   store.dateRequests
     .filter((r) => r.kind === 'initial' && r.status === 'rejected' && r.sap_doc_entry != null)
     .forEach((r) => lastRejected.set(lineKey(r.sap_doc_entry!, r.sap_line_num!), r.requested_date));
-  states.filter((s) => s.remaining > 0 && lastRejected.has(lineKey(s.line.doc_entry, s.line.line_num))).forEach((s) => {
+  const rechazadas = states.filter((s) => s.remaining > 0 && lastRejected.has(lineKey(s.line.doc_entry, s.line.line_num)));
+  if (rechazadas.length) {
+    const prim = masAntiguo(rechazadas, (s) => s.line.due_date);
+    const uno = rechazadas.length === 1;
     items.push({
-      key: 'r' + lineKey(s.line.doc_entry, s.line.line_num), firma: String(lastRejected.get(lineKey(s.line.doc_entry, s.line.line_num))), tag: 'DATE CHANGE', tone: 'bad',
-      ref: `PO ${s.line.doc_num} · ${s.line.item_code}`, when: s.line.due_date,
-      title: `TECASA did not accept ${fmtDate(lastRejected.get(lineKey(s.line.doc_entry, s.line.line_num)))} — send a new plan`,
-      text: `${fmt(s.remaining)} units requested for ${fmtDate(s.line.due_date)}`,
-      act: openOne(s.line.doc_num),
+      key: 'rejected', firma: rechazadas.map((s) => lineKey(s.line.doc_entry, s.line.line_num)).sort().join(','),
+      tag: 'DATE CHANGE', tone: 'bad', when: prim.line.due_date,
+      ref: uno ? `PO ${prim.line.doc_num} · ${prim.line.item_code}` : veces(rechazadas.length, 'line'),
+      title: uno
+        ? `TECASA did not accept ${fmtDate(lastRejected.get(lineKey(prim.line.doc_entry, prim.line.line_num)))} — send a new plan`
+        : `TECASA did not accept your dates on ${veces(rechazadas.length, 'line')} — send a new plan`,
+      text: `${fmt(rechazadas.reduce((n, s) => n + s.remaining, 0))} units${uno ? '' : ` · first one: ${prim.line.item_code}, PO ${prim.line.doc_num}`} · requested for ${fmtDate(prim.line.due_date)}`,
+      act: uno ? openOne(prim.line.doc_num) : focus('Dates to plan again', rechazadas.map((s) => s.line.doc_num)),
     });
-  });
+  }
 
   // 3. Batches that were due to be ready and have not shipped
-  states.forEach((s) => s.batches.filter((b) => (b.status === 'planned' || b.status === 'ready') && b.planned_ready_date < t).forEach((b) => {
+  const tarde = states.flatMap((s) => s.batches
+    .filter((b) => (b.status === 'planned' || b.status === 'ready') && b.planned_ready_date < t)
+    .map((b) => ({ s, b })));
+  if (tarde.length) {
+    const prim = masAntiguo(tarde, (x) => x.b.planned_ready_date);
+    const uno = tarde.length === 1;
     items.push({
-      key: 'l' + b.id, firma: `${b.planned_ready_date}:${b.planned_quantity}`, tag: 'LATE', tone: 'bad', ref: `PO ${s.line.doc_num} · ${s.line.item_code}`, when: b.planned_ready_date,
-      title: `${fmt(b.planned_quantity)} units of ${s.line.item_code} are past your ready date`,
-      text: `You planned ${fmtDate(b.planned_ready_date)} and they have not shipped yet`,
-      act: openOne(s.line.doc_num),
+      key: 'late', firma: tarde.map((x) => x.b.id + ':' + x.b.planned_ready_date).sort().join(','),
+      tag: 'LATE', tone: 'bad', when: prim.b.planned_ready_date,
+      ref: uno ? `PO ${prim.s.line.doc_num} · ${prim.s.line.item_code}` : veces(tarde.length, 'batch'),
+      title: uno
+        ? `${fmt(prim.b.planned_quantity)} units of ${prim.s.line.item_code} are past your ready date`
+        : `${veces(tarde.length, 'batch')} are past your ready date`,
+      text: uno
+        ? `You planned ${fmtDate(prim.b.planned_ready_date)} and they have not shipped yet`
+        : `${fmt(tarde.reduce((n, x) => n + x.b.planned_quantity, 0))} units have not shipped yet · oldest: ${prim.s.line.item_code}, planned ${fmtDate(prim.b.planned_ready_date)}`,
+      act: uno ? openOne(prim.s.line.doc_num) : tab('late'),
     });
-  }));
+  }
 
   // 4. Lines still without a production date, the ones TECASA needs first
-  const sinFecha = (s: LineState) => s.remaining > 0 && !lastRejected.has(lineKey(s.line.doc_entry, s.line.line_num));
-  const pendientes = states.filter(sinFecha).sort((a, b) => String(a.line.due_date).localeCompare(String(b.line.due_date)));
-  pendientes.slice(0, 8).forEach((s) => {
+  const pendientes = states
+    .filter((s) => s.remaining > 0 && !lastRejected.has(lineKey(s.line.doc_entry, s.line.line_num)))
+    .sort((a, b) => String(a.line.due_date).localeCompare(String(b.line.due_date)));
+  if (pendientes.length) {
+    const prim = pendientes[0];
+    const uno = pendientes.length === 1;
     items.push({
-      key: 'd' + lineKey(s.line.doc_entry, s.line.line_num), firma: `${s.remaining}:${s.line.due_date}`, tag: 'PRODUCTION DATE',
-      tone: s.line.due_date && s.line.due_date < t ? 'bad' : 'warn',
-      ref: `PO ${s.line.doc_num} · ${s.line.item_code}`, when: s.line.due_date,
-      title: `Add a production date for ${s.line.item_code}`,
-      text: `${fmt(s.remaining)} units · TECASA asked for ${fmtDate(s.line.due_date)}`,
-      act: openOne(s.line.doc_num),
+      key: 'dates', firma: pendientes.map((s) => lineKey(s.line.doc_entry, s.line.line_num) + ':' + s.remaining).sort().join(','),
+      tag: 'PRODUCTION DATE', tone: prim.line.due_date && prim.line.due_date < t ? 'bad' : 'warn', when: prim.line.due_date,
+      ref: uno ? `PO ${prim.line.doc_num} · ${prim.line.item_code}` : veces(pendientes.length, 'line'),
+      title: uno ? `Add a production date for ${prim.line.item_code}` : `${veces(pendientes.length, 'line')} still need a production date`,
+      text: `${fmt(pendientes.reduce((n, s) => n + s.remaining, 0))} units in ${veces(new Set(pendientes.map((s) => s.line.doc_num)).size, 'order')}${uno ? '' : ` · oldest: ${prim.line.item_code}`} · TECASA asked for ${fmtDate(prim.line.due_date)}`,
+      act: uno ? openOne(prim.line.doc_num) : tab('needs'),
     });
-  });
+  }
 
   // 5. Shipments still missing the invoice or the packing list
-  store.shipments.filter((s) => isOpenShipment(s) && !supplierDocsDone(s)).forEach((s) => {
-    const falta = [!s.shipment_documents.some((d) => d.document_type === 'commercial_invoice') && 'Commercial Invoice', !s.shipment_documents.some((d) => d.document_type === 'packing_list') && 'Packing List'].filter(Boolean);
+  const faltanDocs = store.shipments.filter((s) => isOpenShipment(s) && !supplierDocsDone(s));
+  if (faltanDocs.length) {
+    const queFalta = (s: typeof faltanDocs[number]) => [
+      !s.shipment_documents.some((d) => d.document_type === 'commercial_invoice') && 'Commercial Invoice',
+      !s.shipment_documents.some((d) => d.document_type === 'packing_list') && 'Packing List',
+    ].filter(Boolean) as string[];
+    const prim = masAntiguo(faltanDocs, (s) => s.estimated_departure_date);
+    const uno = faltanDocs.length === 1;
+    const nombre = (s: typeof faltanDocs[number]) => s.invoice_number || s.shipment_number;
     items.push({
-      key: 's' + s.id, firma: falta.join('|'), tag: 'SHIPMENT', tone: 'warn', ref: s.invoice_number || s.shipment_number, when: s.estimated_departure_date,
-      title: `Complete shipment ${s.invoice_number || s.shipment_number}`,
-      text: `Missing: ${falta.join(' and ')}`,
+      key: 'shipdocs', firma: faltanDocs.map((s) => s.id + ':' + queFalta(s).join('|')).sort().join(','),
+      tag: 'SHIPMENT', tone: 'warn', when: prim.estimated_departure_date,
+      ref: uno ? nombre(prim) : veces(faltanDocs.length, 'shipment'),
+      title: uno ? `Complete shipment ${nombre(prim)}` : `${veces(faltanDocs.length, 'shipment')} are missing documents`,
+      text: uno
+        ? `Missing: ${queFalta(prim).join(' and ')}`
+        : `${veces(faltanDocs.filter((s) => queFalta(s).includes('Commercial Invoice')).length, 'Commercial Invoice')} and ${veces(faltanDocs.filter((s) => queFalta(s).includes('Packing List')).length, 'Packing List')} missing · oldest: ${nombre(prim)}`,
       act: () => go('shipments'),
     });
-  });
+  }
 
   // 6. Prices TECASA turned down
-  store.prices.filter(isRejected).forEach((p) => {
+  const rechazados = store.prices.filter(isRejected);
+  if (rechazados.length) {
+    const uno = rechazados.length === 1;
     items.push({
-      key: 'p' + p.id, firma: String(p.rejected_price ?? p.id), tag: 'PRICE', tone: 'bad', ref: p.item_code,
-      title: `Price change for ${p.item_code} was not accepted`,
-      text: 'Propose a new price',
+      key: 'prices', firma: rechazados.map((p) => p.id).sort().join(','),
+      tag: 'PRICE', tone: 'bad',
+      ref: uno ? rechazados[0].item_code : veces(rechazados.length, 'price'),
+      title: uno ? `Price change for ${rechazados[0].item_code} was not accepted` : `${veces(rechazados.length, 'price')} were not accepted`,
+      text: uno ? 'Propose a new price' : `Propose a new price for ${rechazados.slice(0, 3).map((p) => p.item_code).join(', ')}${rechazados.length > 3 ? '…' : ''}`,
       act: () => go('prices'),
     });
-  });
+  }
 
   const peso = { bad: 0, warn: 1, info: 2 } as const;
   items.sort((a, b) => peso[a.tone] - peso[b.tone] || String(a.when ?? '9999').localeCompare(String(b.when ?? '9999')));
