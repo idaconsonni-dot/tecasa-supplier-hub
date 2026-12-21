@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import { readInvoice, type InvoiceLine } from '../invoice';
 import { mejorReferencia } from '../ocrMatch';
-import type { PoLine, Shipment } from '../types';
+import type { PoLine, Shipment, TransportMode } from '../types';
 import { ActionButton, Modal, useToast } from '../ui';
 import { fmt } from '../utils';
 
@@ -24,7 +24,7 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
   const toast = useToast();
   const [paso, setPaso] = useState('');
   const [filas, setFilas] = useState<Fila[] | null>(null);
-  const [cabecera, setCabecera] = useState<{ numero: string | null; fecha: string | null; incoterm: string | null; puerto: string | null; plastico: number | null; total: number | null } | null>(null);
+  const [cabecera, setCabecera] = useState<{ numero: string | null; fecha: string | null; incoterm: string | null; puerto: string | null; plastico: number | null; total: number | null; modo: TransportMode | null } | null>(null);
   const [texto, setTexto] = useState('');
 
   /**
@@ -41,39 +41,73 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
     return { linea: mejor, segura, opciones: delPedido };
   };
 
+  /** Más contraste y sin color: el reconocedor acierta bastante más. */
+  const realzar = (canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const gris = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const v = gris < 110 ? 0 : gris > 185 ? 255 : (gris - 110) * (255 / 75);
+      d[i] = d[i + 1] = d[i + 2] = v;
+    }
+    ctx.putImageData(img, 0, 0);
+  };
+
   const leer = async () => {
     setPaso('Bajando la factura…');
     const { data: fichero, error } = await store.downloadDoc(path);
     if (error || !fichero) return toast('No se pudo abrir el PDF.', 'error');
 
-    setPaso('Convirtiendo las páginas en imagen…');
     const pdfjs = await import('pdfjs-dist');
     pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
-    const pdf = await pdfjs.getDocument({ data: new Uint8Array(await fichero.arrayBuffer()) }).promise;
+    const bytes = new Uint8Array(await fichero.arrayBuffer());
+    const pdf = await pdfjs.getDocument({ data: bytes }).promise;
 
-    const { createWorker } = await import('tesseract.js');
+    const { createWorker, PSM } = await import('tesseract.js');
     setPaso('Preparando el reconocedor…');
     const worker = await createWorker('eng');
+
+    // Un escaneo se lee mejor o peor según el tamaño y el modo de análisis, y no hay
+    // forma de saber cuál le va bien a esta factura: se prueban varios y se queda el
+    // que entienda más líneas de la tabla.
+    const intentos = [
+      { escala: 1.7, psm: PSM.SINGLE_BLOCK, nombre: 'tabla' },
+      { escala: 2.6, psm: PSM.SINGLE_BLOCK, nombre: 'tabla en grande' },
+      { escala: 2.0, psm: PSM.AUTO, nombre: 'página entera' },
+    ];
     let todo = '';
-    for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) {
-      setPaso(`Leyendo la página ${n} de ${Math.min(pdf.numPages, 3)}…`);
-      const page = await pdf.getPage(n);
-      // A doble tamaño: el OCR acierta mucho más que con la escala de pantalla
-      const viewport = page.getViewport({ scale: 2.2 });
-      const canvas = document.createElement('canvas');
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) continue;
-      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-      const { data } = await worker.recognize(canvas);
-      todo += data.text + '\n';
+    let mejor = { texto: '', lineas: -1 };
+    for (const intento of intentos) {
+      await worker.setParameters({ tessedit_pageseg_mode: intento.psm });
+      todo = '';
+      for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) {
+        setPaso(`Leyendo la factura (${intento.nombre}${pdf.numPages > 1 ? `, página ${n}` : ''})…`);
+        const page = await pdf.getPage(n);
+        const viewport = page.getViewport({ scale: intento.escala });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) continue;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+        realzar(canvas);
+        const { data } = await worker.recognize(canvas);
+        todo += data.text + '\n';
+      }
+      const cuantas = readInvoice(todo).lines.length;
+      if (cuantas > mejor.lineas) mejor = { texto: todo, lineas: cuantas };
+      if (cuantas >= 3) break;
     }
     await worker.terminate();
+    todo = mejor.texto;
 
     const datos = readInvoice(todo);
     setTexto(todo);
-    setCabecera({ numero: datos.invoiceNumber, fecha: datos.invoiceDate, incoterm: datos.incoterm, puerto: datos.portOfLoading, plastico: datos.plasticKg, total: datos.totalQuantity });
+    setCabecera({ numero: datos.invoiceNumber, fecha: datos.invoiceDate, incoterm: datos.incoterm, puerto: datos.portOfLoading, plastico: datos.plasticKg, total: datos.totalQuantity, modo: datos.transportMode });
     setFilas(datos.lines.map((l) => ({ ...l, ...buscarEnSap(l) })));
     setPaso('');
   };
@@ -135,7 +169,7 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
 
             {filas.length === 0 ? (
               <>
-                <p className="bad-text">No se ha entendido ninguna línea.</p>
+                <p className="bad-text">No se ha entendido ninguna línea de la tabla. La cabecera sí, así que al menos se puede guardar la fecha y el plástico; la mercancía habría que meterla a mano.</p>
                 <details><summary className="mini-link">Ver lo que ha leído</summary><pre className="ocr-crudo">{texto.slice(0, 3000)}</pre></details>
               </>
             ) : (
@@ -169,9 +203,22 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
 
             <div className="modal-actions">
               <button className="btn" onClick={onClose}>Cerrar</button>
-              <ActionButton className="btn primary" busyText="Guardando…" disabled={!buenas.length} onClick={guardar}>
-                Añadir {buenas.length} línea{buenas.length === 1 ? '' : 's'} al envío
-              </ActionButton>
+              {buenas.length ? (
+                <ActionButton className="btn primary" busyText="Guardando…" onClick={guardar}>
+                  Añadir {buenas.length} línea{buenas.length === 1 ? '' : 's'} al envío
+                </ActionButton>
+              ) : (cabecera?.fecha || cabecera?.plastico) ? (
+                <ActionButton className="btn primary" busyText="Guardando…" onClick={async () => {
+                  const patch: Record<string, unknown> = {};
+                  if (!s.invoice_date && cabecera.fecha) patch.invoice_date = cabecera.fecha;
+                  if (s.plastic_non_recycled_kg == null && cabecera.plastico) patch.plastic_non_recycled_kg = cabecera.plastico;
+                  if (!s.transport_mode && cabecera.modo) patch.transport_mode = cabecera.modo;
+                  if (!Object.keys(patch).length) return toast('El envío ya tiene esos datos.', 'ok');
+                  const r = await store.updateShipment(s.id, patch);
+                  toast(r.ok ? 'Guardados la fecha y el plástico de la factura.' : r.error, r.ok ? 'ok' : 'error');
+                  if (r.ok) onClose();
+                }}>Guardar al menos fecha y plástico</ActionButton>
+              ) : null}
             </div>
           </>
         )}
