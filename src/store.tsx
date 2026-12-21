@@ -460,12 +460,17 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
         // Esa mercancía ya suele estar planificada por el proveedor: se usan sus lotes
         // en vez de crear otros, que es lo que la base de datos no deja (no se puede
         // planificar más de lo que queda abierto en el pedido de SAP).
-        // Vale cualquier lote de esa línea que no esté ya metido en un envío, incluidos
-        // los que quedaron marcados como reservados sin llegar a salir en ninguno.
+        // Vale cualquier lote que no esté ya metido en un envío, incluidos los que
+        // quedaron marcados como reservados sin llegar a salir en ninguno. Primero los
+        // de la misma línea de SAP, y luego los de la misma referencia en ese pedido:
+        // una referencia puede ir en dos líneas del mismo pedido, con fechas distintas,
+        // y la factura no dice en cuál de las dos está.
+        const mismaLinea = (p: Plan) => p.sap_doc_entry === line.doc_entry && p.sap_line_num === line.line_num;
+        const mismaReferencia = (p: Plan) => p.sap_po_number === line.doc_num && p.item_code === line.item_code;
         const libres = data.plans
-          .filter((p) => p.sap_doc_entry === line.doc_entry && p.sap_line_num === line.line_num
+          .filter((p) => (mismaLinea(p) || mismaReferencia(p))
             && p.status !== 'shipped' && p.status !== 'cancelled' && !comprometidos.has(p.id))
-          .sort((a, c) => a.planned_ready_date.localeCompare(c.planned_ready_date));
+          .sort((a, c) => (Number(mismaLinea(c)) - Number(mismaLinea(a))) || a.planned_ready_date.localeCompare(c.planned_ready_date));
 
         let falta = quantity;
         for (const plan of libres) {
