@@ -26,6 +26,7 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
   const [filas, setFilas] = useState<Fila[] | null>(null);
   const [cabecera, setCabecera] = useState<{ numero: string | null; fecha: string | null; incoterm: string | null; puerto: string | null; plastico: number | null; total: number | null; modo: TransportMode | null } | null>(null);
   const [texto, setTexto] = useState('');
+  const [fallo, setFallo] = useState('');
 
   /**
    * El pedido lo lee bien, así que la referencia se busca entre las de ese pedido.
@@ -130,8 +131,9 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
 
   const guardar = async () => {
     if (!buenas.length) return toast('No hay ninguna línea que cuadre con un pedido.', 'error');
+    setFallo('');
     const r = await store.addShipmentGoods(s.id, buenas.map((f) => ({ line: f.linea!, quantity: f.quantity })));
-    if (!r.ok) return toast(r.error, 'error');
+    if (!r.ok) { setFallo(r.error); return toast(r.error, 'error'); }
     const patch: Record<string, unknown> = {};
     if (!s.invoice_date && cabecera?.fecha) patch.invoice_date = cabecera.fecha;
     if (s.plastic_non_recycled_kg == null && cabecera?.plastico) patch.plastic_non_recycled_kg = cabecera.plastico;
@@ -216,6 +218,7 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
               </table>
             )}
 
+            {fallo && <p className="bad-text">{fallo}</p>}
             <div className="modal-actions">
               <button className="btn" onClick={onClose}>Cerrar</button>
               {buenas.length ? (

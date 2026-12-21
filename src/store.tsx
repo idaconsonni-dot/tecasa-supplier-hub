@@ -450,20 +450,71 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       if (!envio) return fail('No se encontró el envío.');
       const buenos = items.filter((x) => x.quantity > 0);
       if (!buenos.length) return fail('Pon cuántas unidades van.');
-      // Cada artículo necesita su lote de producción, ya marcado como que sale
-      const { data: creados, error } = await supabase
-        .from('production_plan_lines')
-        .insert(buenos.map(({ line, quantity }) => ({
-          supplier_id: envio.supplier_id, sap_doc_entry: line.doc_entry, sap_line_num: line.line_num,
-          sap_po_number: line.doc_num, item_code: line.item_code, ordered_open_quantity: line.open_quantity,
-          planned_quantity: quantity, planned_ready_date: envio.estimated_departure_date ?? new Date().toISOString().slice(0, 10),
-          status: 'selected', created_by: userId,
-        })))
-        .select('id,planned_quantity');
-      if (error || !creados) return fail('No se pudieron añadir los artículos.');
-      const { error: e2 } = await supabase.from('shipment_lines')
-        .insert(creados.map((x) => ({ shipment_id: shipmentId, plan_line_id: x.id as string, shipped_quantity: Number(x.planned_quantity) })));
-      if (e2) return fail('Los artículos se crearon pero no se pudieron enganchar al envío.');
+
+      // Lo que ya está metido en algún envío no se puede volver a meter
+      const comprometidos = new Set(data.shipments.flatMap((x) => x.shipment_lines.map((l) => l.plan_line_id)));
+      const fecha = envio.estimated_departure_date ?? new Date().toISOString().slice(0, 10);
+      const aEnganchar: { id: string; cantidad: number }[] = [];
+
+      for (const { line, quantity } of buenos) {
+        // Esa mercancía ya suele estar planificada por el proveedor: se usan sus lotes
+        // en vez de crear otros, que es lo que la base de datos no deja (no se puede
+        // planificar más de lo que queda abierto en el pedido de SAP).
+        const libres = data.plans
+          .filter((p) => p.sap_doc_entry === line.doc_entry && p.sap_line_num === line.line_num
+            && (p.status === 'planned' || p.status === 'ready') && !comprometidos.has(p.id))
+          .sort((a, c) => a.planned_ready_date.localeCompare(c.planned_ready_date));
+
+        let falta = quantity;
+        for (const plan of libres) {
+          if (falta <= 0) break;
+          if (plan.planned_quantity <= falta) {
+            aEnganchar.push({ id: plan.id, cantidad: plan.planned_quantity });
+            comprometidos.add(plan.id);
+            falta -= plan.planned_quantity;
+            continue;
+          }
+          // Solo sale una parte: el lote se parte en dos y el resto se queda esperando
+          const resto = plan.planned_quantity - falta;
+          const { error: e1 } = await supabase.from('production_plan_lines').update({ planned_quantity: resto }).eq('id', plan.id);
+          if (e1) return fail('No se pudo separar la parte que sale.');
+          const { data: parte, error: e2 } = await supabase.from('production_plan_lines')
+            .insert({
+              supplier_id: plan.supplier_id, sap_doc_entry: plan.sap_doc_entry, sap_line_num: plan.sap_line_num,
+              sap_po_number: plan.sap_po_number, item_code: plan.item_code, ordered_open_quantity: plan.ordered_open_quantity,
+              planned_quantity: falta, planned_ready_date: plan.planned_ready_date, status: 'selected', created_by: userId,
+            })
+            .select('id')
+            .single();
+          if (e2 || !parte) {
+            await supabase.from('production_plan_lines').update({ planned_quantity: plan.planned_quantity }).eq('id', plan.id);
+            return fail('No se pudo separar la parte que sale.');
+          }
+          aEnganchar.push({ id: parte.id as string, cantidad: falta });
+          falta = 0;
+        }
+
+        // Lo que no estuviera planificado se crea ahora, si el pedido lo admite
+        if (falta > 0) {
+          const { data: creado, error } = await supabase.from('production_plan_lines')
+            .insert({
+              supplier_id: envio.supplier_id, sap_doc_entry: line.doc_entry, sap_line_num: line.line_num,
+              sap_po_number: line.doc_num, item_code: line.item_code, ordered_open_quantity: line.open_quantity,
+              planned_quantity: falta, planned_ready_date: fecha, status: 'selected', created_by: userId,
+            })
+            .select('id')
+            .single();
+          if (error || !creado) {
+            return fail(`${line.item_code}: no se pudieron añadir ${falta} uds — ${error?.message ?? 'la base de datos lo rechazó'}`);
+          }
+          aEnganchar.push({ id: creado.id as string, cantidad: falta });
+        }
+      }
+
+      const { error } = await supabase.from('shipment_lines')
+        .insert(aEnganchar.map((x) => ({ shipment_id: shipmentId, plan_line_id: x.id, shipped_quantity: x.cantidad })));
+      if (error) return fail('No se pudieron enganchar al envío: ' + error.message);
+      await supabase.from('production_plan_lines').update({ status: 'selected' }).in('id', aEnganchar.map((x) => x.id));
       await reload();
       return ok;
     };
