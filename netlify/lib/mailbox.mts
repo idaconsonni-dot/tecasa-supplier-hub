@@ -294,3 +294,87 @@ export const run = async (opciones: { desdeDias?: number } = {}) => {
   return { leidos: messages.length, nuestros: seen.length, documentos: guardados, pendientes: pendientes.length, propuestas: findings.length, remitentes };
 };
 
+
+// ---------- Buscar en el correo los documentos que le faltan a un envío ----------
+
+/** Los tres documentos de un envío. Si falta alguno, se busca en el buzón. */
+const NECESARIOS = ['commercial_invoice', 'packing_list', 'bill_of_lading'] as const;
+
+/**
+ * Al revés que el repaso del buzón: parte de los envíos y busca sus papeles.
+ * Solo cuelga un PDF cuando no hay duda de a qué envío pertenece:
+ *   · es una factura y el número que lleva dentro es el del envío, o
+ *   · el nombre del fichero lleva el número de factura o la referencia del envío.
+ * Si no, lo deja estar: antes nada que un BL en el envío equivocado.
+ */
+export const buscarFaltantes = async () => {
+  for (const k of ['GRAPH_TENANT_ID', 'GRAPH_CLIENT_ID', 'GRAPH_CLIENT_SECRET', 'MAILBOX_ADDRESS', 'SUPABASE_SERVICE_ROLE_KEY']) {
+    if (!env(k)) throw new Error(`Falta la variable ${k} en Netlify.`);
+  }
+  const mailbox = env('MAILBOX_ADDRESS');
+  const token = await graphToken();
+
+  const [shipments, docs] = await Promise.all([
+    sbJson<Shipment[]>('/rest/v1/shipments?select=id,supplier_id,invoice_number,booking_reference,estimated_departure_date,estimated_arrival_date,vessel_name&status=not.eq.cancelled'),
+    sbJson<Doc[]>('/rest/v1/shipment_documents?select=shipment_id,document_type'),
+  ]);
+  const tiene = (id: string, tipo: string) => docs.some((d) => d.shipment_id === id && d.document_type === tipo);
+
+  let colgados = 0;
+  const buscados: string[] = [];
+  const sinSuerte: string[] = [];
+
+  for (const envio of shipments) {
+    const faltan = NECESARIOS.filter((t) => !tiene(envio.id, t));
+    if (!faltan.length) continue;
+    const terminos = [envio.invoice_number, envio.booking_reference].filter(Boolean) as string[];
+    if (!terminos.length) continue;
+    buscados.push(envio.invoice_number || envio.booking_reference || envio.id);
+    let encontrado = 0;
+
+    for (const termino of terminos) {
+      if (!faltan.some((t) => !tiene(envio.id, t))) break;
+      const url = `${GRAPH}/users/${encodeURIComponent(mailbox)}/messages`
+        + `?$search=${encodeURIComponent(`"${termino}"`)}`
+        + `&$select=id,subject,receivedDateTime,hasAttachments,from&$top=25`;
+      let mensajes: GraphMessage[] = [];
+      try {
+        ({ value: mensajes } = await graph<{ value: GraphMessage[] }>(token, url));
+      } catch { continue; }
+
+      for (const m of mensajes) {
+        if (!m.hasAttachments) continue;
+        const dominio = domainOf(m.from?.emailAddress?.address);
+        const deFuera = ![...FACTORY(), ...FORWARDER()].some((d) => dominio === d || dominio.endsWith('.' + d));
+        const { value: adjuntos } = await graph<{ value: GraphAttachment[] }>(token, `/users/${encodeURIComponent(mailbox)}/messages/${m.id}/attachments`);
+
+        for (const a of adjuntos.filter((x) => !x.isInline && isPdf(x))) {
+          const tipo = docTypeOf(a.name);
+          if (!tipo || tiene(envio.id, tipo)) continue;
+
+          const completo = await graph<GraphAttachment>(token, `/users/${encodeURIComponent(mailbox)}/messages/${m.id}/attachments/${(a as unknown as { id: string }).id}`);
+          if (!completo.contentBytes) continue;
+          const bytes = Uint8Array.from(atob(completo.contentBytes), (c) => c.charCodeAt(0));
+
+          // ¿Seguro que este papel es de este envío?
+          const porNombre = terminos.some((t) => a.name.toUpperCase().includes(t.toUpperCase()));
+          const dentro = tipo === 'commercial_invoice' ? readInvoice(await pdfText(bytes)).invoiceNumber : null;
+          const porDentro = Boolean(dentro && envio.invoice_number && dentro === envio.invoice_number);
+          if (!porNombre && !porDentro) continue;
+          // De un remitente que no es ni la fábrica ni el transitario, solo si el nombre lo dice.
+          if (deFuera && !porNombre) continue;
+
+          const ruta = `${envio.supplier_id}/correo/${crypto.randomUUID()}.pdf`;
+          await sb(`/storage/v1/object/${BUCKET}/${ruta}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: bytes });
+          await sb('/rest/v1/shipment_documents', { method: 'POST', body: JSON.stringify({ shipment_id: envio.id, document_type: tipo, file_name: a.name, storage_path: ruta }) });
+          docs.push({ shipment_id: envio.id, document_type: tipo });
+          colgados++;
+          encontrado++;
+        }
+      }
+    }
+    if (!encontrado) sinSuerte.push(envio.invoice_number || envio.booking_reference || envio.id);
+  }
+
+  return { envios: buscados.length, colgados, sinSuerte };
+};

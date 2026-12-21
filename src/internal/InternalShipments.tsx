@@ -158,14 +158,18 @@ function RevisarCorreo() {
   const ask = useAsk();
   if (store.demo || store.readOnly) return null;
 
-  const revisar = async (days?: number) => {
+  const llamar = async (cuerpo: Record<string, unknown>) => {
     const { data } = await supabase.auth.getSession();
     const res = await fetch('/api/mailbox-scan', {
       method: 'POST',
       headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(days ? { days } : {}),
+      body: JSON.stringify(cuerpo),
     });
-    const r = await res.json() as { error?: string; documentos?: number; pendientes?: number; propuestas?: number; leidos?: number; remitentes?: string[] };
+    return res.json() as Promise<Record<string, unknown>>;
+  };
+
+  const revisar = async (days?: number) => {
+    const r = await llamar(days ? { days } : {}) as { error?: string; documentos?: number; pendientes?: number; propuestas?: number; leidos?: number; remitentes?: string[] };
     if (r.error) return toast(r.error, 'error');
     const partes = [
       r.documentos ? `${r.documentos} documento${r.documentos === 1 ? '' : 's'} colgado${r.documentos === 1 ? '' : 's'}` : '',
@@ -181,6 +185,14 @@ function RevisarCorreo() {
   return (
     <>
       <ActionButton className="btn ghost sm" busyText="Mirando el correo…" title="Mira ahora el buzón de TECASA: facturas de Jiulong y avisos de embarque" onClick={() => revisar()}>Revisar el correo</ActionButton>
+      <ActionButton className="btn ghost sm" busyText="Buscando en el correo…" title="Para cada envío al que le falte la factura, el PL o el BL, busca ese papel en el buzón por su número de factura y su referencia" onClick={async () => {
+        const r = await llamar({ mode: 'missing' }) as { error?: string; envios?: number; colgados?: number; sinSuerte?: string[] };
+        if (r.error) return toast(r.error, 'error');
+        if (!r.envios) return toast('Ningún envío tiene documentos pendientes.', 'ok');
+        const falta = r.sinSuerte?.length ? ` No se encontró nada de: ${r.sinSuerte.join(', ')}.` : '';
+        toast(r.colgados ? `${r.colgados} documento${r.colgados === 1 ? '' : 's'} colgado${r.colgados === 1 ? '' : 's'}.${falta}` : `Buscado en ${r.envios} envíos, sin resultados.${falta}`, 'ok');
+        await store.reload();
+      }}>Buscar los que faltan</ActionButton>
       <ActionButton className="btn ghost sm" busyText="Buscando…" title="Mirar también correos antiguos" onClick={async () => {
         const dias = await ask({ title: '¿Hasta cuándo miramos?', message: 'Días hacia atrás en el buzón. Lo ya revisado no se repite.', input: { label: 'Días', type: 'text', value: '90' }, confirmText: 'Buscar', cancelText: 'Dejarlo' });
         if (typeof dias !== 'string' || !Number(dias)) return;

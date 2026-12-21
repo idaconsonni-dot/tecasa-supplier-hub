@@ -1,5 +1,5 @@
 import type { Config } from '@netlify/functions';
-import { run } from '../lib/mailbox.mts';
+import { buscarFaltantes, run } from '../lib/mailbox.mts';
 
 // "Revisar el correo ahora", desde la pantalla de Envíos. Hace lo mismo que la
 // pasada automática, pero cuando TECASA lo pide. Solo para usuarios internos.
@@ -31,9 +31,10 @@ export default async (req: Request) => {
     return json({ error: `Solo TECASA puede revisar el correo. (perfil ${perfil.status}: ${texto.slice(0, 160)})` }, 403);
   }
 
-  const cuerpo = await req.json().catch(() => ({})) as { days?: number };
+  const cuerpo = await req.json().catch(() => ({})) as { days?: number; mode?: string };
   const desdeDias = Number(cuerpo.days) > 0 ? Math.min(Number(cuerpo.days), 400) : undefined;
   try {
+    if (cuerpo.mode === 'missing') return json(await buscarFaltantes());
     return json(await run({ desdeDias }));
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
