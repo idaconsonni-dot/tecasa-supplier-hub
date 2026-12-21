@@ -1,5 +1,5 @@
 import type { Config } from '@netlify/functions';
-import { buscarFaltantes, run } from '../lib/mailbox.mts';
+import { buscarFaltantes, completarConFacturas, run } from '../lib/mailbox.mts';
 
 // "Revisar el correo ahora", desde la pantalla de Envíos. Hace lo mismo que la
 // pasada automática, pero cuando TECASA lo pide. Solo para usuarios internos.
@@ -34,7 +34,11 @@ export default async (req: Request) => {
   const cuerpo = await req.json().catch(() => ({})) as { days?: number; mode?: string };
   const desdeDias = Number(cuerpo.days) > 0 ? Math.min(Number(cuerpo.days), 400) : undefined;
   try {
-    if (cuerpo.mode === 'missing') return json(await buscarFaltantes());
+    if (cuerpo.mode === 'missing') {
+      const papeles = await buscarFaltantes();
+      const datos = await completarConFacturas();
+      return json({ ...papeles, ...datos });
+    }
     return json(await run({ desdeDias }));
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);

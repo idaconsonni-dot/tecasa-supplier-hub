@@ -185,14 +185,18 @@ function RevisarCorreo() {
   return (
     <>
       <ActionButton className="btn ghost sm" busyText="Mirando el correo…" title="Mira ahora el buzón de TECASA: facturas de Jiulong y avisos de embarque" onClick={() => revisar()}>Revisar el correo</ActionButton>
-      <ActionButton className="btn ghost sm" busyText="Buscando en el correo…" title="Para cada envío al que le falte la factura, el PL o el BL, busca ese papel en el buzón por su número de factura y su referencia" onClick={async () => {
-        const r = await llamar({ mode: 'missing' }) as { error?: string; envios?: number; colgados?: number; sinSuerte?: string[] };
+      <ActionButton className="btn ghost sm" busyText="Buscando en el correo…" title="Busca en el buzón los papeles que faltan y rellena cada envío con lo que dice su factura: fecha, incoterm, puerto y mercancía" onClick={async () => {
+        const r = await llamar({ mode: 'missing' }) as { error?: string; envios?: number; colgados?: number; sinSuerte?: string[]; completados?: number; conLineas?: number };
         if (r.error) return toast(r.error, 'error');
-        if (!r.envios) return toast('Ningún envío tiene documentos pendientes.', 'ok');
-        const falta = r.sinSuerte?.length ? ` No se encontró nada de: ${r.sinSuerte.join(', ')}.` : '';
-        toast(r.colgados ? `${r.colgados} documento${r.colgados === 1 ? '' : 's'} colgado${r.colgados === 1 ? '' : 's'}.${falta}` : `Buscado en ${r.envios} envíos, sin resultados.${falta}`, 'ok');
+        const partes = [
+          r.colgados ? `${r.colgados} documento${r.colgados === 1 ? '' : 's'} del correo` : '',
+          r.completados ? `${r.completados} con fecha e incoterm de la factura` : '',
+          r.conLineas ? `${r.conLineas} con su mercancía` : '',
+        ].filter(Boolean);
+        const falta = r.sinSuerte?.length ? ` Sin encontrar: ${r.sinSuerte.join(', ')}.` : '';
+        toast(partes.length ? partes.join(' · ') + '.' : `Nada que completar.${falta}`, 'ok');
         await store.reload();
-      }}>Buscar los que faltan</ActionButton>
+      }}>Completar con el correo</ActionButton>
       <ActionButton className="btn ghost sm" busyText="Buscando…" title="Mirar también correos antiguos" onClick={async () => {
         const dias = await ask({ title: '¿Hasta cuándo miramos?', message: 'Días hacia atrás en el buzón. Lo ya revisado no se repite.', input: { label: 'Días', type: 'text', value: '90' }, confirmText: 'Buscar', cancelText: 'Dejarlo' });
         if (typeof dias !== 'string' || !Number(dias)) return;

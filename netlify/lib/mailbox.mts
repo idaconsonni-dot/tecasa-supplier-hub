@@ -378,3 +378,106 @@ export const buscarFaltantes = async () => {
 
   return { envios: buscados.length, colgados, sinSuerte };
 };
+
+// ---------- Completar un envío con lo que dice su factura ----------
+
+interface SapLine { doc_entry: number; line_num: number; doc_num: number; item_code: string; open_quantity: number }
+interface ShipmentFull extends Shipment { invoice_date: string | null; incoterm: string | null; port_of_loading: string | null }
+
+/** Baja un PDF del almacén y devuelve su texto. */
+const textoDeStorage = async (ruta: string) => {
+  try {
+    const res = await sb(`/storage/v1/object/${BUCKET}/${ruta}`);
+    return await pdfText(new Uint8Array(await res.arrayBuffer()));
+  } catch { return ''; }
+};
+
+/**
+ * Lee las facturas que ya están guardadas y rellena lo que falte:
+ *  · en los documentos del correo que aún no se habían leído por dentro;
+ *  · en el envío: fecha de factura, incoterm y puerto, sin pisar nada puesto a mano;
+ *  · las líneas del envío, cruzando cada línea de la factura (pedido + referencia)
+ *    con las líneas abiertas de SAP. Solo en envíos que todavía no tienen mercancía.
+ */
+export const completarConFacturas = async () => {
+  if (!env('SUPABASE_SERVICE_ROLE_KEY')) throw new Error('Falta SUPABASE_SERVICE_ROLE_KEY en Netlify.');
+
+  // 1) Documentos del correo guardados antes de saber leer PDF
+  const pendientes = await sbJson<{ id: string; storage_path: string; guessed_invoice: string | null }[]>(
+    '/rest/v1/mailbox_documents?select=id,storage_path,guessed_invoice&status=eq.pending&extracted=is.null&guessed_type=eq.commercial_invoice');
+  let leidos = 0;
+  for (const d of pendientes) {
+    const datos = readInvoice(await textoDeStorage(d.storage_path));
+    if (!datos.invoiceNumber) continue;
+    await sb(`/rest/v1/mailbox_documents?id=eq.${d.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ extracted: datos, guessed_invoice: d.guessed_invoice ?? datos.invoiceNumber }),
+    });
+    leidos++;
+  }
+
+  // 2) Envíos a los que les falten datos de cabecera o mercancía
+  const [shipments, docs, lineas] = await Promise.all([
+    sbJson<ShipmentFull[]>('/rest/v1/shipments?select=id,supplier_id,invoice_number,booking_reference,invoice_date,incoterm,port_of_loading,estimated_departure_date,estimated_arrival_date,vessel_name&status=not.eq.cancelled'),
+    sbJson<{ shipment_id: string; document_type: string; storage_path: string }[]>('/rest/v1/shipment_documents?select=shipment_id,document_type,storage_path'),
+    sbJson<{ shipment_id: string }[]>('/rest/v1/shipment_lines?select=shipment_id'),
+  ]);
+  const conMercancia = new Set(lineas.map((l) => l.shipment_id));
+
+  let completados = 0;
+  let conLineas = 0;
+  for (const envio of shipments) {
+    const factura = docs.find((d) => d.shipment_id === envio.id && d.document_type === 'commercial_invoice');
+    if (!factura) continue;
+    const faltaCabecera = !envio.invoice_date || !envio.incoterm || !envio.port_of_loading;
+    const faltaMercancia = !conMercancia.has(envio.id);
+    if (!faltaCabecera && !faltaMercancia) continue;
+
+    const datos = readInvoice(await textoDeStorage(factura.storage_path));
+    if (!datos.invoiceNumber) continue;
+    // Por si acaso: la factura colgada tiene que ser la de este envío.
+    if (envio.invoice_number && datos.invoiceNumber !== envio.invoice_number) continue;
+
+    if (faltaCabecera) {
+      const patch: Record<string, unknown> = {};
+      if (!envio.invoice_date && datos.invoiceDate) patch.invoice_date = datos.invoiceDate;
+      if (!envio.incoterm && datos.incoterm) patch.incoterm = datos.incoterm;
+      if (!envio.port_of_loading && datos.portOfLoading) patch.port_of_loading = datos.portOfLoading;
+      if (Object.keys(patch).length) {
+        await sb(`/rest/v1/shipments?id=eq.${envio.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+        completados++;
+      }
+    }
+
+    // La mercancía: cada línea de la factura contra su línea de pedido en SAP
+    if (faltaMercancia && datos.lines.length) {
+      const pedidos = [...new Set(datos.lines.map((l) => l.po))];
+      const sap = await sbJson<SapLine[]>(
+        `/rest/v1/sap_purchase_supply?select=doc_entry,line_num,doc_num,item_code,open_quantity&doc_num=in.(${pedidos.join(',')})`);
+      const nuevos: Record<string, unknown>[] = [];
+      for (const l of datos.lines) {
+        const sapLine = sap.find((x) => x.doc_num === l.po && x.item_code.replace(/\s+/g, '').toUpperCase() === l.itemCode.replace(/[\s-]+/g, '').toUpperCase())
+          ?? sap.find((x) => x.doc_num === l.po && x.item_code.replace(/[\s-]+/g, '').toUpperCase() === l.itemCode.replace(/[\s-]+/g, '').toUpperCase());
+        if (!sapLine) continue;
+        nuevos.push({
+          supplier_id: envio.supplier_id, sap_doc_entry: sapLine.doc_entry, sap_line_num: sapLine.line_num,
+          sap_po_number: sapLine.doc_num, item_code: sapLine.item_code, ordered_open_quantity: sapLine.open_quantity,
+          planned_quantity: l.quantity, planned_ready_date: datos.invoiceDate ?? new Date().toISOString().slice(0, 10),
+          status: 'selected',
+        });
+      }
+      if (nuevos.length) {
+        const creados = await (await sb('/rest/v1/production_plan_lines', {
+          method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(nuevos),
+        })).json() as { id: string; planned_quantity: number }[];
+        await sb('/rest/v1/shipment_lines', {
+          method: 'POST',
+          body: JSON.stringify(creados.map((x) => ({ shipment_id: envio.id, plan_line_id: x.id, shipped_quantity: x.planned_quantity }))),
+        });
+        conLineas++;
+      }
+    }
+  }
+
+  return { leidos, completados, conLineas };
+};
