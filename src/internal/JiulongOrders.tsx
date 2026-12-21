@@ -3,7 +3,7 @@ import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
 import { Badge, Chips, Empty, Search } from '../ui';
 import { StatusChip, daysLate, isShipped, orderStatus, statusRank } from '../status';
-import { fmt, fmtDate, matches } from '../utils';
+import { fmt, fmtDate, matches, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { useSort } from '../sort';
 
@@ -37,6 +37,11 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
   const retrasoDe = (g: (typeof groups)[number]) => Math.max(0, ...abiertas(g).map((l) => daysLate(l.line.due_date, l.batches.map((b) => b.planned_ready_date).sort().at(-1) ?? null)));
   /** Unidades que siguen sin fecha. */
   const sinFechaDe = (g: (typeof groups)[number]) => abiertas(g).reduce((n, l) => n + l.remaining, 0);
+  /** La fecha que ya venció sin que saliera la mercancía: es la que pone el pedido en tarde. */
+  const vencida = (g: (typeof groups)[number]) => abiertas(g)
+    .flatMap((l) => l.batches.filter((b) => b.status === 'planned' || b.status === 'ready').map((b) => b.planned_ready_date))
+    .filter((f) => f < today())
+    .sort()[0] ?? null;
   const estado = (g: (typeof groups)[number]) => orderStatus(g.lines);
   /** Pendiente = todavía queda algo por salir de fábrica. */
   const pendiente = (g: (typeof groups)[number]) => estado(g) !== 'shipped';
@@ -104,8 +109,11 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
                         if (!plan) return <span className="warn-text">Sin fecha</span>;
                         const d = retrasoDe(g);
                         const tarde = estado(g) === 'late';
+                        // Si va tarde, lo que importa es la fecha que ya venció, no la más lejana
+                        const venc = tarde ? vencida(g) : null;
                         return <>
-                          <span className={tarde ? 'bad-text' : d > 0 ? 'warn-text' : ''}>{fmtDate(plan, 'es-ES')}</span>
+                          <span className={tarde ? 'bad-text' : d > 0 ? 'warn-text' : ''}>{fmtDate(venc ?? plan, 'es-ES')}</span>
+                          {venc && <small className="block bad-text">venció sin salir{venc !== plan ? ` · resto ${fmtDate(plan, 'es-ES')}` : ''}</small>}
                           {falta > 0 && <small className="block warn-text">falta en parte</small>}
                         </>;
                       })()}</td>
