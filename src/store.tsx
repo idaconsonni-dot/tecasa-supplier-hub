@@ -460,9 +460,11 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
         // Esa mercancía ya suele estar planificada por el proveedor: se usan sus lotes
         // en vez de crear otros, que es lo que la base de datos no deja (no se puede
         // planificar más de lo que queda abierto en el pedido de SAP).
+        // Vale cualquier lote de esa línea que no esté ya metido en un envío, incluidos
+        // los que quedaron marcados como reservados sin llegar a salir en ninguno.
         const libres = data.plans
           .filter((p) => p.sap_doc_entry === line.doc_entry && p.sap_line_num === line.line_num
-            && (p.status === 'planned' || p.status === 'ready') && !comprometidos.has(p.id))
+            && p.status !== 'shipped' && p.status !== 'cancelled' && !comprometidos.has(p.id))
           .sort((a, c) => a.planned_ready_date.localeCompare(c.planned_ready_date));
 
         let falta = quantity;
