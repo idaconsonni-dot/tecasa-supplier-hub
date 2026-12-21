@@ -186,7 +186,7 @@ function RevisarCorreo() {
     <>
       <ActionButton className="btn ghost sm" busyText="Mirando el correo…" title="Mira ahora el buzón de TECASA: facturas de Jiulong y avisos de embarque" onClick={() => revisar()}>Revisar el correo</ActionButton>
       <ActionButton className="btn ghost sm" busyText="Buscando en el correo…" title="Busca en el buzón los papeles que faltan y rellena cada envío con lo que dice su factura: fecha, incoterm, puerto y mercancía" onClick={async () => {
-        const r = await llamar({ mode: 'missing' }) as { error?: string; envios?: number; colgados?: number; sinSuerte?: string[]; completados?: number; conLineas?: number };
+        const r = await llamar({ mode: 'missing' }) as { error?: string; envios?: number; colgados?: number; sinSuerte?: string[]; completados?: number; conLineas?: number; porQue?: string[] };
         if (r.error) return toast(r.error, 'error');
         const partes = [
           r.colgados ? `${r.colgados} documento${r.colgados === 1 ? '' : 's'} del correo` : '',
@@ -194,7 +194,8 @@ function RevisarCorreo() {
           r.conLineas ? `${r.conLineas} con su mercancía` : '',
         ].filter(Boolean);
         const falta = r.sinSuerte?.length ? ` Sin encontrar: ${r.sinSuerte.join(', ')}.` : '';
-        toast(partes.length ? partes.join(' · ') + '.' : `Nada que completar.${falta}`, 'ok');
+        const motivos = r.porQue?.length ? ' ' + r.porQue.join('. ') + '.' : '';
+        toast(partes.length ? partes.join(' · ') + '.' + motivos : `Nada que completar.${falta}${motivos}`, partes.length ? 'ok' : 'error');
         await store.reload();
       }}>Completar con el correo</ActionButton>
       <ActionButton className="btn ghost sm" busyText="Buscando…" title="Mirar también correos antiguos" onClick={async () => {

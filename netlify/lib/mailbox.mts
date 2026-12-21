@@ -426,17 +426,25 @@ export const completarConFacturas = async () => {
 
   let completados = 0;
   let conLineas = 0;
+  // Por qué un envío se queda como está: es lo primero que hace falta saber cuando no pasa nada.
+  const porQue: string[] = [];
   for (const envio of shipments) {
+    const quien = envio.invoice_number || envio.booking_reference || envio.id.slice(0, 8);
     const factura = docs.find((d) => d.shipment_id === envio.id && d.document_type === 'commercial_invoice');
     if (!factura) continue;
     const faltaCabecera = !envio.invoice_date || !envio.incoterm || !envio.port_of_loading;
     const faltaMercancia = !conMercancia.has(envio.id);
     if (!faltaCabecera && !faltaMercancia) continue;
 
-    const datos = readInvoice(await textoDeStorage(factura.storage_path));
-    if (!datos.invoiceNumber) continue;
+    const texto = await textoDeStorage(factura.storage_path);
+    if (!texto.trim()) { porQue.push(`${quien}: la factura no da texto (¿escaneada?)`); continue; }
+    const datos = readInvoice(texto);
+    if (!datos.invoiceNumber) { porQue.push(`${quien}: no se encuentra el "Invoice No." dentro del PDF`); continue; }
     // Por si acaso: la factura colgada tiene que ser la de este envío.
-    if (envio.invoice_number && datos.invoiceNumber !== envio.invoice_number) continue;
+    if (envio.invoice_number && datos.invoiceNumber !== envio.invoice_number) {
+      porQue.push(`${quien}: la factura colgada es la ${datos.invoiceNumber}`);
+      continue;
+    }
 
     if (faltaCabecera) {
       const patch: Record<string, unknown> = {};
@@ -466,6 +474,9 @@ export const completarConFacturas = async () => {
           status: 'selected',
         });
       }
+      if (!nuevos.length) {
+        porQue.push(`${quien}: la factura pide ${datos.lines.map((l) => `${l.itemCode} (pedido ${l.po})`).join(', ')}, y eso no está en los pedidos abiertos de SAP`);
+      }
       if (nuevos.length) {
         const creados = await (await sb('/rest/v1/production_plan_lines', {
           method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(nuevos),
@@ -479,5 +490,5 @@ export const completarConFacturas = async () => {
     }
   }
 
-  return { leidos, completados, conLineas };
+  return { leidos, completados, conLineas, porQue };
 };
