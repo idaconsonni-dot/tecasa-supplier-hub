@@ -475,16 +475,17 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
         let falta = quantity;
         for (const plan of libres) {
           if (falta <= 0) break;
-          if (plan.planned_quantity <= falta) {
-            aEnganchar.push({ id: plan.id, cantidad: plan.planned_quantity });
+          const tiene = Number(plan.planned_quantity);
+          if (tiene <= falta) {
+            aEnganchar.push({ id: plan.id, cantidad: tiene });
             comprometidos.add(plan.id);
-            falta -= plan.planned_quantity;
+            falta -= tiene;
             continue;
           }
           // Solo sale una parte: el lote se parte en dos y el resto se queda esperando
-          const resto = plan.planned_quantity - falta;
+          const resto = tiene - falta;
           const { error: e1 } = await supabase.from('production_plan_lines').update({ planned_quantity: resto }).eq('id', plan.id);
-          if (e1) return fail('No se pudo separar la parte que sale.');
+          if (e1) return fail(`${line.item_code}: no se pudo separar ${falta} de las ${tiene} uds del lote — ${e1.message}`);
           const { data: parte, error: e2 } = await supabase.from('production_plan_lines')
             .insert({
               supplier_id: plan.supplier_id, sap_doc_entry: plan.sap_doc_entry, sap_line_num: plan.sap_line_num,
@@ -494,8 +495,8 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
             .select('id')
             .single();
           if (e2 || !parte) {
-            await supabase.from('production_plan_lines').update({ planned_quantity: plan.planned_quantity }).eq('id', plan.id);
-            return fail('No se pudo separar la parte que sale.');
+            await supabase.from('production_plan_lines').update({ planned_quantity: tiene }).eq('id', plan.id);
+            return fail(`${line.item_code}: no se pudo separar ${falta} de las ${tiene} uds del lote — ${e2?.message ?? 'rechazado'}`);
           }
           aEnganchar.push({ id: parte.id as string, cantidad: falta });
           falta = 0;
