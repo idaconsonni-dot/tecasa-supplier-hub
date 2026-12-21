@@ -51,6 +51,10 @@ interface Store extends Data {
   openDoc: (path: string) => Promise<void>;
   updateShipment: (id: string, patch: Partial<Pick<Shipment, 'booking_reference' | 'invoice_number' | 'invoice_date' | 'plastic_recycled_kg' | 'plastic_non_recycled_kg' | 'vessel_name' | 'estimated_departure_date' | 'estimated_arrival_date' | 'status'>>) => Promise<Result>;
   cancelShipment: (shipment: Shipment) => Promise<Result>;
+  /** Mete en un envío los artículos que van en él. */
+  addShipmentGoods: (shipmentId: string, items: { line: PoLine; quantity: number }[]) => Promise<Result>;
+  /** Saca un artículo del envío. El lote vuelve a estar disponible. */
+  removeShipmentGoods: (shipmentId: string, planLineId: string) => Promise<Result>;
   savePrice: (itemCode: string, price: number, currency: 'EUR' | 'USD') => Promise<Result>;
   /** Varios precios de una vez (importación de Excel). Devuelve cuántos se guardaron. */
   savePrices: (rows: { itemCode: string; price: number; currency: 'EUR' | 'USD' }[]) => Promise<Result & { saved?: number }>;
@@ -435,6 +439,42 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
+    const addShipmentGoods: Store['addShipmentGoods'] = async (shipmentId, items) => {
+      const b = blocked();
+      if (b) return b;
+      const envio = data.shipments.find((x) => x.id === shipmentId);
+      if (!envio) return fail('No se encontró el envío.');
+      const buenos = items.filter((x) => x.quantity > 0);
+      if (!buenos.length) return fail('Pon cuántas unidades van.');
+      // Cada artículo necesita su lote de producción, ya marcado como que sale
+      const { data: creados, error } = await supabase
+        .from('production_plan_lines')
+        .insert(buenos.map(({ line, quantity }) => ({
+          supplier_id: envio.supplier_id, sap_doc_entry: line.doc_entry, sap_line_num: line.line_num,
+          sap_po_number: line.doc_num, item_code: line.item_code, ordered_open_quantity: line.open_quantity,
+          planned_quantity: quantity, planned_ready_date: envio.estimated_departure_date ?? new Date().toISOString().slice(0, 10),
+          status: 'selected', created_by: userId,
+        })))
+        .select('id,planned_quantity');
+      if (error || !creados) return fail('No se pudieron añadir los artículos.');
+      const { error: e2 } = await supabase.from('shipment_lines')
+        .insert(creados.map((x) => ({ shipment_id: shipmentId, plan_line_id: x.id as string, shipped_quantity: Number(x.planned_quantity) })));
+      if (e2) return fail('Los artículos se crearon pero no se pudieron enganchar al envío.');
+      await reload();
+      return ok;
+    };
+
+    const removeShipmentGoods: Store['removeShipmentGoods'] = async (shipmentId, planLineId) => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = await supabase.from('shipment_lines').delete().eq('shipment_id', shipmentId).eq('plan_line_id', planLineId);
+      if (error) return fail('No se pudo quitar del envío.');
+      // El lote vuelve a estar disponible para otro envío
+      await supabase.from('production_plan_lines').update({ status: 'ready' }).eq('id', planLineId);
+      await reload();
+      return ok;
+    };
+
     const savePrice: Store['savePrice'] = async (itemCode, price, currency) => {
       const b = blocked();
       if (b) return b;
@@ -625,7 +665,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, decideFinding, fileMailDoc, shipmentFromMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, addShipmentGoods, removeShipmentGoods, decideFinding, fileMailDoc, shipmentFromMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 

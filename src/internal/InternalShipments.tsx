@@ -4,8 +4,8 @@ import { hasDoc, isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import type { DocType, MailboxDocument, MailboxFinding, Shipment, ShipmentStatus } from '../types';
-import { ActionButton, Modal, useAsk, useToast } from '../ui';
-import { fmt, fmtDate, fmtShort, today } from '../utils';
+import { ActionButton, Modal, Search, useAsk, useToast } from '../ui';
+import { fmt, fmtDate, fmtShort, matches, today } from '../utils';
 import { useSort } from '../sort';
 import { DocCell } from '../supplier/Shipments';
 import { Declarations } from './Declarations';
@@ -396,6 +396,85 @@ function EstadoEnvio({ s }: { s: Shipment }) {
   );
 }
 
+/** Qué artículos van en el envío: los que lleva y cómo meter más. */
+function Mercancia({ s }: { s: Shipment }) {
+  const store = useStore();
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const [cant, setCant] = useState<Record<string, string>>({});
+
+  const planById = new Map(store.plans.map((p) => [p.id, p]));
+  const dentro = s.shipment_lines.map((l) => ({ l, plan: planById.get(l.plan_line_id) }));
+  const total = s.shipment_lines.reduce((a, l) => a + l.shipped_quantity, 0);
+
+  // Lo que dice la factura, si se ha podido leer
+  const factura = store.mailDocs.find((d) => d.shipment_id === s.id && d.extracted?.lines?.length)?.extracted ?? null;
+
+  const candidatas = q.trim().length < 2 ? [] : store.poLines
+    .filter((l) => l.open_quantity > 0 && matches(q, l.item_code, l.description ?? '', String(l.doc_num)))
+    .slice(0, 12);
+
+  const meter = async (line: typeof store.poLines[number]) => {
+    const clave = `${line.doc_entry}-${line.line_num}`;
+    const n = Number(cant[clave] ?? line.open_quantity);
+    if (!Number.isFinite(n) || n <= 0) return toast('Pon cuántas unidades van.', 'error');
+    const r = await store.addShipmentGoods(s.id, [{ line, quantity: n }]);
+    toast(r.ok ? `${line.item_code} añadido al envío.` : r.error, r.ok ? 'ok' : 'error');
+    if (r.ok) setCant({ ...cant, [clave]: '' });
+  };
+
+  return (
+    <div className="merca">
+      <span className="side-eyebrow">Mercancía del envío {total ? `· ${fmt(total)} uds` : ''}</span>
+      {dentro.length ? (
+        <table className="merca-tabla">
+          <thead><tr><th>Referencia</th><th>Pedido</th><th className="num">Unidades</th><th className="c-act"></th></tr></thead>
+          <tbody>
+            {dentro.map(({ l, plan }) => (
+              <tr key={l.plan_line_id}>
+                <td><b>{plan?.item_code ?? '—'}</b></td>
+                <td className="mono">{plan?.sap_po_number ?? '—'}</td>
+                <td className="num mono">{fmt(l.shipped_quantity)}</td>
+                <td className="c-act">
+                  <ActionButton className="btn ghost sm" busyText="…" confirmar={{ title: '¿Quitarlo del envío?', message: 'Vuelve a estar disponible para otro envío.', confirmText: 'Quitar', cancelText: 'Dejarlo', danger: true }}
+                    onClick={async () => { const r = await store.removeShipmentGoods(s.id, l.plan_line_id); toast(r.ok ? 'Quitado del envío.' : r.error, r.ok ? 'ok' : 'error'); }}>Quitar</ActionButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : <p className="muted small">Todavía no lleva nada. Busca la referencia abajo y añádela.</p>}
+
+      {factura && (
+        <p className="merca-factura">
+          La factura dice: {factura.lines.map((l) => `${l.itemCode} · ${fmt(l.quantity)} uds (pedido ${l.po})`).join(' — ')}
+        </p>
+      )}
+
+      <Search value={q} onChange={setQ} placeholder="Buscar referencia o número de pedido para añadir" />
+      {candidatas.length > 0 && (
+        <table className="merca-tabla">
+          <thead><tr><th>Referencia</th><th>Pedido</th><th className="num">Pendiente</th><th className="num">Van</th><th className="c-act"></th></tr></thead>
+          <tbody>
+            {candidatas.map((l) => {
+              const clave = `${l.doc_entry}-${l.line_num}`;
+              return (
+                <tr key={clave}>
+                  <td><b>{l.item_code}</b><small className="block muted truncate">{l.description}</small></td>
+                  <td className="mono">{l.doc_num}</td>
+                  <td className="num mono">{fmt(l.open_quantity)}</td>
+                  <td className="num"><input className="merca-cant" type="number" min={1} max={l.open_quantity} value={cant[clave] ?? ''} placeholder={String(l.open_quantity)} onChange={(e) => setCant({ ...cant, [clave]: e.target.value })} /></td>
+                  <td className="c-act"><ActionButton className="btn primary sm" busyText="…" onClick={() => meter(l)}>Añadir</ActionButton></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
   const store = useStore();
   const toast = useToast();
@@ -433,6 +512,8 @@ function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
           <Field label="Llegada estimada (ETA)"><input type="date" value={v.estimated_arrival_date} onChange={set('estimated_arrival_date')} /></Field>
         </div>
         <Field label="Referencia del envío" hint="La vuestra o la del transitario: expedición, booking, AWB, nº de contenedor…"><input value={v.booking_reference} onChange={set('booking_reference')} placeholder="p. ej. EXP-2026/1184" /></Field>
+
+        <Mercancia s={s} />
 
         <div className="docs-envio">
           <span className="side-eyebrow">Documentos del envío</span>

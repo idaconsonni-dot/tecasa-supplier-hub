@@ -1163,3 +1163,14 @@ label.ar-batch:hover { border-color: var(--brand); }
 .inbox-head small { flex: 1 1 100%; font-weight: 400; color: var(--muted); }
 .inbox-table select { min-width: 130px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; color: var(--text, #1d2939); }
 .inbox-table td { vertical-align: middle; }
+
+/* ---------- Mercancía del envío ---------- */
+.merca { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.merca-tabla { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.merca-tabla th { font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.merca-tabla td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.merca-tabla tr:last-child td { border-bottom: 0; }
+.merca-tabla th.num, .merca-tabla td.num { text-align: right; }
+.merca-tabla th.c-act, .merca-tabla td.c-act { text-align: right; width: 1%; white-space: nowrap; }
+.merca-cant { width: 90px; text-align: right; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.merca-factura { margin: 0; font-size: 13px; color: var(--warn); }
