@@ -4,8 +4,9 @@ import { OcrFactura } from './OcrFactura';
 import { hasDoc, isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
-import type { DocType, MailboxDocument, MailboxFinding, Shipment, ShipmentStatus } from '../types';
+import type { DocType, MailboxDocument, MailboxFinding, Shipment, ShipmentStatus, TransportMode } from '../types';
 import { ActionButton, Modal, Search, useAsk, useToast } from '../ui';
+import { MODOS, modoIcono, modoTexto } from '../transport';
 import { fmt, fmtDate, fmtShort, matches, today } from '../utils';
 import { useSort } from '../sort';
 import { DocCell } from '../supplier/Shipments';
@@ -33,7 +34,7 @@ export function InternalShipments() {
   const statusOrder: ShipmentStatus[] = ['draft', 'submitted', 'booked', 'shipped', 'arrived', 'closed', 'cancelled'];
   const { sorted, by } = useSort(list, {
     inv: (s) => s.invoice_number || s.booking_reference || s.shipment_number, units: (s) => shipmentQty(s),
-    ref: (s) => shipmentRef(s), etd: (s) => s.estimated_departure_date, eta: (s) => s.estimated_arrival_date,
+    ref: (s) => shipmentRef(s), modo: (s) => s.transport_mode, etd: (s) => s.estimated_departure_date, eta: (s) => s.estimated_arrival_date,
     status: (s) => statusOrder.indexOf(s.status),
   });
   // Kg de plástico del trimestre en curso: es lo que pide la declaración de la Ley 7/2022
@@ -78,7 +79,7 @@ export function InternalShipments() {
         <div className="sheet-wrap">
           <table className="sheet">
             <thead>
-              <tr><th>{by('inv', 'Factura')}</th><th className="num">{by('units', 'Uds')}</th><th>{by('ref', 'Referencia')}</th><th>{by('etd', 'Salida')}</th><th>{by('eta', 'Llegada')}</th><th>Factura</th><th>PL</th><th>BL</th><th>{by('status', 'Estado')}</th><th className="c-act">Acciones</th></tr>
+              <tr><th>{by('inv', 'Factura')}</th><th className="num">{by('units', 'Uds')}</th><th>{by('ref', 'Referencia')}</th><th>{by('modo', 'Transporte')}</th><th>{by('etd', 'Salida')}</th><th>{by('eta', 'Llegada')}</th><th>Factura</th><th>PL</th><th>BL</th><th>{by('status', 'Estado')}</th><th className="c-act">Acciones</th></tr>
             </thead>
             <tbody>
               {sorted.map((s) => {
@@ -89,6 +90,7 @@ export function InternalShipments() {
                       <td><button className="mini-link strong" onClick={() => setExpanded(expanded === s.id ? null : s.id)}>{expanded === s.id ? '▾' : '▸'} {s.invoice_number || s.booking_reference || s.shipment_number}</button></td>
                       <td className="num">{fmt(shipmentQty(s))}</td>
                       <td>{shipmentRef(s) || <button className="mini-link quiet" onClick={() => setEdit(s)} title="Añadir la referencia del envío">+ Referencia</button>}</td>
+                      <td>{s.transport_mode ? <span title={modoTexto(s.transport_mode, true)}>{modoIcono(s.transport_mode)} {modoTexto(s.transport_mode, true)}</span> : <button className="mini-link quiet" onClick={() => setEdit(s)} title="Decir cómo viaja">+ Transporte</button>}</td>
                       <td className="mono">{fmtShort(s.estimated_departure_date, 'es-ES')}</td>
                       <td className={'mono ' + (!s.estimated_arrival_date ? 'st-bad' : '')}>{s.estimated_arrival_date ? fmtShort(s.estimated_arrival_date, 'es-ES') : 'Sin ETA'}</td>
                       <td><DocCell s={s} type="commercial_invoice" readOnly es /></td>
@@ -124,7 +126,7 @@ export function InternalShipments() {
                     <DelCorreo s={s} />
                     {expanded === s.id && (
                       <tr className="sheet-detail">
-                        <td colSpan={10}>
+                        <td colSpan={11}>
                           {s.sap_receipt_numbers && (
                             <p className="receipt-line">Entradas de mercancía en SAP: <b>{s.sap_receipt_numbers}</b>{s.received_at ? ` · última el ${fmtDate(s.received_at, 'es-ES')}` : ' · todavía falta material por recibir'}</p>
                           )}
@@ -305,7 +307,7 @@ function DelCorreo({ s }: { s: Shipment }) {
   };
   return (
     <tr className="mail-row">
-      <td colSpan={10}>
+      <td colSpan={11}>
         <div className="mail-head"><span aria-hidden>✉</span> Del correo, sin confirmar</div>
         <table className="mail-table">
           <tbody>
@@ -513,6 +515,7 @@ function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
     booking_reference: shipmentRef(s),
     estimated_departure_date: s.estimated_departure_date ?? '',
     estimated_arrival_date: s.estimated_arrival_date ?? '',
+    transport_mode: s.transport_mode ?? '',
     status: s.status,
   });
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
@@ -523,6 +526,7 @@ function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
       booking_reference: v.booking_reference.trim() || null,
       estimated_departure_date: v.estimated_departure_date,
       estimated_arrival_date: v.estimated_arrival_date || null,
+      transport_mode: (v.transport_mode || null) as TransportMode | null,
       status: v.status as ShipmentStatus,
     });
     toast(r.ok ? 'Envío actualizado. Jiulong ya lo ve.' : r.error, r.ok ? 'ok' : 'error');
@@ -540,6 +544,12 @@ function EditDialog({ s, onClose }: { s: Shipment; onClose: () => void }) {
           </Field>
           <Field label="Salida (ETD)"><input type="date" value={v.estimated_departure_date} onChange={set('estimated_departure_date')} /></Field>
           <Field label="Llegada estimada (ETA)"><input type="date" value={v.estimated_arrival_date} onChange={set('estimated_arrival_date')} /></Field>
+          <Field label="Cómo viaja">
+            <select value={v.transport_mode} onChange={set('transport_mode')}>
+              <option value="">Sin decidir</option>
+              {MODOS.map((m) => <option key={m.key} value={m.key}>{m.icon} {m.es}</option>)}
+            </select>
+          </Field>
         </div>
         <Field label="Referencia del envío" hint="La vuestra o la del transitario: expedición, booking, AWB, nº de contenedor…"><input value={v.booking_reference} onChange={set('booking_reference')} placeholder="p. ej. EXP-2026/1184" /></Field>
 

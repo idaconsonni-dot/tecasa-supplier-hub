@@ -3,8 +3,9 @@ import { useRef, useState } from 'react';
 import { Field } from '../App';
 import { isOpenShipment, shipmentQty, supplierDocsDone } from '../calc';
 import { useStore } from '../store';
-import type { DocType, Shipment, ShipmentStatus } from '../types';
+import type { DocType, Shipment, ShipmentStatus, TransportMode } from '../types';
 import { ActionButton, Modal, useToast } from '../ui';
+import { MODOS, modoIcono, modoTexto } from '../transport';
 import { checkFile, fmt, fmtShort } from '../utils';
 import { SortSelect, useSort } from '../sort';
 import { ShipmentPicker } from './PrepareShipment';
@@ -82,7 +83,10 @@ function ShipmentRows({ shipment, isExpanded, step, docsMissing, orders, onToggl
   const reference = shipment.booking_reference || shipment.shipment_number;
   return <>
     <tr className="clickable" onClick={onToggle}>
-      <td className="ship-cell"><b>{reference}</b><small>{`${fmt(shipmentQty(shipment))} pcs`}</small></td>
+      <td className="ship-cell">
+        <b>{reference}</b>
+        <small>{`${fmt(shipmentQty(shipment))} pcs`}{shipment.transport_mode ? ` · ${modoIcono(shipment.transport_mode)} ${modoTexto(shipment.transport_mode, false)}` : ''}</small>
+      </td>
       <td><ShipmentProgress shipment={shipment} /></td>
       <td className="fecha-col mono">{fmtShort(shipment.estimated_departure_date)}</td>
       <td className="fecha-col mono">{fmtShort(shipment.estimated_arrival_date)}</td>
@@ -186,17 +190,24 @@ function EditShipment({ shipment, onClose }: { shipment: Shipment; onClose: () =
   const toast = useToast();
   const [invoice, setInvoice] = useState(shipment.invoice_number ?? '');
   const [departure, setDeparture] = useState(shipment.estimated_departure_date ?? '');
+  const [modo, setModo] = useState<string>(shipment.transport_mode ?? '');
   return (
     <Modal title="Shipment details" onClose={onClose}>
       <div className="stack">
         <Field label="Shipment reference"><input value={shipment.booking_reference || shipment.shipment_number} disabled /></Field>
         <Field label="Invoice number"><input value={invoice} onChange={(event) => setInvoice(event.target.value)} /></Field>
         <Field label="Departure date"><input type="date" value={departure} onChange={(event) => setDeparture(event.target.value)} /></Field>
+        <Field label="How it travels" hint="Sea, air or courier. TECASA can change it later.">
+          <select value={modo} onChange={(event) => setModo(event.target.value)}>
+            <option value="">Not decided</option>
+            {MODOS.map((m) => <option key={m.key} value={m.key}>{m.icon} {m.en}</option>)}
+          </select>
+        </Field>
         <div className="modal-actions">
           <button className="btn ghost" onClick={onClose}>Cancel</button>
           <ActionButton className="btn primary" busyText="Saving…" onClick={async () => {
             if (!invoice.trim() || !departure) return toast('Enter the invoice number and departure date.', 'error');
-            const result = await store.updateShipment(shipment.id, { invoice_number: invoice.trim(), estimated_departure_date: departure });
+            const result = await store.updateShipment(shipment.id, { invoice_number: invoice.trim(), estimated_departure_date: departure, transport_mode: (modo || null) as TransportMode | null });
             toast(result.ok ? 'Shipment updated.' : result.error, result.ok ? 'ok' : 'error');
             if (result.ok) onClose();
           }}>Save changes</ActionButton>

@@ -51,7 +51,7 @@ interface Store extends Data {
   openDoc: (path: string) => Promise<void>;
   /** Baja un documento del almacén para trabajar con él aquí (p. ej. reconocer su texto). */
   downloadDoc: (path: string) => Promise<{ data: Blob | null; error: unknown }>;
-  updateShipment: (id: string, patch: Partial<Pick<Shipment, 'booking_reference' | 'invoice_number' | 'invoice_date' | 'plastic_recycled_kg' | 'plastic_non_recycled_kg' | 'vessel_name' | 'estimated_departure_date' | 'estimated_arrival_date' | 'status'>>) => Promise<Result>;
+  updateShipment: (id: string, patch: Partial<Pick<Shipment, 'booking_reference' | 'invoice_number' | 'invoice_date' | 'plastic_recycled_kg' | 'plastic_non_recycled_kg' | 'vessel_name' | 'transport_mode' | 'estimated_departure_date' | 'estimated_arrival_date' | 'status'>>) => Promise<Result>;
   cancelShipment: (shipment: Shipment) => Promise<Result>;
   /** Mete en un envío los artículos que van en él. */
   addShipmentGoods: (shipmentId: string, items: { line: PoLine; quantity: number }[]) => Promise<Result>;
@@ -103,7 +103,7 @@ async function loadAll(profile: Profile): Promise<Data> {
       .order('planned_ready_date', { ascending: true }),
     supabase
       .from('shipments')
-      .select('id,supplier_id,shipment_number,booking_reference,invoice_number,invoice_date,plastic_recycled_kg,plastic_non_recycled_kg,vessel_name,status,estimated_departure_date,estimated_arrival_date,created_at,received_at,sap_receipt_numbers,shipment_lines(shipped_quantity,plan_line_id,production_plan_lines(sap_po_number,item_code,planned_quantity)),shipment_documents(id,document_type,file_name,storage_path,created_at)')
+      .select('id,supplier_id,shipment_number,booking_reference,invoice_number,invoice_date,plastic_recycled_kg,plastic_non_recycled_kg,vessel_name,transport_mode,status,estimated_departure_date,estimated_arrival_date,created_at,received_at,sap_receipt_numbers,shipment_lines(shipped_quantity,plan_line_id,production_plan_lines(sap_po_number,item_code,planned_quantity)),shipment_documents(id,document_type,file_name,storage_path,created_at)')
       .order('created_at', { ascending: false }),
     supabase.from('supplier_prices').select('id,supplier_id,item_code,current_price,previous_price,currency,change_status,review_decision,changed_at,rejected_price,rejected_at,proposed_price,proposed_at').order('changed_at', { ascending: false }),
     supabase.from('supplier_catalog').select('supplier_id,item_code,description,drawing_url,first_ordered_at').eq('active', true).order('item_code').limit(2000),
@@ -647,6 +647,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
           // Lo que diga la factura por dentro
           invoice_date: doc.extracted?.invoiceDate ?? null,
           incoterm: doc.extracted?.incoterm ?? null,
+          transport_mode: doc.extracted?.transportMode ?? null,
           port_of_loading: doc.extracted?.portOfLoading ?? null,
         })
         .select('id')

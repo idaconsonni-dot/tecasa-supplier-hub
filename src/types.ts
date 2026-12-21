@@ -110,6 +110,8 @@ export interface ShipmentLine {
   production_plan_lines: { sap_po_number: number | null; item_code: string | null; planned_quantity: number } | null;
 }
 
+export type TransportMode = 'sea' | 'air' | 'courier' | 'road';
+
 export interface Shipment {
   id: string;
   supplier_id: string;
@@ -121,6 +123,8 @@ export interface Shipment {
   plastic_recycled_kg: number | null;
   plastic_non_recycled_kg: number | null;
   vessel_name: string | null;
+  /** Cómo viaja: barco, avión, courier o carretera. Lo pone quien lo sepa primero. */
+  transport_mode: TransportMode | null;
   status: ShipmentStatus;
   estimated_departure_date: string | null;
   estimated_arrival_date: string | null;
@@ -244,6 +248,7 @@ export interface MailboxDocument {
   extracted: {
     invoiceNumber: string | null; invoiceDate: string | null; incoterm: string | null;
     portOfLoading: string | null; currency: 'EUR' | 'USD' | null; totalQuantity: number | null;
+    transportMode: TransportMode | null;
     lines: { po: number; itemCode: string; quantity: number; unitPrice: number | null }[];
   } | null;
   from_address: string | null;

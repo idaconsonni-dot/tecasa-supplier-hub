@@ -378,6 +378,14 @@ export const ZH: Record<string, string> = {
   'late': '延误',
   'early': '提前',
   'Search PO or item': '搜索订单号或产品',
+  // Cómo viaja el envío
+  'How it travels': '运输方式',
+  'Not decided': '待定',
+  'Sea': '海运',
+  'Air': '空运',
+  'Courier': '快递',
+  'Road': '陆运',
+  'Sea, air or courier. TECASA can change it later.': '海运、空运或快递。TECASA 之后可以修改。',
   // Precios: solo solicitud
   'Request a price →': '申请价格 →',
   'Request from TECASA': '向 TECASA 申请',

@@ -16,6 +16,8 @@ export interface InvoiceData {
   incoterm: string | null;
   portOfLoading: string | null;
   currency: 'EUR' | 'USD' | null;
+  /** Jiulong lo escribe donde el incoterm: "FOB FOSHAN,CHINA", "BY AIR", "BY DHL". */
+  transportMode: 'sea' | 'air' | 'courier' | 'road' | null;
   lines: InvoiceLine[];
   totalQuantity: number | null;
   /** "Plastic Total Weight: 6.32KGS", que hace falta para la declaración de envases. */
@@ -46,6 +48,35 @@ const numero = (s: string) => {
   return Number.isFinite(n) ? n : null;
 };
 
+const limpia = (t: string) => t.replace(/[|_~\]\[]+/g, '').trim();
+/** El número de lote: una letra opcional y cifras, nada más (F26492, y el OCR a veces 726492). */
+const esLote = (t: string) => /^[A-Za-z]?\d{3,6}$/.test(limpia(t));
+/** Una referencia lleva letras; una cantidad, no. */
+const tieneLetras = (t: string) => /[A-Za-z]/.test(limpia(t));
+
+function lineasDeEscaneo(plano: string): InvoiceLine[] {
+  const out: InvoiceLine[] = [];
+  for (const linea of plano.split('\n')) {
+    const tokens = linea.trim().split(/\s+/).filter(Boolean);
+    if (tokens.length < 3) continue;
+    if (!/^\d{7}$/.test(tokens[0])) continue;            // el pedido, que el OCR lee bien
+    let i = 1;
+    if (esLote(tokens[i])) i++;                           // el lote, que aquí no hace falta
+    while (i < tokens.length && !tieneLetras(tokens[i])) i++;  // basura suelta del escaneo
+    const trozos: string[] = [];
+    while (i < tokens.length && tieneLetras(tokens[i])) {
+      if (!esLote(tokens[i])) trozos.push(limpia(tokens[i]));
+      i++;
+    }
+    if (i >= tokens.length || !trozos.length) continue;
+    const quantity = Number(tokens[i].replace(/[.,]$/, ''));
+    const itemCode = trozos.join(' ').trim();
+    if (!quantity || !Number.isInteger(quantity) || itemCode.length < 3) continue;
+    out.push({ po: Number(tokens[0]), itemCode, quantity, unitPrice: null, batch: null });
+  }
+  return out;
+}
+
 export function readInvoice(text: string): InvoiceData {
   const plano = text.replace(/\r/g, '');
   const incoterm = plano.match(/\b(FOB|CIF|CFR|CNF|EXW|FCA|DAP|DDP|FAS|CPT|CIP)\b[ \t]+([A-Z][A-Z ,.'-]{2,40})/);
@@ -71,6 +102,20 @@ export function readInvoice(text: string): InvoiceData {
       batch: /^[A-Z]\d{3,8}$/i.test(entre) ? entre : null,
     });
   }
+  // En un escaneo el reconocedor estropea los importes del final ("Ti9as" por
+  // "2719.44") y así solo se salvan unas pocas líneas. La segunda lectura se queda
+  // con las tres cosas que sí lee bien —pedido, referencia y cantidad— y se usa
+  // cuando saca más que la primera.
+  const deEscaneo = lineasDeEscaneo(plano);
+  const finales = deEscaneo.length > lines.length ? deEscaneo : lines;
+
+  const modo: InvoiceData['transportMode'] =
+    /\bBY\s*(DHL|UPS|FEDEX|TNT|COURIER|EXPRESS)\b/i.test(plano) ? 'courier'
+    : /\bBY\s*AIR\b|\bAIR\s*FREIGHT\b|\bAWB\b/i.test(plano) ? 'air'
+    : /\bBY\s*(SEA|VESSEL)\b|\bLCL\b|\bFCL\b/i.test(plano) ? 'sea'
+    : /\bBY\s*(TRUCK|ROAD)\b/i.test(plano) ? 'road'
+    : incoterm && /^(FOB|CIF|CFR|CNF|FAS)$/i.test(incoterm[1]) ? 'sea'
+    : null;
 
   return {
     invoiceNumber: plano.match(/Invoice\s*No\.?\s*[:;：]?\s*([A-Z0-9-]{4,20})/i)?.[1] ?? null,
@@ -79,7 +124,8 @@ export function readInvoice(text: string): InvoiceData {
     portOfLoading: incoterm?.[2]?.trim().replace(/[ ,]+$/, '') ?? null,
     currency: /Unit\s*price\s*\(USD\)|\bUSD\b/i.test(plano) && !/Unit\s*price\s*\(EUR\)/i.test(plano) ? 'USD'
       : /\(EUR\)|\bEUR\b/.test(plano) ? 'EUR' : null,
-    lines,
+    transportMode: modo,
+    lines: finales,
     totalQuantity: total ? numero(total[1]) : null,
     plasticKg: numero(plano.match(/Plastic\s*Total\s*Weight\s*[:：]?\s*([\d.,]+)/i)?.[1] ?? ''),
   };
