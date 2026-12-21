@@ -240,6 +240,12 @@ export interface MailboxDocument {
   guessed_type: DocType | null;
   guessed_invoice: string | null;
   guessed_reference: string | null;
+  /** Lo que pone dentro del PDF de la factura, cuando se ha podido leer. */
+  extracted: {
+    invoiceNumber: string | null; invoiceDate: string | null; incoterm: string | null;
+    portOfLoading: string | null; currency: 'EUR' | 'USD' | null; totalQuantity: number | null;
+    lines: { po: number; itemCode: string; quantity: number; unitPrice: number | null }[];
+  } | null;
   from_address: string | null;
   subject: string | null;
   received_at: string;

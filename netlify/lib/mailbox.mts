@@ -12,6 +12,8 @@
 // factura, lo deja anotado y sigue. Todo lo visto queda en mailbox_messages, también
 // lo que no ha sabido interpretar, para poder afinar las reglas con casos reales.
 
+import { pdfText, readInvoice, type InvoiceData } from './invoice.mts';
+
 const SUPABASE_URL = 'https://kubxeorwsncccsofddlp.supabase.co';
 const BUCKET = 'shipment-documents';
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -225,11 +227,13 @@ export const run = async (opciones: { desdeDias?: number } = {}) => {
           // El PDF se guarda SIEMPRE, aunque todavía no se sepa de qué envío es:
           // va a la carpeta del proveedor, que es la que luego pueden leer los dos lados.
           const tipo = docTypeOf(a.name);
-          const numero = invoiceInName(a.name) ?? numeroCorreo;
+          const bytes0 = Uint8Array.from(atob(completo.contentBytes), (c) => c.charCodeAt(0));
+          // La factura se lee por dentro: lo que diga el PDF manda sobre el nombre del fichero.
+          const leido: InvoiceData | null = tipo === 'commercial_invoice' ? readInvoice(await pdfText(bytes0)) : null;
+          const numero = leido?.invoiceNumber ?? invoiceInName(a.name) ?? numeroCorreo;
           const envio = numero ? byRef(numero) : undefined;
           const ruta = `${envio?.supplier_id ?? supplierId}/correo/${crypto.randomUUID()}.pdf`;
-          const bytes = Uint8Array.from(atob(completo.contentBytes), (c) => c.charCodeAt(0));
-          await sb(`/storage/v1/object/${BUCKET}/${ruta}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: bytes });
+          await sb(`/storage/v1/object/${BUCKET}/${ruta}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: bytes0 });
 
           // Se cuelga del envío solo si está claro y no pisa nada. Si no, queda sin asignar.
           const motivo = !tipo ? 'No se sabe qué documento es.'
@@ -247,7 +251,7 @@ export const run = async (opciones: { desdeDias?: number } = {}) => {
           } else {
             pendientes.push({
               graph_id: m.id, file_name: a.name, storage_path: ruta, guessed_type: tipo, guessed_invoice: numero,
-              guessed_reference: referenceInName(a.name),
+              guessed_reference: referenceInName(a.name), extracted: leido && leido.invoiceNumber ? leido : null,
               from_address: from, subject: m.subject, received_at: m.receivedDateTime,
               shipment_id: envio?.id ?? null, reason: motivo,
             });

@@ -225,7 +225,14 @@ function FilaSinAsignar({ d, onDone }: { d: MailboxDocument; onDone: (m: string,
     <tr>
       <td>
         <button className="mini-link strong" onClick={() => store.openDoc(d.storage_path)} title="Abrir el PDF">{d.file_name}</button>
-        {d.reason && <small className="block muted">{d.reason}</small>}
+        {d.extracted?.lines?.length ? (
+          <small className="block muted">
+            {d.extracted.lines.length} referencia{d.extracted.lines.length === 1 ? '' : 's'}
+            {d.extracted.totalQuantity ? ` · ${d.extracted.totalQuantity.toLocaleString('es-ES')} uds` : ''}
+            {d.extracted.incoterm ? ` · ${d.extracted.incoterm} ${d.extracted.portOfLoading ?? ''}` : ''}
+            {d.extracted.invoiceDate ? ` · ${fmtShort(d.extracted.invoiceDate, 'es-ES')}` : ''}
+          </small>
+        ) : d.reason ? <small className="block muted">{d.reason}</small> : null}
       </td>
       <td><small>{d.from_address}</small></td>
       <td className="mono">{fmtShort(d.received_at.slice(0, 10), 'es-ES')}</td>

@@ -122,7 +122,7 @@ async function loadAll(profile: Profile): Promise<Data> {
       ? supabase.from('mailbox_findings').select('id,graph_id,shipment_id,field,value,status,created_at').eq('status', 'pending').order('created_at', { ascending: false }).limit(500)
       : Promise.resolve({ data: [] as MailboxFinding[] }),
     internal
-      ? supabase.from('mailbox_documents').select('id,file_name,storage_path,guessed_type,guessed_invoice,guessed_reference,from_address,subject,received_at,status,shipment_id,reason').eq('status', 'pending').order('received_at', { ascending: false }).limit(200)
+      ? supabase.from('mailbox_documents').select('id,file_name,storage_path,guessed_type,guessed_invoice,guessed_reference,extracted,from_address,subject,received_at,status,shipment_id,reason').eq('status', 'pending').order('received_at', { ascending: false }).limit(200)
       : Promise.resolve({ data: [] as MailboxDocument[] }),
   ]);
   const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'unit_price', 'doc_entry', 'line_num']);
@@ -598,7 +598,12 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
         .from('shipments')
         .insert({
           shipment_number: numero, supplier_id: supplierId, status: 'draft', created_by: userId,
-          invoice_number: doc.guessed_invoice, booking_reference: doc.guessed_reference ?? doc.guessed_invoice,
+          invoice_number: doc.extracted?.invoiceNumber ?? doc.guessed_invoice,
+          booking_reference: doc.guessed_reference ?? doc.guessed_invoice,
+          // Lo que diga la factura por dentro
+          invoice_date: doc.extracted?.invoiceDate ?? null,
+          incoterm: doc.extracted?.incoterm ?? null,
+          port_of_loading: doc.extracted?.portOfLoading ?? null,
         })
         .select('id')
         .single();
