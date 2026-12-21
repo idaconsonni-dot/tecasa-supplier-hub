@@ -79,7 +79,7 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
       { ppp: 300, psm: PSM.SINGLE_COLUMN, realce: false, nombre: 'por columnas' },
     ];
     let todo = '';
-    let mejor = { texto: '', lineas: -1 };
+    let mejor = { texto: '', falla: Number.MAX_SAFE_INTEGER };
     for (const intento of intentos) {
       await worker.setParameters({ tessedit_pageseg_mode: intento.psm });
       todo = '';
@@ -99,12 +99,13 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
         const { data } = await worker.recognize(canvas);
         todo += data.text + '\n';
       }
-      const cuantas = readInvoice(todo).lines.length;
-      if (cuantas > mejor.lineas) mejor = { texto: todo, lineas: cuantas };
-      // Si lo leído cuadra con el total que pone la factura, no hace falta probar más
+      // La prueba de que está bien leído es que las líneas sumen el total de la
+      // factura. Mientras no cuadre, se sigue probando y se guarda lo que más cerca ande.
       const leido = readInvoice(todo);
-      if (cuantas >= 3 && leido.totalQuantity && leido.lines.reduce((a, l) => a + l.quantity, 0) === leido.totalQuantity) break;
-      if (cuantas >= 3) break;
+      const suma = leido.lines.reduce((a, l) => a + l.quantity, 0);
+      const falla = leido.totalQuantity ? Math.abs(leido.totalQuantity - suma) : Number.MAX_SAFE_INTEGER - leido.lines.length;
+      if (falla < mejor.falla) mejor = { texto: todo, falla };
+      if (leido.totalQuantity && suma === leido.totalQuantity) break;
     }
     await worker.terminate();
     todo = mejor.texto;
@@ -185,8 +186,13 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
                       <td className="mono">{f.po}</td>
                       <td><b>{f.itemCode}</b></td>
                       <td className="num">
-                        <input className="merca-cant" type="number" min={0} value={f.quantity}
+                        <input className={'merca-cant' + (f.linea && f.quantity > f.linea.open_quantity ? ' mal' : '')} type="number" min={0} value={f.quantity}
                           onChange={(e) => setFilas(filas.map((x, j) => j === i ? { ...x, quantity: Number(e.target.value) } : x))} />
+                        {f.linea && f.quantity > f.linea.open_quantity && (
+                          <button className="mini-link block" onClick={() => setFilas(filas.map((x, j) => j === i ? { ...x, quantity: f.linea!.open_quantity } : x))}>
+                            usar {fmt(f.linea.open_quantity)}
+                          </button>
+                        )}
                       </td>
                       <td>
                         {f.opciones.length ? (
