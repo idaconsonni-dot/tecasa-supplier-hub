@@ -1182,3 +1182,17 @@ label.ar-batch:hover { border-color: var(--brand); }
 .merca-tabla select { min-width: 190px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; }
 .merca-tabla tr.attn td { background: #fffdf5; }
 .merca-cant.mal { border-color: var(--bad); background: #fff5f5; color: var(--bad); font-weight: 700; }
+
+/* Quitar un aviso de la lista de inicio */
+.btn-x {
+  border: 1px solid transparent; background: none; color: var(--muted);
+  font-size: 18px; line-height: 1; width: 28px; height: 28px; border-radius: 8px;
+  cursor: pointer; flex: none; padding: 0;
+}
+.btn-x:hover { background: #fdecec; border-color: #f3c6c6; color: var(--bad); }
+.btn-x:disabled { opacity: .5; cursor: default; }
+.todo-hidden {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 18px; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 13px; background: #fafbfc;
+}

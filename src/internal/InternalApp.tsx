@@ -11,6 +11,7 @@ import { OrderPage } from './OrderPage';
 import { Users } from './Users';
 import { StatusBand, orderStatus, type LineStatus } from '../status';
 import { FILTRO_KEY } from './JiulongOrders';
+import { firmaDe, separarQuitados } from '../todos';
 
 export const internalRoutes: RouteDef[] = [
   { id: 'inicio', icon: '⌂', label: 'Inicio', title: 'Hoy', sub: 'Lo que necesita tu atención, de la compra a la llegada.' },
@@ -78,7 +79,7 @@ const PIE: Partial<Record<LineStatus, string>> = {
 };
 const FILTRO: Record<LineStatus, string> = { late: 'late', nodate: 'nodate', off: 'off', ok: 'pend', shipped: 'all' };
 
-interface Todo { key: string; tone: 'bad' | 'warn' | 'info'; tag: string; ref?: string; title: string; text: string; when?: string | null; actions?: React.ReactNode; go?: string; filtro?: string }
+interface Todo { key: string; firma?: string; tone: 'bad' | 'warn' | 'info'; tag: string; ref?: string; title: string; text: string; when?: string | null; actions?: React.ReactNode; go?: string; filtro?: string }
 
 /** "hoy", "ayer", "en 3 días", "hace 5 días" — lo que de verdad dice cuánto corre prisa. */
 function cuando(fecha: string | null | undefined, t: string) {
@@ -104,7 +105,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
   store.dateRequests.filter((r) => r.status === 'pending').forEach((r) => {
     const plan = planBy.get(r.plan_id);
     todos.push({
-      key: 'd' + r.id, tone: 'bad', tag: 'CAMBIO DE FECHA', ref: `Pedido ${plan?.sap_po_number ?? ''} · ${plan?.item_code ?? ''}`, when: r.old_date,
+      key: 'd' + r.id, firma: r.requested_date, tone: 'bad', tag: 'CAMBIO DE FECHA', ref: `Pedido ${plan?.sap_po_number ?? ''} · ${plan?.item_code ?? ''}`, when: r.old_date,
       title: `Jiulong pide mover ${plan?.item_code ?? 'la línea'} al ${fmtDate(r.requested_date, 'es-ES')}`,
       text: `Pedíais ${fmtDate(r.old_date, 'es-ES')} (+${daysFrom(r.old_date, r.requested_date)} días)`,
       actions: <>
@@ -116,7 +117,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
   store.prices.filter((p) => p.proposed_price != null).forEach((p) => {
     const pct = p.current_price && p.proposed_price != null ? ((p.proposed_price - p.current_price) / p.current_price) * 100 : null;
     todos.push({
-      key: 'p' + p.id, tone: 'bad', tag: 'PRECIO', ref: p.item_code, title: `Precio por aprobar · ${p.item_code}`,
+      key: 'p' + p.id, firma: String(p.proposed_price), tone: 'bad', tag: 'PRECIO', ref: p.item_code, title: `Precio por aprobar · ${p.item_code}`,
       text: p.current_price ? `${money(p.current_price, p.currency)} → ${money(p.proposed_price, p.currency)}${pct !== null ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)} %)` : ''}` : `Pide ${money(p.proposed_price, p.currency)}, sin precio acordado`,
       actions: <>
         <ActionButton className="btn primary sm" busyText="…" onClick={async () => { const x = await store.reviewPrice(p, 'accepted'); toast(x.ok ? 'Precio aceptado.' : x.error, x.ok ? 'ok' : 'error'); }}>Aceptar</ActionButton>
@@ -141,6 +142,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
     if (pendiente.length) porque.push(`Pon ${lista(pendiente)}.`);
     todos.push({
       key: 's' + s.id,
+      firma: falta.join('|') + ':' + (s.estimated_arrival_date ?? ''),
       tone: 'warn',
       tag: 'ENVÍO',
       ref: name,
@@ -150,8 +152,8 @@ function Inicio({ go }: { go: (r: string) => void }) {
       go: 'envios',
     });
   });
-  if (c.toBuy) todos.push({ key: 'buy', tone: 'info', tag: 'COMPRAR', title: `Hay que pedir ${plural(c.toBuy, 'referencia')}`, text: 'Demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
-  if (c.otherNeeds) todos.push({ key: 'other', tone: 'info', tag: 'OTRAS REFERENCIAS', title: `${plural(c.otherNeeds, 'referencia')} con necesidad`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
+  if (c.toBuy) todos.push({ key: 'buy', firma: 'buy:' + c.toBuy, tone: 'info', tag: 'COMPRAR', title: `Hay que pedir ${plural(c.toBuy, 'referencia')}`, text: 'Demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
+  if (c.otherNeeds) todos.push({ key: 'other', firma: 'other:' + c.otherNeeds, tone: 'info', tag: 'OTRAS REFERENCIAS', title: `${plural(c.otherNeeds, 'referencia')} con necesidad`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
 
   // Un solo aviso con todo lo que Jiulong dijo que estaría listo y no ha salido
   const tarde = states
@@ -162,7 +164,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
     const uds = tarde.reduce((n, x) => n + Number(x.b.planned_quantity), 0);
     const pedidos = new Set(tarde.map((x) => x.st.line.doc_num)).size;
     todos.push({
-      key: 'tarde', tone: 'bad', tag: 'TARDE', when: prim.b.planned_ready_date,
+      key: 'tarde', firma: `${tarde.length}:${uds}:${prim.b.planned_ready_date}`, tone: 'bad', tag: 'TARDE', when: prim.b.planned_ready_date,
       title: `${plural(tarde.length, 'lote')} con la fecha pasada y sin salir`,
       text: `${fmt(uds)} uds en ${plural(pedidos, 'pedido')}. El más antiguo: ${prim.st.line.item_code} del pedido ${prim.st.line.doc_num}, para el ${fmtDate(prim.b.planned_ready_date, 'es-ES')}.`,
       go: 'pedidos', filtro: 'late',
@@ -176,7 +178,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
     const uds = sinFecha.reduce((n, x) => n + Number(x.line.open_quantity), 0);
     const pedidos = new Set(sinFecha.map((x) => x.line.doc_num)).size;
     todos.push({
-      key: 'sinfecha', tone: 'warn', tag: 'SIN FECHA', when: prim.line.due_date,
+      key: 'sinfecha', firma: `${sinFecha.length}:${uds}:${prim.line.due_date}`, tone: 'warn', tag: 'SIN FECHA', when: prim.line.due_date,
       title: `${plural(sinFecha.length, 'línea')} sin fecha de Jiulong`,
       text: `${fmt(uds)} uds en ${plural(pedidos, 'pedido')}. La más antigua: ${prim.line.item_code} del pedido ${prim.line.doc_num}, pedida para el ${fmtDate(prim.line.due_date, 'es-ES')}.`,
       go: 'pedidos', filtro: 'nodate',
@@ -200,28 +202,40 @@ function Inicio({ go }: { go: (r: string) => void }) {
   /** Las tareas agrupadas llevan a Pedidos con su pestaña ya puesta. */
   const abrir = (x: Todo) => { if (x.filtro) sessionStorage.setItem(FILTRO_KEY, x.filtro); go(x.go!); };
 
+  const { visibles, ocultos } = separarQuitados(todos, store.todoDismissals);
+  const quitar = async (x: Todo) => { const r = await store.dismissTodo(x.key, firmaDe(x)); if (!r.ok) toast(r.error, 'error'); };
+
   return (
     <div className="stack-lg">
       <StatusBand es counts={estadoPedidos(store)} hint={PIE} onPick={(k) => { sessionStorage.setItem(FILTRO_KEY, FILTRO[k]); go('pedidos'); }} />
       <section className="card">
         <div className="card-head">
           <div><h3>Por hacer</h3><small className="muted">Lo que depende de vosotros. Se resuelve aquí mismo o con un clic.</small></div>
-          <Badge tone={todos.length ? 'warn' : 'ok'}>{todos.length ? plural(todos.length, 'tarea') : 'Todo al día'}</Badge>
+          <Badge tone={visibles.length ? 'warn' : 'ok'}>{visibles.length ? plural(visibles.length, 'tarea') : 'Todo al día'}</Badge>
         </div>
-        {todos.length ? (
+        {visibles.length ? (
           <ul className="todo-list">
-            {todos.map((x) => (
+            {visibles.map((x) => (
               <li key={x.key} className={'todo-item ' + x.tone} onClick={x.go ? () => abrir(x) : undefined} style={x.go ? { cursor: 'pointer' } : undefined}>
                 <div className="grow">
                   <div className="todo-tag"><b>{x.tag}</b>{x.ref && <span>{x.ref}</span>}</div>
                   <b>{x.title}</b><small>{x.text}</small>
                 </div>
                 {x.when && <div className="todo-when">{fmtDate(x.when, 'es-ES')}<small>{cuando(x.when, t)}</small></div>}
-                <div className="row-actions" onClick={(e) => e.stopPropagation()}>{x.actions ?? (x.go && <button className="btn ghost sm" onClick={() => abrir(x)}>{x.filtro ? 'Ver todos →' : 'Abrir →'}</button>)}</div>
+                <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+                  {x.actions ?? (x.go && <button className="btn ghost sm" onClick={() => abrir(x)}>{x.filtro ? 'Ver todos →' : 'Abrir →'}</button>)}
+                  <ActionButton className="btn-x" busyText="…" title="Quitar de la lista" onClick={() => quitar(x)}>×</ActionButton>
+                </div>
               </li>
             ))}
           </ul>
         ) : <p className="muted pad">✓ Nada pendiente por vuestra parte.</p>}
+        {ocultos > 0 && (
+          <div className="todo-hidden">
+            {plural(ocultos, 'aviso')} quitado{ocultos === 1 ? '' : 's'} de la lista
+            <ActionButton className="mini-link" busyText="…" onClick={async () => { const r = await store.restoreTodos(); if (!r.ok) toast(r.error, 'error'); }}>Volver a mostrarlos</ActionButton>
+          </div>
+        )}
       </section>
 
       <div className="home-grid">

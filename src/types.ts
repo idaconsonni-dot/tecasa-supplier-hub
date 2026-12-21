@@ -197,6 +197,15 @@ export interface Dismissal {
   dismissed_at: string;
 }
 
+/** Aviso que alguien ha quitado de la lista de inicio. Vuelve si cambian los datos que lo originan. */
+export interface TodoDismissal {
+  id: string;
+  scope: string;
+  todo_key: string;
+  fingerprint: string;
+  dismissed_at: string;
+}
+
 /** Nota de un pedido. La escriben TECASA o Jiulong y la ven los dos. */
 export interface OrderNote {
   id: string;

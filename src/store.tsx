@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DOCS_BUCKET, JIULONG_SAP_CODE, supabase } from './supabase';
-import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed, Dismissal, OrderNote, MailboxFinding, MailboxDocument } from './types';
+import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed, Dismissal, OrderNote, MailboxFinding, MailboxDocument, TodoDismissal } from './types';
 import { demoData } from './demo';
 
 export interface Data {
@@ -21,9 +21,10 @@ export interface Data {
   orderDocuments: PoDocument[];
   mailFindings: MailboxFinding[];
   mailDocs: MailboxDocument[];
+  todoDismissals: TodoDismissal[];
 }
 
-const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], otherNeeds: [], dismissals: [], notes: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [], mailFindings: [], mailDocs: [] };
+const empty: Data = { poLines: [], allPoLines: [], sales: [], needs: [], otherNeeds: [], dismissals: [], notes: [], plans: [], planChanges: [], dateRequests: [], shipments: [], prices: [], catalog: [], confirmations: [], orderDocuments: [], mailFindings: [], mailDocs: [], todoDismissals: [] };
 
 type Result = { ok: true } | { ok: false; error: string };
 const ok: Result = { ok: true };
@@ -66,6 +67,10 @@ interface Store extends Data {
   deleteOrderNote: (id: string) => Promise<Result>;
   dismissPurchase: (itemCode: string, quantity: number) => Promise<Result>;
   undismissPurchase: (itemCode: string) => Promise<Result>;
+  /** Quita un aviso de la lista de inicio. Vuelve a salir si cambia su contenido. */
+  dismissTodo: (key: string, fingerprint: string) => Promise<Result>;
+  /** Devuelve a la lista todos los avisos quitados. */
+  restoreTodos: () => Promise<Result>;
   decideFinding: (finding: MailboxFinding, accept: boolean) => Promise<Result>;
   fileMailDoc: (doc: MailboxDocument, to: { shipmentId: string; type: DocType } | null) => Promise<Result>;
   /** Crea un envío a partir de un documento que llegó por correo y se lo cuelga. */
@@ -91,7 +96,7 @@ const num = <T,>(rows: T[] | null, keys: (keyof T)[]) =>
 
 async function loadAll(profile: Profile): Promise<Data> {
   const internal = profile.role === 'internal';
-  const [po, plans, ships, prices, catalog, sales, needs, otherNeeds, confs, poDocs, changes, dateRequests, dismissals, notes, mailFindings, mailDocs] = await Promise.all([
+  const [po, plans, ships, prices, catalog, sales, needs, otherNeeds, confs, poDocs, changes, dateRequests, dismissals, notes, mailFindings, mailDocs, todoDismissals] = await Promise.all([
     internal
       ? supabase.from('sap_purchase_supply').select(PO_FIELDS).order('due_date', { ascending: true }).limit(5000)
       : supabase.from('sap_purchase_supply').select(PO_FIELDS).eq('supplier_code', JIULONG_SAP_CODE).order('due_date', { ascending: true }).limit(2000),
@@ -130,6 +135,7 @@ async function loadAll(profile: Profile): Promise<Data> {
     internal
       ? supabase.from('mailbox_documents').select('id,file_name,storage_path,guessed_type,guessed_invoice,guessed_reference,extracted,from_address,subject,received_at,status,shipment_id,reason').eq('status', 'pending').order('received_at', { ascending: false }).limit(200)
       : Promise.resolve({ data: [] as MailboxDocument[] }),
+    supabase.from('todo_dismissals').select('id,scope,todo_key,fingerprint,dismissed_at').limit(500),
   ]);
   const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'unit_price', 'doc_entry', 'line_num']);
   return {
@@ -154,6 +160,7 @@ async function loadAll(profile: Profile): Promise<Data> {
     notes: num<OrderNote>(notes.data as OrderNote[] | null, ['sap_po_number']),
     mailFindings: (mailFindings.data as MailboxFinding[] | null) ?? [],
     mailDocs: (mailDocs.data as MailboxDocument[] | null) ?? [],
+    todoDismissals: (todoDismissals.data as TodoDismissal[] | null) ?? [],
   };
 }
 
@@ -646,6 +653,27 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
+    const scopeActual = () => (profileRef.current.role === 'internal' ? 'tecasa' : profileRef.current.supplier_id ?? '');
+
+    const dismissTodo: Store['dismissTodo'] = async (key, fingerprint) => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = await supabase.from('todo_dismissals')
+        .upsert({ scope: scopeActual(), todo_key: key, fingerprint, dismissed_by: profileRef.current.user_id }, { onConflict: 'scope,todo_key' });
+      if (error) return fail('No se pudo quitar el aviso.');
+      await reload();
+      return ok;
+    };
+
+    const restoreTodos: Store['restoreTodos'] = async () => {
+      const b = blocked();
+      if (b) return b;
+      const { error } = await supabase.from('todo_dismissals').delete().eq('scope', scopeActual());
+      if (error) return fail('No se pudieron recuperar los avisos.');
+      await reload();
+      return ok;
+    };
+
     const undismissPurchase: Store['undismissPurchase'] = async (itemCode) => {
       const b = blocked();
       if (b) return b;
@@ -729,7 +757,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, downloadDoc, updateShipment, cancelShipment, addShipmentGoods, removeShipmentGoods, decideFinding, fileMailDoc, shipmentFromMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, downloadDoc, updateShipment, cancelShipment, addShipmentGoods, removeShipmentGoods, decideFinding, fileMailDoc, shipmentFromMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, dismissTodo, restoreTodos, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 
