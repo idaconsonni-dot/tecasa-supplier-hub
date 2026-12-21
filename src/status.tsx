@@ -36,7 +36,7 @@ export const statusRank = (s: LineStatus) => ORDER.indexOf(s);
 const LABEL: Record<LineStatus, { es: string; en: string; icon: string; cls: string }> = {
   late: { es: 'Tarde', en: 'Late', icon: '⏱', cls: 'st-late' },
   nodate: { es: 'Sin fecha', en: 'No date', icon: '●', cls: 'st-new' },
-  off: { es: 'Fuera de plazo', en: 'Off schedule', icon: '⚠', cls: 'st-risk' },
+  off: { es: 'Más tarde de lo pedido', en: 'Later than asked', icon: '⚠', cls: 'st-risk' },
   ok: { es: 'En plazo', en: 'On time', icon: '✓', cls: 'st-ok' },
   shipped: { es: 'Enviado', en: 'Shipped', icon: '⛴', cls: 'st-shipped' },
 };

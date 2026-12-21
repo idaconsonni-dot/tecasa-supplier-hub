@@ -40,7 +40,7 @@ export function Orders() {
   useEffect(() => {
     for (const key of ['orders-open', 'orders-focus', 'orders-view']) sessionStorage.removeItem(key);
   }, []);
-  const [filter, setFilter] = useState<LineStatus | 'all' | 'needs'>(initial.finished ? 'shipped' : 'all');
+  const [filter, setFilter] = useState<LineStatus | 'all' | 'needs' | 'open'>(initial.finished ? 'shipped' : 'open');
   const [query, setQuery] = useState('');
   const [openOrder, setOpenOrder] = useState(initial.order);
   const [focus, setFocus] = useState(initial.focus);
@@ -65,7 +65,9 @@ export function Orders() {
   const matchesSearch = rows.filter(({ group }) => matches(query, group.doc_num,
     ...group.lines.flatMap(({ line }) => [line.item_code, line.description]))
     && (!focus || focus.orders.includes(group.doc_num)));
-  const visible = matchesSearch.filter(({ status }) => filter === 'all' || status === filter);
+  const enPestana = (status: LineStatus, key: typeof filter) =>
+    key === 'all' ? true : key === 'open' ? status !== 'shipped' : status === key;
+  const visible = matchesSearch.filter(({ status }) => enPestana(status, filter));
   // Todas las líneas que siguen sin fecha, de todos los pedidos, para ponerlas de una sentada
   const noDateLines = states
     .filter((state) => state.remaining > 0 && matches(query, state.line.doc_num, state.line.item_code, state.line.description))
@@ -85,9 +87,9 @@ export function Orders() {
 
       <div className="production-toolbar">
         {!selected && <div className="seg production-tabs">
-          {(['all', 'late', 'nodate', 'off', 'ok', 'shipped'] as const).map((key) => (
+          {(['open', 'late', 'nodate', 'off', 'shipped', 'all'] as const).map((key) => (
             <button key={key} aria-pressed={filter === key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>
-              {key === 'all' ? 'All' : statusLabel(key)} <b>{matchesSearch.filter((row) => key === 'all' || row.status === key).length}</b>
+              {key === 'all' ? 'All' : key === 'open' ? 'Open orders' : statusLabel(key)} <b>{matchesSearch.filter((row) => enPestana(row.status, key)).length}</b>
             </button>
           ))}
           <button aria-pressed={filter === 'needs'} className={filter === 'needs' ? 'active' : ''} onClick={() => setFilter('needs')}>

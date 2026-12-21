@@ -120,7 +120,7 @@ export function Home({ go }: { go: (r: string) => void }) {
     <div className="stack-lg">
       <StatusBand
         counts={counts}
-        onPick={(k) => focus(k === 'late' ? 'Late orders' : k === 'off' ? 'Orders off schedule' : k === 'nodate' ? 'Orders without a date' : k === 'ok' ? 'Orders on time' : 'Shipped orders',
+        onPick={(k) => focus(k === 'late' ? 'Late orders' : k === 'off' ? 'Orders later than asked' : k === 'nodate' ? 'Orders without a date' : k === 'ok' ? 'Orders on time' : 'Shipped orders',
           orders.filter((g) => countOrders([g])[k] === 1).map((g) => g.doc_num))()}
       />
 

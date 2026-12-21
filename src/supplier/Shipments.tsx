@@ -57,7 +57,7 @@ export function Shipments() {
       ) : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Shipment</th><th>Progress</th><th>ETD</th><th>ETA</th><th>Orders</th><th>Documents</th><th>Open</th></tr></thead>
+            <thead><tr><th>Invoice</th><th>Progress</th><th>ETD</th><th>ETA</th><th>Orders</th><th>Documents</th><th>Open</th></tr></thead>
             <tbody>{list.map((shipment) => {
               const isExpanded = expanded === shipment.id;
               const missing = (['commercial_invoice', 'packing_list'] as const).filter((type) =>
@@ -81,11 +81,12 @@ function ShipmentRows({ shipment, isExpanded, step, docsMissing, orders, onToggl
 }) {
   const store = useStore();
   const reference = shipment.booking_reference || shipment.shipment_number;
+  // La factura es lo que identifica el envío para los dos lados; la reserva va debajo
   return <>
     <tr className="clickable" onClick={onToggle}>
       <td className="ship-cell">
-        <b>{reference}</b>
-        <small>{`${fmt(shipmentQty(shipment))} pcs`}{shipment.transport_mode ? ` · ${modoIcono(shipment.transport_mode)} ${modoTexto(shipment.transport_mode, false)}` : ''}</small>
+        <b>{shipment.invoice_number || reference}</b>
+        <small>{shipment.invoice_number && shipment.invoice_number !== reference ? `${reference} · ` : ''}{`${fmt(shipmentQty(shipment))} pcs`}{shipment.transport_mode ? ` · ${modoIcono(shipment.transport_mode)} ${modoTexto(shipment.transport_mode, false)}` : ''}</small>
       </td>
       <td><ShipmentProgress shipment={shipment} /></td>
       <td className="fecha-col mono">{fmtShort(shipment.estimated_departure_date)}</td>
