@@ -65,23 +65,25 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
     const bytes = new Uint8Array(await fichero.arrayBuffer());
     const pdf = await pdfjs.getDocument({ data: bytes }).promise;
 
-    const { createWorker, PSM } = await import('tesseract.js');
+    const { createWorker } = await import('tesseract.js');
     setPaso('Preparando el reconocedor…');
     const worker = await createWorker('eng');
 
-    // Lo que de verdad importa es el tamaño: a 72 puntos por pulgada el texto de la
-    // tabla se pierde, y a 300 sale entero. La escala es ppp/72. El modo automático
-    // respeta la tabla; el de bloque único se la come.
+    // Dos cosas mandan aquí. El tamaño: a 72 puntos por pulgada el texto de la tabla
+    // no se distingue y a 300 sale entero. Y el modo de análisis, que va como número
+    // y no como constante: el reconocedor del navegador usa por defecto el 6 ("un
+    // solo bloque"), que se come las filas de la tabla y deja la cabecera.
+    //   3 = automático · 4 = una columna · 6 = un bloque
     const intentos = [
-      { ppp: 300, psm: PSM.AUTO, realce: false, nombre: 'normal' },
-      { ppp: 400, psm: PSM.AUTO, realce: false, nombre: 'más grande' },
-      { ppp: 300, psm: PSM.AUTO, realce: true, nombre: 'con más contraste' },
-      { ppp: 300, psm: PSM.SINGLE_COLUMN, realce: false, nombre: 'por columnas' },
+      { ppp: 300, psm: '3', realce: false, nombre: 'normal' },
+      { ppp: 400, psm: '3', realce: false, nombre: 'más grande' },
+      { ppp: 300, psm: '4', realce: false, nombre: 'por columnas' },
+      { ppp: 300, psm: '3', realce: true, nombre: 'con más contraste' },
     ];
     let todo = '';
     let mejor = { texto: '', falla: Number.MAX_SAFE_INTEGER };
     for (const intento of intentos) {
-      await worker.setParameters({ tessedit_pageseg_mode: intento.psm });
+      await worker.setParameters({ tessedit_pageseg_mode: intento.psm as never });
       todo = '';
       for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) {
         setPaso(`Leyendo la factura (${intento.nombre}${pdf.numPages > 1 ? `, página ${n}` : ''})…`);
