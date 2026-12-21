@@ -83,7 +83,10 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
     let todo = '';
     let mejor = { texto: '', falla: Number.MAX_SAFE_INTEGER };
     for (const intento of intentos) {
-      await worker.setParameters({ tessedit_pageseg_mode: intento.psm as never });
+      // Decirle a qué resolución está la imagen es lo que hace que entienda la tabla:
+      // un PNG de canvas no la lleva dentro, y si la estima él (358 en vez de 300) le
+      // cuadra mal la rejilla y se salta todas las filas.
+      await worker.setParameters({ tessedit_pageseg_mode: intento.psm, user_defined_dpi: String(intento.ppp) } as never);
       todo = '';
       for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) {
         setPaso(`Leyendo la factura (${intento.nombre}${pdf.numPages > 1 ? `, página ${n}` : ''})…`);
