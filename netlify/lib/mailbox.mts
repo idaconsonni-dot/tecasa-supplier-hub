@@ -12,7 +12,7 @@
 // factura, lo deja anotado y sigue. Todo lo visto queda en mailbox_messages, también
 // lo que no ha sabido interpretar, para poder afinar las reglas con casos reales.
 
-import { pdfText, readInvoice, type InvoiceData } from './invoice.mts';
+import { leerPdf, pdfText, readInvoice, type InvoiceData } from './invoice.mts';
 
 const SUPABASE_URL = 'https://kubxeorwsncccsofddlp.supabase.co';
 const BUCKET = 'shipment-documents';
@@ -388,12 +388,17 @@ const normaliza = (v: string) => v.toUpperCase().replace(/[\s.\-_]/g, '').trim()
 const normalizaSuave = (v: string) => normaliza(v.replace(/["“”].*?["“”]/g, '')).replace(/X$/, '');
 interface ShipmentFull extends Shipment { invoice_date: string | null; incoterm: string | null; port_of_loading: string | null; plastic_non_recycled_kg: number | null }
 
-/** Baja un PDF del almacén y devuelve su texto. */
-const textoDeStorage = async (ruta: string) => {
+/** Baja un PDF del almacén y lo lee, diciendo qué ha pasado si no sale texto. */
+const leerDeStorage = async (ruta: string) => {
+  let bytes: Uint8Array;
   try {
     const res = await sb(`/storage/v1/object/${BUCKET}/${ruta}`);
-    return await pdfText(new Uint8Array(await res.arrayBuffer()));
-  } catch { return ''; }
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } catch (e) {
+    return { text: '', pages: 0, error: `no se pudo bajar el PDF (${e instanceof Error ? e.message : String(e)})`, bytes: 0 };
+  }
+  const r = await leerPdf(bytes);
+  return { ...r, bytes: bytes.length };
 };
 
 /**
@@ -411,7 +416,7 @@ export const completarConFacturas = async (soloEnvio?: string) => {
     '/rest/v1/mailbox_documents?select=id,storage_path,guessed_invoice&status=eq.pending&extracted=is.null&guessed_type=eq.commercial_invoice');
   let leidos = 0;
   for (const d of pendientes) {
-    const datos = readInvoice(await textoDeStorage(d.storage_path));
+    const datos = readInvoice((await leerDeStorage(d.storage_path)).text);
     if (!datos.invoiceNumber) continue;
     await sb(`/rest/v1/mailbox_documents?id=eq.${d.id}`, {
       method: 'PATCH',
@@ -441,9 +446,14 @@ export const completarConFacturas = async (soloEnvio?: string) => {
     const faltaMercancia = !conMercancia.has(envio.id);
     if (!faltaCabecera && !faltaMercancia && !soloEnvio) continue;
 
-    const texto = await textoDeStorage(factura.storage_path);
-    if (!texto.trim()) { porQue.push(`${quien}: la factura no da texto (¿escaneada?)`); continue; }
-    const datos = readInvoice(texto);
+    const pdf = await leerDeStorage(factura.storage_path);
+    if (!pdf.text.trim()) {
+      porQue.push(pdf.error
+        ? `${quien}: no se pudo leer el PDF — ${pdf.error}`
+        : `${quien}: el PDF tiene ${pdf.pages} página${pdf.pages === 1 ? '' : 's'} y ni una letra: está escaneado`);
+      continue;
+    }
+    const datos = readInvoice(pdf.text);
     if (!datos.invoiceNumber) { porQue.push(`${quien}: no se encuentra el "Invoice No." dentro del PDF`); continue; }
     // Por si acaso: la factura colgada tiene que ser la de este envío.
     if (envio.invoice_number && datos.invoiceNumber !== envio.invoice_number) {

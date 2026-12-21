@@ -85,14 +85,20 @@ export function readInvoice(text: string): InvoiceData {
   };
 }
 
-/** Saca el texto de un PDF. Devuelve '' si no se puede leer (escaneado, protegido…). */
-export async function pdfText(bytes: Uint8Array): Promise<string> {
+/**
+ * Saca el texto de un PDF. Dice también cuántas páginas tiene y qué ha fallado,
+ * para poder distinguir un PDF escaneado (páginas sí, texto no) de un lector roto.
+ */
+export async function leerPdf(bytes: Uint8Array): Promise<{ text: string; pages: number; error: string | null }> {
   try {
     const { extractText, getDocumentProxy } = await import('unpdf');
     const pdf = await getDocumentProxy(bytes);
     const { text } = await extractText(pdf, { mergePages: true });
-    return typeof text === 'string' ? text : (text as string[]).join('\n');
-  } catch {
-    return '';
+    return { text: typeof text === 'string' ? text : (text as string[]).join('\n'), pages: pdf.numPages ?? 0, error: null };
+  } catch (e) {
+    return { text: '', pages: 0, error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+/** Solo el texto, para quien no necesita el detalle. */
+export const pdfText = async (bytes: Uint8Array) => (await leerPdf(bytes)).text;
