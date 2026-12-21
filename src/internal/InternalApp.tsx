@@ -1,6 +1,7 @@
 import type { RouteDef } from '../App';
 import { coverageRows, groupByPo, hasDoc, isOpenShipment, lineStates, shipmentQty, supplierDocsDone, weeklyNeeds } from '../calc';
 import { useStore, type Data } from '../store';
+import type { Shipment } from '../types';
 import { ActionButton, Badge, useToast } from '../ui';
 import { fmt, fmtDate, money, plural, today } from '../utils';
 import { PurchasePlan } from './PurchasePlan';
@@ -125,33 +126,36 @@ function Inicio({ go }: { go: (r: string) => void }) {
       </>,
     });
   });
-  // Un aviso por envío, no uno por cosa que le falte
-  open.forEach((s) => {
-    const name = `Envío ${s.invoice_number || s.booking_reference || s.shipment_number || ''}`.trim();
+  // Un solo aviso con todos los envíos a los que les falta algo
+  const incompletos = open.map((s) => {
     const departed = Boolean(s.estimated_departure_date && s.estimated_departure_date < t);
     const falta: string[] = [];
-    const porque: string[] = [];
-    if (departed && (s.status === 'draft' || s.status === 'submitted')) {
-      falta.push('confirmar la salida');
-      porque.push(`Salida prevista ${fmtDate(s.estimated_departure_date, 'es-ES')}: confirma la reserva o actualiza el estado.`);
-    }
-    if (!s.estimated_arrival_date) falta.push('la ETA');
-    if (departed && !hasDoc(s, 'bill_of_lading')) falta.push('el BL');
-    if (!falta.length) return;
-    const pendiente = falta.filter((x) => x !== 'confirmar la salida');
-    if (pendiente.length) porque.push(`Pon ${lista(pendiente)}.`);
+    if (departed && (s.status === 'draft' || s.status === 'submitted')) falta.push('salida');
+    if (!s.estimated_arrival_date) falta.push('ETA');
+    if (departed && !hasDoc(s, 'bill_of_lading')) falta.push('BL');
+    return { s, falta };
+  }).filter((x) => x.falta.length);
+  if (incompletos.length) {
+    const cuantos = (tipo: string) => incompletos.filter((x) => x.falta.includes(tipo)).length;
+    const resumen = [
+      cuantos('ETA') && `${cuantos('ETA')} ETA`,
+      cuantos('BL') && `${cuantos('BL')} BL`,
+      cuantos('salida') && `${plural(cuantos('salida'), 'salida')} por confirmar`,
+    ].filter(Boolean) as string[];
+    const nombre = (s: Shipment) => s.invoice_number || s.booking_reference || s.shipment_number || '';
+    const primero = [...incompletos].sort((a, b) =>
+      String(a.s.estimated_departure_date ?? '9999').localeCompare(String(b.s.estimated_departure_date ?? '9999')))[0];
     todos.push({
-      key: 's' + s.id,
-      firma: falta.join('|') + ':' + (s.estimated_arrival_date ?? ''),
+      key: 'envios',
+      firma: incompletos.map((x) => x.s.id + ':' + x.falta.join('|')).sort().join(','),
       tone: 'warn',
-      tag: 'ENVÍO',
-      ref: name,
-      when: s.estimated_arrival_date,
-      title: `${falta.length > 1 ? 'Faltan' : 'Falta'} ${lista(falta)}`,
-      text: porque.join(' '),
+      tag: 'ENVÍOS',
+      when: primero.s.estimated_departure_date,
+      title: `${plural(incompletos.length, 'envío')} sin completar`,
+      text: `Falta ${lista(resumen)}. El más antiguo: ${nombre(primero.s)}${primero.s.estimated_departure_date ? `, salió el ${fmtDate(primero.s.estimated_departure_date, 'es-ES')}` : ''}.`,
       go: 'envios',
     });
-  });
+  }
   if (c.toBuy) todos.push({ key: 'buy', firma: 'buy:' + c.toBuy, tone: 'info', tag: 'COMPRAR', title: `Hay que pedir ${plural(c.toBuy, 'referencia')}`, text: 'Demanda sin cubrir por stock ni pedidos abiertos.', go: 'compra' });
   if (c.otherNeeds) todos.push({ key: 'other', firma: 'other:' + c.otherNeeds, tone: 'info', tag: 'OTRAS REFERENCIAS', title: `${plural(c.otherNeeds, 'referencia')} con necesidad`, text: 'Tienen demanda sin cubrir y nunca se han pedido a Jiulong: decide a quién se piden.', go: 'compra' });
 

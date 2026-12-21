@@ -21,7 +21,15 @@ export function OrderDocs({ poNumber, es, canUpload = true, canUploadPo = false,
     try {
       if (poDoc) await store.openDoc(poDoc.storage_path);
       else await downloadPoPdf(poNumber, store.poLines.filter((l) => l.doc_num === poNumber), store.prices);
-    } catch {
+    } catch (error) {
+      console.error('PDF del pedido ' + poNumber, error);
+      // Si lo que ha fallado es traerse el generador, la pestaña lleva abierta desde otra versión
+      const viejo = error instanceof Error && /dynamically imported module|Importing a module script failed|Failed to fetch/i.test(error.message);
+      if (viejo) {
+        toast(es ? 'La página estaba desactualizada. Recargando…' : 'This page was out of date. Reloading…', 'error');
+        setTimeout(() => window.location.reload(), 1200);
+        return;
+      }
       toast(es ? 'No se pudo abrir el PDF.' : 'The PDF could not be opened.', 'error');
     }
     setBusy(null);

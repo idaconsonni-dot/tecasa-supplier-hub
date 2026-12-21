@@ -12,7 +12,10 @@ const amount = (v: number | null, currency: string | null) => v === null ? '—'
 
 async function logoDataUrl(): Promise<string | null> {
   try {
-    const blob = await (await fetch('/assets/tecasa-logo.jpg')).blob();
+    const res = await fetch('/assets/tecasa-logo.jpg');
+    const blob = await res.blob();
+    // Si el servidor responde con la propia página (fichero movido), no es una imagen
+    if (!res.ok || !blob.type.startsWith('image/')) return null;
     return await new Promise((res) => {
       const r = new FileReader();
       r.onload = () => res(r.result as string);
@@ -44,7 +47,8 @@ export async function downloadPoPdf(poNumber: number, lines: PoLine[], prices: P
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
   const logo = await logoDataUrl();
-  if (logo) doc.addImage(logo, 'JPEG', 14, 12, 42, 14);
+  // El logo es adorno: si no se puede pintar, el pedido tiene que salir igual
+  if (logo) try { doc.addImage(logo, 'JPEG', 14, 12, 42, 14); } catch { /* sin logo */ }
 
   doc.setFont('helvetica', 'bold').setFontSize(18).setTextColor(22, 35, 47);
   doc.text('PURCHASE ORDER', W - 14, 19, { align: 'right' });
