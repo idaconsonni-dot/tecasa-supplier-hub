@@ -69,13 +69,14 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
     setPaso('Preparando el reconocedor…');
     const worker = await createWorker('eng');
 
-    // Un escaneo se lee mejor o peor según el tamaño y el modo de análisis, y no hay
-    // forma de saber cuál le va bien a esta factura: se prueban varios y se queda el
-    // que entienda más líneas de la tabla.
+    // Lo que de verdad importa es el tamaño: a 72 puntos por pulgada el texto de la
+    // tabla se pierde, y a 300 sale entero. La escala es ppp/72. El modo automático
+    // respeta la tabla; el de bloque único se la come.
     const intentos = [
-      { escala: 1.7, psm: PSM.SINGLE_BLOCK, nombre: 'tabla' },
-      { escala: 2.6, psm: PSM.SINGLE_BLOCK, nombre: 'tabla en grande' },
-      { escala: 2.0, psm: PSM.AUTO, nombre: 'página entera' },
+      { ppp: 300, psm: PSM.AUTO, realce: false, nombre: 'normal' },
+      { ppp: 400, psm: PSM.AUTO, realce: false, nombre: 'más grande' },
+      { ppp: 300, psm: PSM.AUTO, realce: true, nombre: 'con más contraste' },
+      { ppp: 300, psm: PSM.SINGLE_COLUMN, realce: false, nombre: 'por columnas' },
     ];
     let todo = '';
     let mejor = { texto: '', lineas: -1 };
@@ -85,7 +86,7 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
       for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) {
         setPaso(`Leyendo la factura (${intento.nombre}${pdf.numPages > 1 ? `, página ${n}` : ''})…`);
         const page = await pdf.getPage(n);
-        const viewport = page.getViewport({ scale: intento.escala });
+        const viewport = page.getViewport({ scale: intento.ppp / 72 });
         const canvas = document.createElement('canvas');
         canvas.width = viewport.width;
         canvas.height = viewport.height;
@@ -94,12 +95,15 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-        realzar(canvas);
+        if (intento.realce) realzar(canvas);
         const { data } = await worker.recognize(canvas);
         todo += data.text + '\n';
       }
       const cuantas = readInvoice(todo).lines.length;
       if (cuantas > mejor.lineas) mejor = { texto: todo, lineas: cuantas };
+      // Si lo leído cuadra con el total que pone la factura, no hace falta probar más
+      const leido = readInvoice(todo);
+      if (cuantas >= 3 && leido.totalQuantity && leido.lines.reduce((a, l) => a + l.quantity, 0) === leido.totalQuantity) break;
       if (cuantas >= 3) break;
     }
     await worker.terminate();
