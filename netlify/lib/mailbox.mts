@@ -382,7 +382,11 @@ export const buscarFaltantes = async () => {
 // ---------- Completar un envío con lo que dice su factura ----------
 
 interface SapLine { doc_entry: number; line_num: number; doc_num: number; item_code: string; open_quantity: number }
-interface ShipmentFull extends Shipment { invoice_date: string | null; incoterm: string | null; port_of_loading: string | null }
+
+/** Las referencias se escriben de varias maneras: "SP-131HT/1x" aquí, "SP 131 HT/1" en SAP. */
+const normaliza = (v: string) => v.toUpperCase().replace(/[\s.\-_]/g, '').trim();
+const normalizaSuave = (v: string) => normaliza(v.replace(/["“”].*?["“”]/g, '')).replace(/X$/, '');
+interface ShipmentFull extends Shipment { invoice_date: string | null; incoterm: string | null; port_of_loading: string | null; plastic_non_recycled_kg: number | null }
 
 /** Baja un PDF del almacén y devuelve su texto. */
 const textoDeStorage = async (ruta: string) => {
@@ -399,7 +403,7 @@ const textoDeStorage = async (ruta: string) => {
  *  · las líneas del envío, cruzando cada línea de la factura (pedido + referencia)
  *    con las líneas abiertas de SAP. Solo en envíos que todavía no tienen mercancía.
  */
-export const completarConFacturas = async () => {
+export const completarConFacturas = async (soloEnvio?: string) => {
   if (!env('SUPABASE_SERVICE_ROLE_KEY')) throw new Error('Falta SUPABASE_SERVICE_ROLE_KEY en Netlify.');
 
   // 1) Documentos del correo guardados antes de saber leer PDF
@@ -418,7 +422,7 @@ export const completarConFacturas = async () => {
 
   // 2) Envíos a los que les falten datos de cabecera o mercancía
   const [shipments, docs, lineas] = await Promise.all([
-    sbJson<ShipmentFull[]>('/rest/v1/shipments?select=id,supplier_id,invoice_number,booking_reference,invoice_date,incoterm,port_of_loading,estimated_departure_date,estimated_arrival_date,vessel_name&status=not.eq.cancelled'),
+    sbJson<ShipmentFull[]>('/rest/v1/shipments?select=id,supplier_id,invoice_number,booking_reference,invoice_date,incoterm,port_of_loading,plastic_non_recycled_kg,estimated_departure_date,estimated_arrival_date,vessel_name&status=not.eq.cancelled'),
     sbJson<{ shipment_id: string; document_type: string; storage_path: string }[]>('/rest/v1/shipment_documents?select=shipment_id,document_type,storage_path'),
     sbJson<{ shipment_id: string }[]>('/rest/v1/shipment_lines?select=shipment_id'),
   ]);
@@ -429,12 +433,13 @@ export const completarConFacturas = async () => {
   // Por qué un envío se queda como está: es lo primero que hace falta saber cuando no pasa nada.
   const porQue: string[] = [];
   for (const envio of shipments) {
+    if (soloEnvio && envio.id !== soloEnvio) continue;
     const quien = envio.invoice_number || envio.booking_reference || envio.id.slice(0, 8);
     const factura = docs.find((d) => d.shipment_id === envio.id && d.document_type === 'commercial_invoice');
     if (!factura) continue;
     const faltaCabecera = !envio.invoice_date || !envio.incoterm || !envio.port_of_loading;
     const faltaMercancia = !conMercancia.has(envio.id);
-    if (!faltaCabecera && !faltaMercancia) continue;
+    if (!faltaCabecera && !faltaMercancia && !soloEnvio) continue;
 
     const texto = await textoDeStorage(factura.storage_path);
     if (!texto.trim()) { porQue.push(`${quien}: la factura no da texto (¿escaneada?)`); continue; }
@@ -451,6 +456,7 @@ export const completarConFacturas = async () => {
       if (!envio.invoice_date && datos.invoiceDate) patch.invoice_date = datos.invoiceDate;
       if (!envio.incoterm && datos.incoterm) patch.incoterm = datos.incoterm;
       if (!envio.port_of_loading && datos.portOfLoading) patch.port_of_loading = datos.portOfLoading;
+      if (envio.plastic_non_recycled_kg == null && datos.plasticKg) patch.plastic_non_recycled_kg = datos.plasticKg;
       if (Object.keys(patch).length) {
         await sb(`/rest/v1/shipments?id=eq.${envio.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
         completados++;
@@ -464,8 +470,8 @@ export const completarConFacturas = async () => {
         `/rest/v1/sap_purchase_supply?select=doc_entry,line_num,doc_num,item_code,open_quantity&doc_num=in.(${pedidos.join(',')})`);
       const nuevos: Record<string, unknown>[] = [];
       for (const l of datos.lines) {
-        const sapLine = sap.find((x) => x.doc_num === l.po && x.item_code.replace(/\s+/g, '').toUpperCase() === l.itemCode.replace(/[\s-]+/g, '').toUpperCase())
-          ?? sap.find((x) => x.doc_num === l.po && x.item_code.replace(/[\s-]+/g, '').toUpperCase() === l.itemCode.replace(/[\s-]+/g, '').toUpperCase());
+        const sapLine = sap.find((x) => x.doc_num === l.po && normaliza(x.item_code) === normaliza(l.itemCode))
+          ?? sap.find((x) => x.doc_num === l.po && normalizaSuave(x.item_code) === normalizaSuave(l.itemCode));
         if (!sapLine) continue;
         nuevos.push({
           supplier_id: envio.supplier_id, sap_doc_entry: sapLine.doc_entry, sap_line_num: sapLine.line_num,

@@ -9,7 +9,7 @@
 //
 // Lo que no se reconoce se deja en blanco: nada de inventar datos en una factura.
 
-export interface InvoiceLine { po: number; itemCode: string; quantity: number; unitPrice: number | null }
+export interface InvoiceLine { po: number; itemCode: string; quantity: number; unitPrice: number | null; batch: string | null }
 export interface InvoiceData {
   invoiceNumber: string | null;
   invoiceDate: string | null;
@@ -18,19 +18,27 @@ export interface InvoiceData {
   currency: 'EUR' | 'USD' | null;
   lines: InvoiceLine[];
   totalQuantity: number | null;
+  /** "Plastic Total Weight: 6.32KGS", que hace falta para la declaración de envases. */
+  plasticKg: number | null;
 }
 
 const MESES: Record<string, number> = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
 };
 
-/** "16th,Dec,2026" → 2026-12-16 */
+const iso = (d: number, m: number, y: number) =>
+  m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;
+
+/** Jiulong fecha de dos maneras: "16th,Dec,2026" (Comercial) y "15.12.2026" (Técnicas). */
 const fecha = (texto: string) => {
-  const m = texto.match(/Date\s*[:：]\s*(\d{1,2})\s*(?:st|nd|rd|th)?\s*[,.\s]\s*([A-Za-z]{3,9})\.?\s*[,.\s]\s*(\d{4})/i);
-  if (!m) return null;
-  const mes = MESES[m[2].slice(0, 3).toLowerCase()];
-  if (!mes) return null;
-  return `${m[3]}-${String(mes).padStart(2, '0')}-${String(Number(m[1])).padStart(2, '0')}`;
+  const conMes = texto.match(/Date\s*[:：]?\s*(\d{1,2})\s*(?:st|nd|rd|th)?\s*[,.\s]\s*([A-Za-z]{3,9})\.?\s*[,.\s]\s*(\d{4})/i);
+  if (conMes) {
+    const mes = MESES[conMes[2].slice(0, 3).toLowerCase()];
+    if (mes) return iso(Number(conMes[1]), mes, Number(conMes[3]));
+  }
+  const numerica = texto.match(/Date\s*[:：]?\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})/i);
+  if (numerica) return iso(Number(numerica[1]), Number(numerica[2]), Number(numerica[3]));
+  return null;
 };
 
 const numero = (s: string) => {
@@ -43,14 +51,25 @@ export function readInvoice(text: string): InvoiceData {
   const incoterm = plano.match(/\b(FOB|CIF|CFR|CNF|EXW|FCA|DAP|DDP|FAS|CPT|CIP)\b[ \t]+([A-Z][A-Z ,.'-]{2,40})/);
   const total = plano.match(/TOTAL\s*[:：]?\s*([\d,]+)\b/i);
 
+  // Las dos plantillas de Jiulong ponen las mismas cosas en distinto orden:
+  //   Comercial: TECASA  2510186  SP-101XDO  13000  1.086  14,118.00
+  //   Técnicas:  2620039  F26492  NT252BE/3   2160  1.259   2719.44
+  // De cada línea se cogen el pedido (al principio) y los cuatro últimos datos.
   const lines: InvoiceLine[] = [];
   for (const linea of plano.split('\n')) {
-    // marca · nº de pedido · referencia · cantidad · precio · importe
-    const m = linea.match(/^\s*\S+\s+(\d{6,8})\s+(\S[\S ]*?)\s+([\d,]+)\s+([\d.,]+)\s+([\d.,]+)\s*$/);
-    if (!m) continue;
-    const quantity = numero(m[3]);
-    if (!quantity) continue;
-    lines.push({ po: Number(m[1]), itemCode: m[2].trim(), quantity, unitPrice: numero(m[4]) });
+    const cola = linea.match(/(\S+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s*$/);
+    if (!cola) continue;
+    const po = linea.match(/^\s*(?:[A-Za-z][A-Za-z.&\s]{0,20}?\s+)?(\d{6,8})\b/);
+    if (!po) continue;
+    const quantity = numero(cola[2]);
+    const itemCode = cola[1].trim();
+    // La cantidad es entera y la referencia no puede ser un número suelto
+    if (!quantity || !Number.isInteger(quantity) || /^[\d.,]+$/.test(itemCode)) continue;
+    const entre = linea.slice(linea.indexOf(po[1]) + po[1].length, linea.lastIndexOf(itemCode)).trim();
+    lines.push({
+      po: Number(po[1]), itemCode, quantity, unitPrice: numero(cola[3]),
+      batch: /^[A-Z]\d{3,8}$/i.test(entre) ? entre : null,
+    });
   }
 
   return {
@@ -62,6 +81,7 @@ export function readInvoice(text: string): InvoiceData {
       : /\(EUR\)|\bEUR\b/.test(plano) ? 'EUR' : null,
     lines,
     totalQuantity: total ? numero(total[1]) : null,
+    plasticKg: numero(plano.match(/Plastic\s*Total\s*Weight\s*[:：]?\s*([\d.,]+)/i)?.[1] ?? ''),
   };
 }
 

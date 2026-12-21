@@ -31,9 +31,10 @@ export default async (req: Request) => {
     return json({ error: `Solo TECASA puede revisar el correo. (perfil ${perfil.status}: ${texto.slice(0, 160)})` }, 403);
   }
 
-  const cuerpo = await req.json().catch(() => ({})) as { days?: number; mode?: string };
+  const cuerpo = await req.json().catch(() => ({})) as { days?: number; mode?: string; shipmentId?: string };
   const desdeDias = Number(cuerpo.days) > 0 ? Math.min(Number(cuerpo.days), 400) : undefined;
   try {
+    if (cuerpo.mode === 'reread' && cuerpo.shipmentId) return json(await completarConFacturas(cuerpo.shipmentId));
     if (cuerpo.mode === 'missing') {
       const papeles = await buscarFaltantes();
       const datos = await completarConFacturas();

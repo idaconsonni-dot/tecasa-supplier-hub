@@ -424,9 +424,31 @@ function Mercancia({ s }: { s: Shipment }) {
     if (r.ok) setCant({ ...cant, [clave]: '' });
   };
 
+  const releer = async () => {
+    const { data } = await supabase.auth.getSession();
+    const res = await fetch('/api/mailbox-scan', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'reread', shipmentId: s.id }),
+    });
+    const r = await res.json() as { error?: string; completados?: number; conLineas?: number; porQue?: string[] };
+    if (r.error) return toast(r.error, 'error');
+    if (r.conLineas || r.completados) {
+      toast([r.conLineas ? 'mercancía' : '', r.completados ? 'fecha, incoterm y puerto' : ''].filter(Boolean).join(' y ') + ' de la factura.', 'ok');
+    } else {
+      toast(r.porQue?.length ? r.porQue.join('. ') : 'La factura no añade nada nuevo.', r.porQue?.length ? 'error' : 'ok');
+    }
+    await store.reload();
+  };
+
   return (
     <div className="merca">
-      <span className="side-eyebrow">Mercancía del envío {total ? `· ${fmt(total)} uds` : ''}</span>
+      <div className="merca-top">
+        <span className="side-eyebrow">Mercancía del envío {total ? `· ${fmt(total)} uds` : ''}</span>
+        {!store.demo && !store.readOnly && hasDoc(s, 'commercial_invoice') && (
+          <ActionButton className="btn ghost sm" busyText="Leyendo la factura…" title="Lee la factura colgada y mete lo que dice: pedido, referencia y unidades" onClick={releer}>Releer la factura</ActionButton>
+        )}
+      </div>
       {dentro.length ? (
         <table className="merca-tabla">
           <thead><tr><th>Referencia</th><th>Pedido</th><th className="num">Unidades</th><th className="c-act"></th></tr></thead>

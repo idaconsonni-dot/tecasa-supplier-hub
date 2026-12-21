@@ -1174,3 +1174,4 @@ label.ar-batch:hover { border-color: var(--brand); }
 .merca-tabla th.c-act, .merca-tabla td.c-act { text-align: right; width: 1%; white-space: nowrap; }
 .merca-cant { width: 90px; text-align: right; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 .merca-factura { margin: 0; font-size: 13px; color: var(--warn); }
+.merca-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
