@@ -239,6 +239,7 @@ export interface MailboxDocument {
   storage_path: string;
   guessed_type: DocType | null;
   guessed_invoice: string | null;
+  guessed_reference: string | null;
   from_address: string | null;
   subject: string | null;
   received_at: string;

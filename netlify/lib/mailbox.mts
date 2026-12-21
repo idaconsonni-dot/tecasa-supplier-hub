@@ -100,14 +100,17 @@ const domainOf = (address: string | undefined) => (address ?? '').toLowerCase().
 /** "CI20261216(BY SEA).pdf" → 20261216. El número de factura del envío. */
 const invoiceInName = (name: string) => name.match(/C\.?I\.?\s*[-_ ]?(\d{6,10})/i)?.[1] ?? null;
 
-/** Qué documento es, por el nombre del fichero. */
+/** Qué documento es, por el nombre del fichero. Jiulong los llama CI…, PL…, HBLcopy… */
 const docTypeOf = (name: string): string | null => {
-  const n = name.toLowerCase();
-  if (/\bb[\/\s._-]?l\b|bill\s*of\s*lading|waybill|awb/.test(n)) return 'bill_of_lading';
-  if (/\bp[\/\s._-]?l\b|packing/.test(n)) return 'packing_list';
-  if (/\bc[\/\s._-]?i\b|invoice|factura/.test(n)) return 'commercial_invoice';
+  const n = name.toLowerCase().replace(/\.pdf$/, '');
+  if (/h?b[\/\s._-]?l|bill\s*of\s*lading|waybill|awb|negotiable/.test(n)) return 'bill_of_lading';
+  if (/p[\/\s._-]?l[\s._-]*\d|packing|\bpl\b/.test(n)) return 'packing_list';
+  if (/c[\/\s._-]?i[\s._-]*\d|invoice|factura|\bci\b/.test(n)) return 'commercial_invoice';
   return null;
 };
+
+/** La referencia del transitario que Jiulong mete en el nombre: …LCL_DSL2612007A.pdf */
+const referenceInName = (name: string) => name.match(/([A-Z]{2,4}\d{6,9}[A-Z]?)/)?.[1] ?? null;
 
 const isPdf = (a: GraphAttachment) => /\.(pdf)$/i.test(a.name);
 
@@ -244,6 +247,7 @@ export const run = async (opciones: { desdeDias?: number } = {}) => {
           } else {
             pendientes.push({
               graph_id: m.id, file_name: a.name, storage_path: ruta, guessed_type: tipo, guessed_invoice: numero,
+              guessed_reference: referenceInName(a.name),
               from_address: from, subject: m.subject, received_at: m.receivedDateTime,
               shipment_id: envio?.id ?? null, reason: motivo,
             });

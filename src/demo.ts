@@ -52,8 +52,8 @@ export function demoData(): Data {
       },
     ],
     mailDocs: [
-      { id: 'md1', file_name: 'CI20261220(BY SEA).pdf', storage_path: '', guessed_type: 'commercial_invoice' as const, guessed_invoice: '20261220', from_address: 'export@gd-jiulong.com', subject: 'CI&PL for PO 2620036', received_at: now, status: 'pending' as const, shipment_id: null, reason: 'Todavía no hay ningún envío con la factura 20261220.' },
-      { id: 'md2', file_name: 'TECASA PL(BY SEA).pdf', storage_path: '', guessed_type: 'packing_list' as const, guessed_invoice: '20261220', from_address: 'export@gd-jiulong.com', subject: 'CI&PL for PO 2620036', received_at: now, status: 'pending' as const, shipment_id: null, reason: 'Todavía no hay ningún envío con la factura 20261220.' },
+      { id: 'md1', file_name: 'CI20261220(BY SEA).pdf', storage_path: '', guessed_type: 'commercial_invoice' as const, guessed_invoice: '20261220', guessed_reference: null, from_address: 'export@gd-jiulong.com', subject: 'CI&PL for PO 2620036', received_at: now, status: 'pending' as const, shipment_id: null, reason: 'Todavía no hay ningún envío con la factura 20261220.' },
+      { id: 'md2', file_name: 'TECASA PL(BY SEA).pdf', storage_path: '', guessed_type: 'packing_list' as const, guessed_invoice: '20261220', guessed_reference: null, from_address: 'export@gd-jiulong.com', subject: 'CI&PL for PO 2620036', received_at: now, status: 'pending' as const, shipment_id: null, reason: 'Todavía no hay ningún envío con la factura 20261220.' },
     ],
     mailFindings: [
       { id: 'mf1', graph_id: null, shipment_id: 's1', field: 'estimated_arrival_date', value: addDays(41), status: 'pending', created_at: now },

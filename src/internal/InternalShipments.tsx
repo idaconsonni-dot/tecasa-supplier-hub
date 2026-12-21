@@ -202,11 +202,11 @@ function SinAsignar() {
     <section className="inbox-card">
       <div className="inbox-head">
         <span aria-hidden>📥</span> Del correo, sin asignar <b>{pend.length}</b>
-        <small>Llegaron por correo y no se ha podido saber de qué envío son. Elige el envío y quedan colgados.</small>
+        <small>Llegaron por correo y no cuelgan de ningún envío. Elige el envío, o crea uno nuevo con el número de factura que trae.</small>
       </div>
       <table className="sheet inbox-table">
         <thead>
-          <tr><th>Fichero</th><th>De</th><th>Llegó</th><th>Factura</th><th>Documento</th><th>Envío</th><th className="c-act">Acciones</th></tr>
+          <tr><th>Fichero</th><th>De</th><th>Llegó</th><th>Factura</th><th>Referencia</th><th>Documento</th><th>Envío</th><th className="c-act">Acciones</th></tr>
         </thead>
         <tbody>
           {pend.map((d) => <FilaSinAsignar key={d.id} d={d} onDone={(m, ok) => toast(m, ok ? 'ok' : 'error')} />)}
@@ -230,6 +230,7 @@ function FilaSinAsignar({ d, onDone }: { d: MailboxDocument; onDone: (m: string,
       <td><small>{d.from_address}</small></td>
       <td className="mono">{fmtShort(d.received_at.slice(0, 10), 'es-ES')}</td>
       <td className="mono">{d.guessed_invoice ?? <span className="muted">—</span>}</td>
+      <td className="mono">{d.guessed_reference ?? <span className="muted">—</span>}</td>
       <td>
         <select value={tipo} onChange={(e) => setTipo(e.target.value as DocType)}>
           {TIPO_DOC.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -239,14 +240,15 @@ function FilaSinAsignar({ d, onDone }: { d: MailboxDocument; onDone: (m: string,
         <select value={envio} onChange={(e) => setEnvio(e.target.value)}>
           <option value="">Elegir envío…</option>
           {abiertos.map((s) => <option key={s.id} value={s.id}>{s.invoice_number || s.booking_reference || s.shipment_number}</option>)}
+          <option value="__nuevo__">➕ Crear envío {d.guessed_invoice ? d.guessed_invoice : 'nuevo'}</option>
         </select>
       </td>
       <td className="c-act">
         <div className="row-actions end">
           <ActionButton className="btn sm primary" busyText="…" disabled={!envio} onClick={async () => {
-            const r = await store.fileMailDoc(d, { shipmentId: envio, type: tipo });
-            onDone(r.ok ? 'Documento colgado del envío.' : r.error, r.ok);
-          }}>Colgar del envío</ActionButton>
+            const r = envio === '__nuevo__' ? await store.shipmentFromMailDoc(d) : await store.fileMailDoc(d, { shipmentId: envio, type: tipo });
+            onDone(r.ok ? (envio === '__nuevo__' ? 'Envío creado con el documento colgado.' : 'Documento colgado del envío.') : r.error, r.ok);
+          }}>{envio === '__nuevo__' ? 'Crear el envío' : 'Colgar del envío'}</ActionButton>
           <ActionButton className="btn sm ghost" busyText="…" confirmar={{ title: '¿Descartar este documento?', message: 'Se quita de la lista. El fichero sigue guardado.', confirmText: 'Descartar', cancelText: 'Dejarlo', danger: true }} onClick={async () => {
             const r = await store.fileMailDoc(d, null);
             onDone(r.ok ? 'Descartado.' : r.error, r.ok);

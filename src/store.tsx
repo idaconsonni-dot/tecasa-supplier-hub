@@ -62,6 +62,8 @@ interface Store extends Data {
   undismissPurchase: (itemCode: string) => Promise<Result>;
   decideFinding: (finding: MailboxFinding, accept: boolean) => Promise<Result>;
   fileMailDoc: (doc: MailboxDocument, to: { shipmentId: string; type: DocType } | null) => Promise<Result>;
+  /** Crea un envío a partir de un documento que llegó por correo y se lo cuelga. */
+  shipmentFromMailDoc: (doc: MailboxDocument) => Promise<Result>;
   updateName: (name: string) => Promise<Result>;
   changePassword: (password: string) => Promise<Result>;
 }
@@ -120,7 +122,7 @@ async function loadAll(profile: Profile): Promise<Data> {
       ? supabase.from('mailbox_findings').select('id,graph_id,shipment_id,field,value,status,created_at').eq('status', 'pending').order('created_at', { ascending: false }).limit(500)
       : Promise.resolve({ data: [] as MailboxFinding[] }),
     internal
-      ? supabase.from('mailbox_documents').select('id,file_name,storage_path,guessed_type,guessed_invoice,from_address,subject,received_at,status,shipment_id,reason').eq('status', 'pending').order('received_at', { ascending: false }).limit(200)
+      ? supabase.from('mailbox_documents').select('id,file_name,storage_path,guessed_type,guessed_invoice,guessed_reference,from_address,subject,received_at,status,shipment_id,reason').eq('status', 'pending').order('received_at', { ascending: false }).limit(200)
       : Promise.resolve({ data: [] as MailboxDocument[] }),
   ]);
   const allPoLines = num<PoLine>(po.data as PoLine[] | null, ['open_quantity', 'unit_price', 'doc_entry', 'line_num']);
@@ -584,6 +586,26 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return ok;
     };
 
+    /** El envío todavía no existía: se crea con lo que dice el nombre del fichero. */
+    const shipmentFromMailDoc: Store['shipmentFromMailDoc'] = async (doc) => {
+      const b = blocked();
+      if (b) return b;
+      const supplierId = p.supplier_id ?? data.shipments[0]?.supplier_id ?? data.catalog[0]?.supplier_id;
+      if (!supplierId) return fail('No se encontró el proveedor.');
+      const hoy = new Date().toISOString().slice(0, 10);
+      const numero = `SHP-${hoy.replaceAll('-', '')}-${Date.now().toString().slice(-4)}`;
+      const { data: s, error } = await supabase
+        .from('shipments')
+        .insert({
+          shipment_number: numero, supplier_id: supplierId, status: 'draft', created_by: userId,
+          invoice_number: doc.guessed_invoice, booking_reference: doc.guessed_reference ?? doc.guessed_invoice,
+        })
+        .select('id')
+        .single();
+      if (error || !s) return fail('No se pudo crear el envío.');
+      return fileMailDoc(doc, { shipmentId: s.id as string, type: (doc.guessed_type ?? 'commercial_invoice') as DocType });
+    };
+
     const updateName: Store['updateName'] = async (name) => {
       if (demo) return fail('Changes are disabled in the demo.');
       const { error } = await supabase.from('profiles').update({ full_name: name }).eq('user_id', userId);
@@ -598,7 +620,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, decideFinding, fileMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, updateShipment, cancelShipment, decideFinding, fileMailDoc, shipmentFromMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 
