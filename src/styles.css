@@ -1196,3 +1196,17 @@ label.ar-batch:hover { border-color: var(--brand); }
   padding: 9px 18px; border-top: 1px solid var(--line);
   color: var(--muted); font-size: 13px; background: #fafbfc;
 }
+
+/* Pedidos: cómo va cada uno de un vistazo */
+.ped-num { font-size: 15px; letter-spacing: .01em; }
+.ped-ref { font-weight: 600; font-size: 13px; }
+.barra-estado { display: flex; height: 7px; border-radius: 4px; overflow: hidden; background: #eceff2; margin-bottom: 6px; min-width: 150px; }
+.barra-estado i { display: block; height: 100%; }
+.barra-estado .tr-late { background: #d6453d; }
+.barra-estado .tr-off { background: #e8a33d; }
+.barra-estado .tr-nodate { background: #5b87c7; }
+.barra-estado .tr-ok { background: #3f9d6b; }
+.barra-estado .tr-shipped { background: #b9c2cb; }
+.estado-linea { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.fechas-col .flecha { color: var(--muted); margin: 0 7px; }
+.ok-text { color: #2f7d55; }

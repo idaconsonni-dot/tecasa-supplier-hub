@@ -2,8 +2,8 @@ import { Fragment, useMemo, useState } from 'react';
 import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
 import { Badge, Chips, Empty, Search } from '../ui';
-import { StatusChip, daysLate, isShipped, orderStatus, statusRank } from '../status';
-import { fmt, fmtDate, matches, today } from '../utils';
+import { StatusChip, daysLate, isShipped, lineStatus, orderStatus, statusRank, type LineStatus } from '../status';
+import { fmt, fmtDate, matches, plural, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
 import { useSort } from '../sort';
 
@@ -43,6 +43,17 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
     .filter((f) => f < today())
     .sort()[0] ?? null;
   const estado = (g: (typeof groups)[number]) => orderStatus(g.lines);
+  /** Unidades de cada estado, para pintar de un vistazo cómo va el pedido. */
+  const reparto = (g: (typeof groups)[number]) => {
+    const r: Record<LineStatus, number> = { late: 0, off: 0, nodate: 0, ok: 0, shipped: 0 };
+    g.lines.forEach((l) => { r[lineStatus(l)] += Number(l.line.open_quantity); });
+    return r;
+  };
+  /** Lo que urge primero: lo vencido, luego lo que viene antes, y al final lo enviado. */
+  const urgencia = (g: (typeof groups)[number]) => {
+    const peso: Record<LineStatus, number> = { late: 0, off: 1, nodate: 2, ok: 3, shipped: 4 };
+    return [peso[estado(g)], vencida(g) ?? primeraPedida(g) ?? '9999'] as const;
+  };
   /** Pendiente = todavía queda algo por salir de fábrica. */
   const pendiente = (g: (typeof groups)[number]) => estado(g) !== 'shipped';
 
@@ -69,7 +80,11 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
   ];
   // An empty filter is noise: keep it only if it is the one in use
   const filters = counts.filter(([key, , n]) => n > 0 || key === 'all' || key === 'pend' || key === f);
-  const { sorted, by } = useSort(list, {
+  const porUrgencia = [...list].sort((a, b) => {
+    const [pa, fa] = urgencia(a); const [pb, fb] = urgencia(b);
+    return pa - pb || String(fa).localeCompare(String(fb));
+  });
+  const { sorted, by } = useSort(porUrgencia, {
     order: (g) => g.doc_num, date: (g) => g.lines[0]?.line.order_date, refs: (g) => g.refs.length, units: (g) => g.quantity,
     planned: (g) => (g.quantity ? g.planned / g.quantity : 0), due: (g) => g.first,
     status: (g) => (hasPendingRequest(g) ? -1 : statusRank(estado(g))),
@@ -87,37 +102,60 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>{by('order', 'Pedido SAP')}</th><th>{by('date', 'Fecha pedido')}</th><th>{by('refs', 'Referencias')}</th><th className="num">{by('units', 'Unidades')}</th><th>{by('status', 'Estado')}</th><th>{by('due', 'Pedida')}</th><th>{by('planned', 'Jiulong')}</th><th className="num">{by('retraso', 'Retraso')}</th><th className="c-act">Documentos</th></tr></thead>
+              <thead><tr><th>{by('order', 'Pedido')}</th><th>{by('refs', 'Mercancía')}</th><th>{by('status', 'Cómo va')}</th><th>{by('due', 'Fechas')}</th><th className="c-act">Docs</th></tr></thead>
               <tbody>
                 {sorted.map((g) => (
                   <Fragment key={g.doc_num}>
                     <tr className="clickable" onClick={() => go('pedidos/' + g.doc_num)}>
-                      <td><b>{g.doc_num}</b></td>
-                      <td>{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, 'es-ES') : <small className="muted">Pendiente de SAP</small>}</td>
-                      <td className="clientes" title={g.refs.join(', ')}>
-                        <small>{g.refs[0]}{g.refs.length > 1 ? ` +${g.refs.length - 1}` : ''}</small>
+                      <td>
+                        <b className="ped-num">{g.doc_num}</b>
+                        <small className="block muted">{g.lines[0]?.line.order_date ? fmtDate(g.lines[0].line.order_date, 'es-ES') : 'Pendiente de SAP'}</small>
                       </td>
-                      <td className="num">{fmt(g.quantity)}</td>
+                      <td title={g.refs.join(', ')}>
+                        <span className="ped-ref">{g.refs[0]}{g.refs.length > 1 ? ` +${g.refs.length - 1}` : ''}</span>
+                        <small className="block muted">{fmt(g.quantity)} uds</small>
+                      </td>
                       <td className="estado">
-                        <StatusChip es status={estado(g)} />
-                        {hasPendingRequest(g) && <Badge tone="bad">Por aprobar</Badge>}
+                        {(() => {
+                          const r = reparto(g);
+                          const total = Object.values(r).reduce((n, x) => n + x, 0) || 1;
+                          const trozos: [LineStatus, string][] = [['late', 'Tarde'], ['off', 'Más tarde de lo pedido'], ['nodate', 'Sin fecha'], ['ok', 'En plazo'], ['shipped', 'Enviado']];
+                          const cuantas = (st: LineStatus) => g.lines.filter((l) => lineStatus(l) === st).length;
+                          const peor = estado(g);
+                          return <>
+                            <div className="barra-estado" title={trozos.filter(([k]) => r[k] > 0).map(([k, t]) => `${t}: ${fmt(r[k])} uds`).join(' · ')}>
+                              {trozos.map(([k]) => r[k] > 0 && <i key={k} className={'tr-' + k} style={{ width: `${(r[k] / total) * 100}%` }} />)}
+                            </div>
+                            <div className="estado-linea">
+                              <StatusChip es status={peor} />
+                              <small className="muted">{cuantas(peor)} de {plural(g.lines.length, 'línea')}</small>
+                              {hasPendingRequest(g) && <Badge tone="bad">Por aprobar</Badge>}
+                            </div>
+                          </>;
+                        })()}
                       </td>
-                      <td className="mono fecha-col">{fmtDate(primeraPedida(g), 'es-ES')}</td>
-                      <td className="mono fecha-col">{(() => {
+                      <td className="fechas-col">{(() => {
                         const plan = lastPlanned(g);
                         const falta = sinFechaDe(g);
-                        if (!plan) return <span className="warn-text">Sin fecha</span>;
                         const d = retrasoDe(g);
                         const tarde = estado(g) === 'late';
-                        // Si va tarde, lo que importa es la fecha que ya venció, no la más lejana
                         const venc = tarde ? vencida(g) : null;
                         return <>
-                          <span className={tarde ? 'bad-text' : d > 0 ? 'warn-text' : ''}>{fmtDate(venc ?? plan, 'es-ES')}</span>
-                          {venc && <small className="block bad-text">venció sin salir{venc !== plan ? ` · resto ${fmtDate(plan, 'es-ES')}` : ''}</small>}
-                          {falta > 0 && <small className="block warn-text">falta en parte</small>}
+                          <span className="mono">
+                            {fmtDate(primeraPedida(g), 'es-ES')}
+                            <span className="flecha">→</span>
+                            {plan
+                              ? <b className={tarde ? 'bad-text' : d > 0 ? 'warn-text' : 'ok-text'}>{fmtDate(venc ?? plan, 'es-ES')}</b>
+                              : <b className="warn-text">sin fecha</b>}
+                          </span>
+                          <small className="block">
+                            {tarde && <span className="bad-text">{d ? `${d} días tarde` : 'venció sin salir'}</span>}
+                            {!tarde && d > 0 && <span className="warn-text">{d} días más tarde de lo pedido</span>}
+                            {!tarde && d === 0 && plan && !falta && <span className="muted">en plazo</span>}
+                            {falta > 0 && <span className="warn-text">{tarde || d > 0 ? ' · ' : ''}faltan {fmt(falta)} uds por fechar</span>}
+                          </small>
                         </>;
                       })()}</td>
-                      <td className="num">{(() => { const d = retrasoDe(g); return d ? <b className={estado(g) === 'late' ? 'bad-text' : 'warn-text'}>{`${d} d`}</b> : <span className="muted">—</span>; })()}</td>
                       <td className="c-act" onClick={(e) => e.stopPropagation()}><OrderDocs poNumber={g.doc_num} es compact /></td>
                     </tr>
                   </Fragment>
