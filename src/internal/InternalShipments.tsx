@@ -495,7 +495,7 @@ function Mercancia({ s }: { s: Shipment }) {
                   <td><b>{l.item_code}</b><small className="block muted truncate">{l.description}</small></td>
                   <td className="mono">{l.doc_num}</td>
                   <td className="num mono">{fmt(l.open_quantity)}</td>
-                  <td className="num"><input className="merca-cant" type="number" min={1} max={l.open_quantity} value={cant[clave] ?? ''} placeholder={String(l.open_quantity)} onChange={(e) => setCant({ ...cant, [clave]: e.target.value })} /></td>
+                  <td className="num"><input className="merca-cant" type="number" min={1} value={cant[clave] ?? ''} placeholder={String(l.open_quantity)} onChange={(e) => setCant({ ...cant, [clave]: e.target.value })} /></td>
                   <td className="c-act"><ActionButton className="btn primary sm" busyText="…" onClick={() => meter(l)}>Añadir</ActionButton></td>
                 </tr>
               );

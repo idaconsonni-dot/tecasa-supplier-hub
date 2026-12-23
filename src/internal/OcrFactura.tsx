@@ -193,12 +193,17 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
                       <td className="mono">{f.po}</td>
                       <td><b>{f.itemCode}</b></td>
                       <td className="num">
-                        <input className={'merca-cant' + (f.linea && f.quantity > f.linea.open_quantity ? ' mal' : '')} type="number" min={0} value={f.quantity}
+                        <input className={'merca-cant' + (f.linea && f.quantity > f.linea.open_quantity * 2 ? ' mal' : '')} type="number" min={0} value={f.quantity}
                           onChange={(e) => setFilas(filas.map((x, j) => j === i ? { ...x, quantity: Number(e.target.value) } : x))} />
                         {f.linea && f.quantity > f.linea.open_quantity && (
-                          <button className="mini-link block" onClick={() => setFilas(filas.map((x, j) => j === i ? { ...x, quantity: f.linea!.open_quantity } : x))}>
-                            usar {fmt(f.linea.open_quantity)}
-                          </button>
+                          // Fabricar de más es normal: se avisa, pero se deja pasar
+                          <small className={f.quantity > f.linea.open_quantity * 2 ? 'bad-text block' : 'warn-text block'}>
+                            {fmt(f.quantity - f.linea.open_quantity)} más de lo pedido
+                            {' · '}
+                            <button className="mini-link" onClick={() => setFilas(filas.map((x, j) => j === i ? { ...x, quantity: f.linea!.open_quantity } : x))}>
+                              dejar {fmt(f.linea.open_quantity)}
+                            </button>
+                          </small>
                         )}
                       </td>
                       <td>
