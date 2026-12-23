@@ -19,7 +19,7 @@ export function Home({ go }: { go: (r: string) => void }) {
   const store = useStore();
   const toast = useToast();
   const t = today();
-  const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
+  const states = useMemo(() => lineStates(store.poLines, store.plans, store.dateRequests), [store.poLines, store.plans, store.dateRequests]);
   const orders = groupByPo(states);
   const confirmed = (docNum: number) => store.confirmations.some((c) => c.sap_po_number === docNum);
   const counts = countOrders(orders);

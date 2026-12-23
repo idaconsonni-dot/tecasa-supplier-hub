@@ -31,7 +31,7 @@ export function Shipments() {
     docs: (s) => (supplierDocsDone(s) ? 1 : 0),
   }, { key: 'etd', dir: -1 });
 
-  const readyCount = lineStates(store.poLines, store.plans)
+  const readyCount = lineStates(store.poLines, store.plans, store.dateRequests)
     .flatMap((state) => state.batches.filter((plan) => plan.status === 'planned' || plan.status === 'ready'))
     .filter((plan) => !store.dateRequests.some((r) => r.plan_id === plan.id && r.status === 'pending')).length;
 

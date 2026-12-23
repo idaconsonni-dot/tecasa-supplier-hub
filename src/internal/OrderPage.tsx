@@ -30,7 +30,7 @@ function PrecioLinea({ itemCode }: { itemCode: string }) {
 export function OrderPage({ docNum, go }: { docNum: number; go: (r: string) => void }) {
   const store = useStore();
   const toast = useToast();
-  const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
+  const states = useMemo(() => lineStates(store.poLines, store.plans, store.dateRequests), [store.poLines, store.plans, store.dateRequests]);
   const group = groupByPo(states).find((g) => g.doc_num === docNum);
 
   if (!group) return (

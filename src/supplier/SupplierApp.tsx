@@ -14,7 +14,7 @@ export const supplierRoutes: RouteDef[] = [
 ];
 
 export function navCountsSupplier(d: Data): Record<string, number> {
-  const states = lineStates(d.poLines, d.plans);
+  const states = lineStates(d.poLines, d.plans, d.dateRequests);
   return {
     orders: states.filter((s) => s.needsDate).length,
     prices: d.prices.filter((p) => p.proposed_price == null && p.rejected_price !== null && p.rejected_price !== undefined).length,

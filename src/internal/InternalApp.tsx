@@ -24,7 +24,7 @@ export const internalRoutes: RouteDef[] = [
 ];
 
 function counts(d: Data) {
-  const states = lineStates(d.poLines, d.plans);
+  const states = lineStates(d.poLines, d.plans, d.dateRequests);
   const off = new Map(d.dismissals.map((x) => [x.item_code, x.dismissed_quantity]));
   const kept = (code: string, need: number) => !off.has(code) || need > (off.get(code) ?? 0);
   return {
@@ -67,7 +67,7 @@ const lista = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1
 /** Cuántos pedidos hay en cada estado: es lo primero que quiere ver la oficina. */
 function estadoPedidos(d: Data): Record<LineStatus, number> {
   const out: Record<LineStatus, number> = { late: 0, nodate: 0, off: 0, ok: 0, shipped: 0 };
-  groupByPo(lineStates(d.poLines, d.plans)).forEach((g) => { out[orderStatus(g.lines)]++; });
+  groupByPo(lineStates(d.poLines, d.plans, d.dateRequests)).forEach((g) => { out[orderStatus(g.lines)]++; });
   return out;
 }
 
@@ -100,7 +100,7 @@ function Inicio({ go }: { go: (r: string) => void }) {
   const in7 = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
   const planBy = new Map(store.plans.map((plan) => [plan.id, plan]));
   const open = store.shipments.filter(isOpenShipment);
-  const states = lineStates(store.poLines, store.plans);
+  const states = lineStates(store.poLines, store.plans, store.dateRequests);
 
   const todos: Todo[] = [];
   store.dateRequests.filter((r) => r.status === 'pending').forEach((r) => {

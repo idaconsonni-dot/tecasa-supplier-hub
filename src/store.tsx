@@ -69,6 +69,8 @@ interface Store extends Data {
   dismissPurchase: (itemCode: string, quantity: number) => Promise<Result>;
   undismissPurchase: (itemCode: string) => Promise<Result>;
   /** Quita un aviso de la lista de inicio. Vuelve a salir si cambia su contenido. */
+  /** Dar por buena la fecha de Jiulong aunque sea posterior a la pedida. */
+  acceptPlannedDates: (planIds: string[]) => Promise<Result>;
   dismissTodo: (key: string, fingerprint: string) => Promise<Result>;
   /** Devuelve a la lista todos los avisos quitados. */
   restoreTodos: () => Promise<Result>;
@@ -683,6 +685,28 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
 
     const scopeActual = () => (profileRef.current.role === 'internal' ? 'tecasa' : profileRef.current.supplier_id ?? '');
 
+    const acceptPlannedDates: Store['acceptPlannedDates'] = async (planIds) => {
+      const b = blocked();
+      if (b) return b;
+      const lotes = data.plans.filter((p) => planIds.includes(p.id));
+      if (!lotes.length) return fail('No se encontraron los lotes.');
+      // Queda escrito como lo que es: de la fecha que pedimos pasamos a dar por buena
+      // la de Jiulong. Las dos fechas tienen que ser distintas.
+      const pedida = (p: Plan) => data.poLines
+        .find((l) => l.doc_entry === p.sap_doc_entry && l.line_num === p.sap_line_num)?.due_date ?? null;
+      const buenos = lotes.filter((p) => pedida(p) && pedida(p) !== p.planned_ready_date);
+      if (!buenos.length) return fail('Esas fechas ya coinciden con las pedidas.');
+      const { error } = await supabase.from('plan_date_requests').insert(buenos.map((p) => ({
+        plan_id: p.id, supplier_id: p.supplier_id, old_date: pedida(p),
+        requested_date: p.planned_ready_date, status: 'accepted', kind: 'initial',
+        sap_doc_entry: p.sap_doc_entry, sap_line_num: p.sap_line_num,
+        reviewed_by: profileRef.current.user_id, reviewed_at: new Date().toISOString(),
+      })));
+      if (error) return fail('No se pudo guardar: ' + error.message);
+      await reload();
+      return ok;
+    };
+
     const dismissTodo: Store['dismissTodo'] = async (key, fingerprint) => {
       const b = blocked();
       if (b) return b;
@@ -785,7 +809,7 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       return error ? fail(error.message) : ok;
     };
 
-    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, downloadDoc, updateShipment, cancelShipment, addShipmentGoods, removeShipmentGoods, decideFinding, fileMailDoc, shipmentFromMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, dismissTodo, restoreTodos, updateName, changePassword };
+    return { ...data, profile: p, demo, readOnly, loading, loadedAt, reload, savePlan, deletePlan, markPlanReady, requestPlanDateChange, reviewPlanDateRequest, setDates, createShipment, uploadDoc, uploadConfirmation, uploadPoDocument, openDoc, downloadDoc, updateShipment, cancelShipment, addShipmentGoods, removeShipmentGoods, decideFinding, fileMailDoc, shipmentFromMailDoc, savePrice, savePrices, reviewPrice, addOrderNote, deleteOrderNote, markJiulongItem, dismissPurchase, undismissPurchase, acceptPlannedDates, dismissTodo, restoreTodos, updateName, changePassword };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, profile, demo, readOnly, loading, loadedAt, reload]);
 

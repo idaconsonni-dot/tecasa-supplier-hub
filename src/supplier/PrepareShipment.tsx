@@ -9,7 +9,7 @@ import { checkFile, fmt, fmtDate, lineKey, matches, today } from '../utils';
 /** Step 1 of creating a shipment: tick the goods that are leaving the factory. */
 export function ShipmentPicker({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const store = useStore();
-  const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
+  const states = useMemo(() => lineStates(store.poLines, store.plans, store.dateRequests), [store.poLines, store.plans, store.dateRequests]);
   // Articles with a ready date already confirmed
   const dated = states
     .flatMap((state) => state.batches

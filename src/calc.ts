@@ -1,5 +1,5 @@
 import type { Data } from './store';
-import type { Plan, PoLine, Shipment } from './types';
+import type { Plan, PoLine, Shipment , PlanDateRequest } from './types';
 import { addDays, lineKey, today } from './utils';
 
 export function plansByLine(plans: Plan[]) {
@@ -20,10 +20,15 @@ export interface LineState {
   late: boolean; // a batch is later than the SAP date
   pastDue: boolean; // SAP date passed and not everything is in a shipment
   needsDate: boolean;
+  /** TECASA ya dio por buena la fecha de Jiulong aunque sea posterior a la pedida. */
+  agreed: boolean;
 }
 
-export function lineStates(poLines: PoLine[], plans: Plan[]): LineState[] {
+export function lineStates(poLines: PoLine[], plans: Plan[], requests: PlanDateRequest[] = []): LineState[] {
   const byLine = plansByLine(plans);
+  // Una fecha queda acordada cuando TECASA la acepta, venga de una petición de
+  // Jiulong o de un "nos vale" dado desde aquí.
+  const aceptadas = new Set(requests.filter((r) => r.status === 'accepted').map((r) => `${r.plan_id}|${r.requested_date}`));
   const t = today();
   return poLines.map((line) => {
     const batches = (byLine.get(lineKey(line.doc_entry, line.line_num)) ?? []).sort((a, b) => a.planned_ready_date.localeCompare(b.planned_ready_date));
@@ -31,7 +36,9 @@ export function lineStates(poLines: PoLine[], plans: Plan[]): LineState[] {
     const remaining = Math.max(0, line.open_quantity - planned);
     const late = batches.some((b) => line.due_date && b.planned_ready_date > line.due_date);
     const unshipped = batches.some((b) => b.status === 'planned' || b.status === 'ready') || remaining > 0;
-    return { line, batches, planned, remaining, late, pastDue: Boolean(line.due_date && line.due_date < t && unshipped), needsDate: remaining > 0 };
+    const tardias = batches.filter((b) => line.due_date && b.planned_ready_date > line.due_date);
+    const agreed = tardias.length > 0 && tardias.every((b) => aceptadas.has(`${b.id}|${b.planned_ready_date}`));
+    return { line, batches, planned, remaining, late, pastDue: Boolean(line.due_date && line.due_date < t && unshipped), needsDate: remaining > 0, agreed };
   });
 }
 

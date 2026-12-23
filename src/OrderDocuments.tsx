@@ -15,7 +15,7 @@ export function OrderDocuments({ es = false, canUpload = true, canUploadPo = fal
   const t = useT(es);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Set<number>>(new Set());
-  const groups = useMemo(() => groupByPo(lineStates(store.poLines, store.plans)), [store.poLines, store.plans]);
+  const groups = useMemo(() => groupByPo(lineStates(store.poLines, store.plans, store.dateRequests)), [store.poLines, store.plans]);
   const hasConf = (n: number) => store.confirmations.some((c) => c.sap_po_number === n);
   const missing = groups.filter((g) => !hasConf(g.doc_num)).length;
   const [f, setF] = useState<'missing' | 'all'>(missing ? 'missing' : 'all');

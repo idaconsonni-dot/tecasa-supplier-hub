@@ -28,7 +28,7 @@ const isOld = (g: { lines: LineState[] }) => isOldOrder(g.lines[0]?.line.order_d
 
 export function Orders() {
   const store = useStore();
-  const states = useMemo(() => lineStates(store.poLines, store.plans), [store.poLines, store.plans]);
+  const states = useMemo(() => lineStates(store.poLines, store.plans, store.dateRequests), [store.poLines, store.plans, store.dateRequests]);
   const [initial] = useState(() => {
     const order = Number(sessionStorage.getItem('orders-open')) || null;
     const finished = sessionStorage.getItem('orders-view') === 'done';

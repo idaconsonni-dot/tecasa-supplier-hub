@@ -18,8 +18,9 @@ export function lineStatus(state: LineState): LineStatus {
   const inShipment = state.batches.every((p) => p.status !== 'planned' && p.status !== 'ready');
   // Tarde = la fecha que dio Jiulong ya pasó y la mercancía no ha salido.
   if (planned < today() && !inShipment) return 'late';
-  // Fuera de plazo = hay fecha, todavía no ha llegado, pero es posterior a la pedida.
-  if (due && planned > due) return 'off';
+  // Más tarde de lo pedido = hay fecha, todavía no ha llegado, pero es posterior a
+  // la pedida. Si TECASA ya la dio por buena, deja de avisar: es la fecha acordada.
+  if (due && planned > due && !state.agreed) return 'off';
   return 'ok';
 }
 
