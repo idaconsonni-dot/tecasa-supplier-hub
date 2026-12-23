@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../store';
+import { otrosPedidosCon } from '../huecos';
 import { readInvoice, type InvoiceLine } from '../invoice';
 import { mejorReferencia } from '../ocrMatch';
 import type { PoLine, Shipment, TransportMode } from '../types';
@@ -198,7 +199,13 @@ export function OcrFactura({ s, path, onClose }: { s: Shipment; path: string; on
                         {f.linea && f.quantity > f.linea.open_quantity && (
                           // Fabricar de más es normal: se avisa, pero se deja pasar
                           <small className={f.quantity > f.linea.open_quantity * 2 ? 'bad-text block' : 'warn-text block'}>
-                            {fmt(f.quantity - f.linea.open_quantity)} más de lo pedido
+                            {(() => {
+                              const sobra = f.quantity - f.linea!.open_quantity;
+                              const otro = otrosPedidosCon(store.poLines, store.plans, f.linea!)[0];
+                              return otro
+                                ? `${fmt(sobra)} de más → al pedido ${otro.doc_num}`
+                                : `${fmt(sobra)} más de lo pedido`;
+                            })()}
                             {' · '}
                             <button className="mini-link" onClick={() => setFilas(filas.map((x, j) => j === i ? { ...x, quantity: f.linea!.open_quantity } : x))}>
                               dejar {fmt(f.linea.open_quantity)}

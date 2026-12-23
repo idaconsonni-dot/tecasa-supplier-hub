@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DOCS_BUCKET, JIULONG_SAP_CODE, supabase } from './supabase';
 import type { CatalogItem, DocType, Need, PoConfirmation, PoDocument, PoLine, Plan, PlanChange, PlanDateRequest, Price, Profile, SalesLine, Shipment, ShipmentStatus, OtherNeed, Dismissal, OrderNote, MailboxFinding, MailboxDocument, TodoDismissal } from './types';
 import { demoData } from './demo';
+import { claveLinea, hueco as huecoDeLinea, otrosPedidosCon } from './huecos';
 
 export interface Data {
   poLines: PoLine[]; // Jiulong open PO lines
@@ -462,6 +463,23 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
       const comprometidos = new Set(data.shipments.flatMap((x) => x.shipment_lines.map((l) => l.plan_line_id)));
       const fecha = envio.estimated_departure_date ?? new Date().toISOString().slice(0, 10);
       const aEnganchar: { id: string; cantidad: number }[] = [];
+      // Lo que se va creando en esta misma pasada, para no contar dos veces el hueco
+      const nuevos = new Map<string, number>();
+      const clave = claveLinea;
+      const hueco = (l: PoLine) => huecoDeLinea(data.plans, l, nuevos.get(clave(l)) ?? 0);
+      const crearLote = async (l: PoLine, cantidad: number) => {
+        const { data: creado, error } = await supabase.from('production_plan_lines')
+          .insert({
+            supplier_id: envio.supplier_id, sap_doc_entry: l.doc_entry, sap_line_num: l.line_num,
+            sap_po_number: l.doc_num, item_code: l.item_code, ordered_open_quantity: l.open_quantity,
+            planned_quantity: cantidad, planned_ready_date: fecha, status: 'selected', created_by: userId,
+          })
+          .select('id')
+          .single();
+        if (error || !creado) return null;
+        nuevos.set(clave(l), (nuevos.get(clave(l)) ?? 0) + cantidad);
+        return creado.id as string;
+      };
 
       for (const { line, quantity } of buenos) {
         // Esa mercancía ya suele estar planificada por el proveedor: se usan sus lotes
@@ -509,20 +527,30 @@ export function StoreProvider({ profile, demo, readOnly, children }: { profile: 
           falta = 0;
         }
 
-        // Lo que no estuviera planificado se crea ahora, si el pedido lo admite
+        // Lo que no estuviera planificado se crea ahora. Si la fábrica ha hecho más
+        // unidades de las que quedaban en esta línea y hay otro pedido abierto con la
+        // misma referencia, lo de más se descuenta de aquel en vez de quedarse aquí:
+        // lo que ya ha salido de fábrica no hay que volver a pedirlo.
         if (falta > 0) {
-          const { data: creado, error } = await supabase.from('production_plan_lines')
-            .insert({
-              supplier_id: envio.supplier_id, sap_doc_entry: line.doc_entry, sap_line_num: line.line_num,
-              sap_po_number: line.doc_num, item_code: line.item_code, ordered_open_quantity: line.open_quantity,
-              planned_quantity: falta, planned_ready_date: fecha, status: 'selected', created_by: userId,
-            })
-            .select('id')
-            .single();
-          if (error || !creado) {
-            return fail(`${line.item_code}: no se pudieron añadir ${falta} uds — ${error?.message ?? 'la base de datos lo rechazó'}`);
+          const otras = otrosPedidosCon(data.poLines, data.plans, line).filter((l) => hueco(l) > 0);
+
+          for (const destino of [line, ...otras]) {
+            if (falta <= 0) break;
+            const cuantas = Math.min(falta, hueco(destino));
+            if (cuantas <= 0) continue;
+            const id = await crearLote(destino, cuantas);
+            if (!id) return fail(`${line.item_code}: no se pudieron añadir ${cuantas} uds al pedido ${destino.doc_num}.`);
+            aEnganchar.push({ id, cantidad: cuantas });
+            falta -= cuantas;
           }
-          aEnganchar.push({ id: creado.id as string, cantidad: falta });
+
+          // No queda sitio en ningún pedido abierto: se apunta de más en esta línea
+          if (falta > 0) {
+            const id = await crearLote(line, falta);
+            if (!id) return fail(`${line.item_code}: no se pudieron añadir ${falta} uds — la base de datos lo rechazó.`);
+            aEnganchar.push({ id, cantidad: falta });
+            falta = 0;
+          }
         }
       }
 
