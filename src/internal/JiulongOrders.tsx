@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { groupByPo, lineStates } from '../calc';
 import { useStore } from '../store';
-import { ActionButton, Badge, Chips, Empty, Search, useToast } from '../ui';
+import { Badge, Chips, Empty, Search } from '../ui';
 import { StatusChip, daysLate, isShipped, lineStatus, orderStatus, statusRank, type LineStatus } from '../status';
 import { fmt, fmtDate, matches, plural, today } from '../utils';
 import { OrderDocs } from '../OrderDocs';
@@ -14,7 +14,6 @@ export const FILTRO_KEY = 'pedidos-filtro';
 
 export function JiulongOrders({ go }: { go: (r: string) => void }) {
   const store = useStore();
-  const toast = useToast();
   const states = useMemo(() => lineStates(store.poLines, store.plans, store.dateRequests), [store.poLines, store.plans, store.dateRequests]);
   const [q, setQ] = useState('');
   const [f, setF] = useState<F>(() => {
@@ -81,15 +80,6 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
   ];
   // An empty filter is noise: keep it only if it is the one in use
   const filters = counts.filter(([key, , n]) => n > 0 || key === 'all' || key === 'pend' || key === f);
-  /** Dar por buenas las fechas de un pedido que llegan más tarde de lo pedido. */
-  const aceptar = async (g: (typeof groups)[number]) => {
-    const ids = g.lines
-      .filter((l) => lineStatus(l) === 'off')
-      .flatMap((l) => l.batches.filter((b) => l.line.due_date && b.planned_ready_date > l.line.due_date).map((b) => b.id));
-    const r = await store.acceptPlannedDates(ids);
-    if (!r.ok) toast(r.error, 'error');
-  };
-
   const porUrgencia = [...list].sort((a, b) => {
     const [pa, fa] = urgencia(a); const [pb, fb] = urgencia(b);
     return pa - pb || String(fa).localeCompare(String(fb));
@@ -140,11 +130,6 @@ export function JiulongOrders({ go }: { go: (r: string) => void }) {
                               <StatusChip es status={peor} />
                               <small className="muted">{cuantas(peor)} de {plural(g.lines.length, 'línea')}</small>
                               {hasPendingRequest(g) && <Badge tone="bad">Por aprobar</Badge>}
-                              {peor === 'off' && (
-                                <span onClick={(e) => e.stopPropagation()}>
-                                  <ActionButton className="mini-link" busyText="…" onClick={() => aceptar(g)}>nos vale</ActionButton>
-                                </span>
-                              )}
                             </div>
                           </>;
                         })()}
